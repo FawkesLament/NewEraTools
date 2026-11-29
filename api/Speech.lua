@@ -1,7 +1,11 @@
 local _, ns = ...
+local Timer = ns.Api.Timer
 
 local Speech = {}
 ns.Api.Speech = Speech
+
+-- StopSpeakingText does not apply until the next frame; a same-frame SpeakText overlaps.
+local speakGeneration = 0
 
 ---A secret value throws on comparison, including `value == ""`. Check this before any other use.
 ---@param value any
@@ -207,8 +211,19 @@ local function SpeechRateAndVolume()
     return rate, volume
 end
 
+---Stops the current TTS utterance, drops a pending Say, and clears the client queue.
+function Speech.Stop()
+    speakGeneration = speakGeneration + 1
+    if not C_VoiceChat or type(C_VoiceChat.StopSpeakingText) ~= "function" then
+        return
+    end
+    C_VoiceChat.StopSpeakingText()
+end
+
 ---Speaks `text` on a voice that can read it. No-op when the client has no TTS API.
 ---Patch 12.0 SpeakText is (voiceID, text, rate, volume[, overlap]); destination was removed.
+---Does not stop a phrase already playing; callers that replace speech should Stop first.
+---SpeakText is deferred one frame so a preceding Stop can take effect.
 ---@param text string
 function Speech.Say(text)
     if not Speech.IsPlainText(text) then
@@ -221,6 +236,17 @@ function Speech.Say(text)
     if text == "" then
         return
     end
+    speakGeneration = speakGeneration + 1
+    local generation = speakGeneration
+    local voiceID = ResolveVoiceID()
     local rate, volume = SpeechRateAndVolume()
-    C_VoiceChat.SpeakText(ResolveVoiceID(), text, rate, volume)
+    Timer.After(0, function()
+        if generation ~= speakGeneration then
+            return
+        end
+        if not C_VoiceChat or type(C_VoiceChat.SpeakText) ~= "function" then
+            return
+        end
+        C_VoiceChat.SpeakText(voiceID, text, rate, volume)
+    end)
 end

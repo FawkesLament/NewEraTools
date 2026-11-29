@@ -26,7 +26,6 @@ local Spell = ns.Api.Spell
 
 local SCOPE_ID = "ulatek"
 
-local EGG_DEADLINE_SPELL_ID = 1301268
 local CAUSTIC_WAVES_SPELL_ID = 1298570
 local WRETCH_AOE_SPELL_ID = 1310763
 local P25_SOAK_SPELL_ID = 1300012
@@ -37,6 +36,11 @@ local SPELL_ICON_SIZE = 20
 local SPELL_ICON_CROP = 0.08
 local SPELL_HINT_GAP = 8
 local REMINDER_LABEL_WIDTH = 100
+local WAVE_CUSTOM_CLEAR_SIZE = 14
+-- Matches Widgets / FeatureSection fade for locked text buttons.
+local WAVE_CUSTOM_DISABLED_ALPHA = 0.4
+local WAVE_MATRIX_HEADER_HEIGHT = Sizes.CONTROL_HEIGHT
+local WAVE_CUSTOM_SLOTS = Ulatek.CAUSTIC_WAVE_CUSTOM_SLOTS
 
 -- Distance between opposite edges of the octagon in the panel's marker editor.
 local EDITOR_ARENA_SIZE = 160
@@ -67,6 +71,18 @@ local createMacrosRow
 local macrosGap
 local tacticalPad
 local tacticalPadGap
+local reminderSection
+local reminderBody
+local wavesDrawerGap
+local wavesDrawerRow
+local wavesDrawer
+local wavesDrawerHeight = 0
+local wavesDrawerOpen = false
+local wavesReminderOn = false
+local waveToggleButton
+local waveResetAllButton
+---@type table<string, EditBox>
+local waveCustomFields = {}
 
 ---@param holder Frame
 ---@param texture Texture
@@ -370,6 +386,312 @@ local function UpdateCommanderControls()
     end
 end
 
+---@param slot string
+---@return string|nil
+local function GetWaveCustomText(slot)
+    return Ulatek:GetCausticWaveCustomText(slot)
+end
+
+---@param slot string
+---@param text string|nil
+local function SetWaveCustomText(slot, text)
+    Ulatek:SetCausticWaveCustomText(slot, text)
+end
+
+---@return integer
+local function CountWaveCustomTexts()
+    local count = 0
+    for _, slot in ipairs(WAVE_CUSTOM_SLOTS) do
+        if GetWaveCustomText(slot) then
+            count = count + 1
+        end
+    end
+    return count
+end
+
+---@param button Button
+---@param allowed fun(): boolean
+local function LockButtonEnabled(button, allowed)
+    function button:SetEnabled(enabled)
+        local interact = enabled == true and allowed()
+        if interact then
+            self:Enable()
+            self:SetAlpha(1)
+        else
+            self:Disable()
+            self:SetAlpha(WAVE_CUSTOM_DISABLED_ALPHA)
+        end
+    end
+end
+
+---@param slot UlatekCausticWaveCustomSlot
+---@return string
+local function WaveCustomPlaceholderText(slot)
+    local dodge = L.ULATEK_CAUSTIC_WAVES_LEFT_THEN_RIGHT
+    if slot == "left_left" or slot == "left_right" then
+        dodge = L.ULATEK_CAUSTIC_WAVES_RIGHT_THEN_LEFT
+    end
+    return string.format(L.ULATEK_CAUSTIC_CUSTOM_PLACEHOLDER, dodge)
+end
+
+---@param field EditBox
+local function RefreshWaveCustomField(field)
+    local value = GetWaveCustomText(field.slot)
+    local focused = field.HasFocus and field:HasFocus()
+    if not focused then
+        field:SetText(value or "")
+    end
+    local customized = value ~= nil
+    if focused then
+        field:SetBackdropBorderColor(Widgets.UnpackColor(Colors.MENU_ACCENT))
+        field.placeholder:Hide()
+    elseif customized then
+        field:SetBackdropBorderColor(Widgets.UnpackColor(Colors.MENU_ACCENT))
+        field.placeholder:Hide()
+    else
+        field:SetBackdropBorderColor(Widgets.UnpackColor(Colors.BORDER))
+        field.placeholder:Show()
+    end
+    field:SetTextColor(Widgets.UnpackColor(customized and Colors.TEXT_PRIMARY or Colors.TEXT_HINT))
+    if field.clearButton then
+        field.clearButton:SetShown(customized)
+    end
+end
+
+local function RefreshWaveCustomChrome()
+    local count = CountWaveCustomTexts()
+    if waveToggleButton then
+        local label = count > 0 and string.format(L.ULATEK_CAUSTIC_CUSTOM_COUNT, count) or L.ULATEK_CAUSTIC_CUSTOM
+        waveToggleButton:SetText(label)
+        waveToggleButton:SetSize(waveToggleButton:GetTextWidth() + 2 * Spacing.SMALL, Sizes.CONTROL_HEIGHT)
+        waveToggleButton:SetEnabled(true)
+    end
+    if waveResetAllButton then
+        waveResetAllButton:SetEnabled(true)
+    end
+    for _, field in pairs(waveCustomFields) do
+        RefreshWaveCustomField(field)
+    end
+end
+
+local function SyncReminderLayout()
+    if not reminderSection or not reminderBody then
+        return
+    end
+    if wavesDrawerGap then
+        reminderBody:SetEntryHeight(wavesDrawerGap, wavesDrawerOpen and Spacing.MEDIUM or 0)
+    end
+    if wavesDrawerRow then
+        reminderBody:SetEntryHeight(wavesDrawerRow, (wavesDrawerOpen and wavesDrawerHeight) or 0)
+    end
+    reminderSection:SetContentHeight(reminderBody:GetHeight())
+    reminderSection:RefreshContentInteractive()
+    RefreshWaveCustomChrome()
+    SyncPanelContentHeight()
+end
+
+---@param open boolean
+local function SetWavesDrawerOpen(open)
+    wavesDrawerOpen = open == true and wavesReminderOn
+    if wavesDrawer then
+        wavesDrawer:SetShown(wavesDrawerOpen)
+        if not wavesDrawerOpen then
+            for _, field in pairs(waveCustomFields) do
+                if field.HasFocus and field:HasFocus() then
+                    field:ClearFocus()
+                end
+            end
+        end
+    end
+    SyncReminderLayout()
+end
+
+---@param slot string
+---@param raw string|nil
+local function CommitWaveCustomText(slot, raw)
+    SetWaveCustomText(slot, raw)
+    RefreshWaveCustomChrome()
+end
+
+---@param parent Frame
+---@param slot string
+---@return EditBox
+local function CreateWaveCustomField(parent, slot)
+    local box = CreateFrame("EditBox", nil, parent, Assets.Templates.BACKDROP) --[[@as EditBox]]
+    Widgets.ApplyBackdrop(box, Colors.SURFACE, Colors.BORDER)
+    Widgets.EnsureFonts()
+    box:SetFontObject(Fonts.SUBTITLE)
+    box:SetHeight(Sizes.INPUT_HEIGHT)
+    box:SetAutoFocus(false)
+    box:SetMaxLetters(Ulatek.CAUSTIC_WAVE_CUSTOM_MAX_LETTERS)
+    box:SetJustifyH("LEFT")
+    box:SetTextInsets(Spacing.MEDIUM, WAVE_CUSTOM_CLEAR_SIZE + Spacing.SMALL, 0, 0)
+    box.slot = slot
+
+    local placeholder = Widgets.CreateLabel(box, Fonts.SMALL_MUTED, WaveCustomPlaceholderText(slot))
+    placeholder:SetJustifyH("LEFT")
+    placeholder:SetWordWrap(false)
+    placeholder:SetPoint("LEFT", box, "LEFT", Spacing.MEDIUM, 0)
+    placeholder:SetPoint("RIGHT", box, "RIGHT", -(WAVE_CUSTOM_CLEAR_SIZE + Spacing.SMALL), 0)
+    box.placeholder = placeholder
+
+    local clearButton = CreateFrame("Button", nil, box)
+    clearButton:SetSize(WAVE_CUSTOM_CLEAR_SIZE, WAVE_CUSTOM_CLEAR_SIZE)
+    clearButton:SetPoint("RIGHT", box, "RIGHT", -Spacing.TINY, 0)
+    local clearLabel = Widgets.CreateLabel(clearButton, Fonts.SMALL_MUTED, Assets.Glyphs.CLOSE)
+    clearLabel:SetPoint("CENTER")
+    clearButton:SetScript("OnClick", function()
+        SetWaveCustomText(slot, nil)
+        box:SetText("")
+        if box.HasFocus and box:HasFocus() then
+            box:ClearFocus()
+        end
+        RefreshWaveCustomChrome()
+    end)
+    box.clearButton = clearButton
+
+    local function Commit()
+        CommitWaveCustomText(slot, box:GetText())
+        RefreshWaveCustomField(box)
+    end
+
+    box:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+    end)
+    box:SetScript("OnEscapePressed", function(self)
+        self:ClearFocus()
+    end)
+    box:SetScript("OnEditFocusGained", function(self)
+        self.placeholder:Hide()
+        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.MENU_ACCENT))
+        self:SetTextColor(Widgets.UnpackColor(Colors.TEXT_PRIMARY))
+    end)
+    box:SetScript("OnEditFocusLost", function()
+        Commit()
+    end)
+    box:SetScript("OnTextChanged", function(self, userInput)
+        if userInput then
+            CommitWaveCustomText(slot, self:GetText())
+        end
+    end)
+    function box:SetEnabled(enabled)
+        if enabled then
+            self:Enable()
+        else
+            self:Disable()
+            if self.HasFocus and self:HasFocus() then
+                self:ClearFocus()
+            end
+        end
+    end
+    waveCustomFields[slot] = box
+    RefreshWaveCustomField(box)
+    return box
+end
+
+---@param host Frame
+---@return Frame drawer, number height
+local function CreateWavesCustomDrawer(host)
+    local drawer = Widgets.CreateSurface(host, Colors.SURFACE, Colors.BORDER)
+    drawer:EnableMouse(true)
+    drawer:SetPoint("TOPLEFT")
+    drawer:SetPoint("TOPRIGHT")
+    local stack = Layout.Stack(drawer, {
+        paddingX = Spacing.MEDIUM,
+        paddingY = Spacing.SMALL,
+        spacing = Spacing.SMALL,
+    })
+
+    local headerRow = stack:AddRow(WAVE_MATRIX_HEADER_HEIGHT)
+    local gridTop = stack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local gridBottom = stack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+
+    waveResetAllButton = Widgets.CreateTextButton(headerRow, L.ULATEK_CAUSTIC_CUSTOM_RESET_ALL, function()
+        if CountWaveCustomTexts() == 0 then
+            return
+        end
+        for _, slot in ipairs(WAVE_CUSTOM_SLOTS) do
+            SetWaveCustomText(slot, nil)
+        end
+        for _, field in pairs(waveCustomFields) do
+            field:SetText("")
+            if field.HasFocus and field:HasFocus() then
+                field:ClearFocus()
+            end
+        end
+        RefreshWaveCustomChrome()
+    end)
+    LockButtonEnabled(waveResetAllButton, function()
+        return wavesReminderOn and CountWaveCustomTexts() > 0
+    end)
+
+    local tailLeft = Widgets.CreateLabel(headerRow, Fonts.BODY, L.ULATEK_CAUSTIC_TAIL_LEFT)
+    local tailRight = Widgets.CreateLabel(headerRow, Fonts.BODY, L.ULATEK_CAUSTIC_TAIL_RIGHT)
+    tailLeft:SetJustifyH("CENTER")
+    tailRight:SetJustifyH("CENTER")
+    tailLeft:SetWordWrap(false)
+    tailRight:SetWordWrap(false)
+
+    local firstLeft = Widgets.CreateLabel(gridTop, Fonts.BODY, L.ULATEK_CAUSTIC_FIRST_LEFT)
+    local firstRight = Widgets.CreateLabel(gridBottom, Fonts.BODY, L.ULATEK_CAUSTIC_FIRST_RIGHT)
+    firstLeft:SetJustifyH("LEFT")
+    firstRight:SetJustifyH("LEFT")
+    firstLeft:SetWordWrap(false)
+    firstRight:SetWordWrap(false)
+
+    local fieldLeftLeft = CreateWaveCustomField(gridTop, "left_left")
+    local fieldLeftRight = CreateWaveCustomField(gridTop, "left_right")
+    local fieldRightLeft = CreateWaveCustomField(gridBottom, "right_left")
+    local fieldRightRight = CreateWaveCustomField(gridBottom, "right_right")
+
+    local function LayoutMatrix(width)
+        if not width or width <= 0 then
+            return
+        end
+        local rowLabelWidth = math.max(
+            firstLeft:GetStringWidth() or 0,
+            firstRight:GetStringWidth() or 0,
+            waveResetAllButton:GetWidth() or 0,
+            1
+        )
+        local gap = Spacing.SMALL
+        local usable = math.max(width - rowLabelWidth - gap * 2, 2)
+        local colWidth = usable / 2
+        local function PlaceHeader(label, col)
+            local x = rowLabelWidth + gap + (col - 1) * (colWidth + gap)
+            label:ClearAllPoints()
+            label:SetWidth(colWidth)
+            label:SetPoint("CENTER", headerRow, "LEFT", x + colWidth / 2, 0)
+        end
+        local function PlaceField(field, row, col)
+            local x = rowLabelWidth + gap + (col - 1) * (colWidth + gap)
+            field:ClearAllPoints()
+            field:SetPoint("LEFT", row, "LEFT", x, 0)
+            field:SetSize(colWidth, Sizes.INPUT_HEIGHT)
+        end
+        waveResetAllButton:ClearAllPoints()
+        waveResetAllButton:SetPoint("LEFT", headerRow, "LEFT")
+        firstLeft:ClearAllPoints()
+        firstLeft:SetPoint("LEFT", gridTop, "LEFT")
+        firstLeft:SetWidth(rowLabelWidth)
+        firstRight:ClearAllPoints()
+        firstRight:SetPoint("LEFT", gridBottom, "LEFT")
+        firstRight:SetWidth(rowLabelWidth)
+        PlaceHeader(tailLeft, 1)
+        PlaceHeader(tailRight, 2)
+        PlaceField(fieldLeftLeft, gridTop, 1)
+        PlaceField(fieldLeftRight, gridTop, 2)
+        PlaceField(fieldRightLeft, gridBottom, 1)
+        PlaceField(fieldRightRight, gridBottom, 2)
+    end
+
+    Layout.OnWidth(gridTop, LayoutMatrix)
+    local height = stack:GetHeight()
+    drawer:SetHeight(height)
+    drawer:Hide()
+    return drawer, height
+end
+
 local function BeginEditPosition()
     LayoutEditor.BeginScope(SCOPE_ID)
 end
@@ -468,12 +790,13 @@ local function BuildContent(content)
     tacticsSection:SetContentHeight(tacticsBody:GetHeight())
     tacticsSection:RefreshContentInteractive()
 
-    local reminder = FeatureSection.Create(body, {
+    reminderSection = FeatureSection.Create(body, {
         title = L.ULATEK_MECHANIC_REMINDER,
         divider = true,
         toggle = false,
+        onStackHeightChanged = SyncPanelContentHeight,
     })
-    local reminderBody = Layout.Stack(reminder.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
+    reminderBody = Layout.Stack(reminderSection.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
 
     ---@param cell Frame
     ---@param isEnabled fun(): boolean
@@ -495,41 +818,65 @@ local function BuildContent(content)
     end
 
     local firstRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local eggCell, wavesCell = Layout.SplitRow(firstRow, Spacing.MEDIUM)
-    AddReminderCheckbox(eggCell, function()
-        return Ulatek:IsEggDeadlineReminderEnabled()
-    end, function(enabled)
-        Ulatek:SetEggDeadlineReminderEnabled(enabled)
-    end, L.ULATEK_EGG_DEADLINE, { spellId = EGG_DEADLINE_SPELL_ID })
-    AddReminderCheckbox(wavesCell, function()
-        return Ulatek:IsCausticWavesReminderEnabled()
-    end, function(enabled)
-        Ulatek:SetCausticWavesReminderEnabled(enabled)
-    end, L.ULATEK_CAUSTIC_WAVES, { spellId = CAUSTIC_WAVES_SPELL_ID })
+    local wavesCell, wretchCell = Layout.SplitRow(firstRow, Spacing.MEDIUM)
+    local wavesBox = Checkbox.Create(wavesCell)
+    wavesReminderOn = Ulatek:IsCausticWavesReminderEnabled()
+    wavesBox:SetChecked(wavesReminderOn)
+    wavesBox:SetScript("OnClick", function(self)
+        Ulatek:SetCausticWavesReminderEnabled(self:GetChecked())
+        wavesReminderOn = Ulatek:IsCausticWavesReminderEnabled()
+        self:SetChecked(wavesReminderOn)
+        if not wavesReminderOn then
+            SetWavesDrawerOpen(false)
+        else
+            RefreshWaveCustomChrome()
+        end
+    end)
+    local wavesHint = CreateReminderHint(wavesCell, L.ULATEK_CAUSTIC_WAVES, { spellId = CAUSTIC_WAVES_SPELL_ID })
+    wavesHint:SetScript("OnClick", function()
+        wavesBox:Click()
+    end)
+    waveToggleButton = Widgets.CreateTextButton(wavesCell, L.ULATEK_CAUSTIC_CUSTOM, function()
+        if not wavesReminderOn then
+            return
+        end
+        SetWavesDrawerOpen(not wavesDrawerOpen)
+    end)
+    Widgets.AttachTooltip(waveToggleButton, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.ULATEK_CAUSTIC_CUSTOM_TOOLTIP)
+    end)
+    LockButtonEnabled(waveToggleButton, function()
+        return wavesReminderOn
+    end)
+    Layout.Row(wavesCell, { wavesHint, wavesBox }, 0)
+    waveToggleButton:SetPoint("LEFT", wavesBox, "RIGHT", Spacing.SMALL, 0)
 
-    local secondRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local wretchCell, gatewayCell = Layout.SplitRow(secondRow, Spacing.MEDIUM)
     AddReminderCheckbox(wretchCell, function()
         return Ulatek:IsWretchAoeReminderEnabled()
     end, function(enabled)
         Ulatek:SetWretchAoeReminderEnabled(enabled)
     end, L.ULATEK_WRETCH_AOE, { spellId = WRETCH_AOE_SPELL_ID })
+
+    local secondRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local gatewayCell, soakReminderCell = Layout.SplitRow(secondRow, Spacing.MEDIUM)
     AddReminderCheckbox(gatewayCell, function()
         return Ulatek:IsP2GatewayReminderEnabled()
     end, function(enabled)
         Ulatek:SetP2GatewayReminderEnabled(enabled)
     end, L.ULATEK_P2_GATEWAY, { icon = P2_GATEWAY_ICON })
-
-    local thirdRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local soakReminderCell = Layout.SplitRow(thirdRow, Spacing.MEDIUM)
     AddReminderCheckbox(soakReminderCell, function()
         return Ulatek:IsP25SoakReminderEnabled()
     end, function(enabled)
         Ulatek:SetP25SoakReminderEnabled(enabled)
     end, L.ULATEK_P25_SOAK, { spellId = P25_SOAK_SPELL_ID })
 
-    reminder:SetContentHeight(reminderBody:GetHeight())
-    reminder:RefreshContentInteractive()
+    wavesDrawerGap = reminderBody:AddRow(0, 0)
+    wavesDrawerRow = reminderBody:AddRow(0, 0)
+    wavesDrawer, wavesDrawerHeight = CreateWavesCustomDrawer(wavesDrawerRow)
+
+    reminderSection:SetContentHeight(reminderBody:GetHeight())
+    reminderSection:RefreshContentInteractive()
+    RefreshWaveCustomChrome()
 
     local markersSection = FeatureSection.Create(body, {
         title = L.ULATEK_SECTION_MARKERS,
@@ -615,6 +962,18 @@ local function BuildContent(content)
     end)
     Layout.PlaceSlider(scaleRow, scaleLabel, scaleSlider)
 
+    local rateRow = padBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local rateLabel = Widgets.CreateLabel(rateRow, Fonts.BODY, L.ULATEK_TACTICAL_PAD_TEST_RATE)
+    local rateSlider = Slider.Create(rateRow, Ulatek.PAD_TEST_RATE_MIN, Ulatek.PAD_TEST_RATE_MAX, Ulatek.PAD_TEST_RATE_STEP)
+    Widgets.AttachTooltip(rateSlider, "ANCHOR_BOTTOM", function(tooltip)
+        tooltip:SetText(L.ULATEK_TACTICAL_PAD_TEST_RATE_TOOLTIP)
+    end)
+    rateSlider:SetValue(Ulatek:GetTacticalPadTestRate())
+    rateSlider:SetScript("OnValueChanged", function(_, rawValue)
+        Ulatek:SetTacticalPadTestRate(rawValue)
+    end)
+    Layout.PlaceSlider(rateRow, rateLabel, rateSlider)
+
     tacticalPad:SetContentHeight(padBody:GetHeight())
     tacticalPad:RefreshContentInteractive()
 
@@ -636,8 +995,8 @@ function Ulatek:OnEnable()
     })
     ns.Callout.SetScopePreview(
         SCOPE_ID,
-        L.ULATEK_EGG_DEADLINE_CALLOUT,
-        Timeline.GetSchedule(Instance.DIFFICULTY_MYTHIC_RAID).eggDeadline.leadTime
+        L.ULATEK_WRETCH_AOE_CALLOUT,
+        Timeline.GetSchedule(Instance.DIFFICULTY_MYTHIC_RAID).wretchAoe.leadTime
     )
     ns.MainPanel:RegisterSection({
         title = L.ULATEK_TITLE,

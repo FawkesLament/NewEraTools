@@ -5,10 +5,9 @@ describe("Ulatek alerts", function()
 
     local HEROIC_WAVES = { 48, 100, 416.7, 471.7, 521.7, 566.7 }
     local MYTHIC_WAVES = { 56, 113, 426.7, 481.6, 531.7, 575.7 }
-    local MYTHIC_EGG = { 29, 113 }
     local MYTHIC_WRETCH = { 38.4, 70.5, 107.8, 140.3 }
     local WAVES_LEAD = 5
-    local EGG_LEAD = 8
+    local WAVES_HOLD = 9
     local WRETCH_LEAD = 8
 
     local function StartEncounter(difficultyID)
@@ -25,7 +24,6 @@ describe("Ulatek alerts", function()
 
     local function EnableAll()
         Module:SetCausticWavesReminderEnabled(true)
-        Module:SetEggDeadlineReminderEnabled(true)
         Module:SetWretchAoeReminderEnabled(true)
     end
 
@@ -71,7 +69,7 @@ describe("Ulatek alerts", function()
     it("ignores encounters other than 3492", function()
         EnableAll()
         Encounter.FireStart(1, "Other", Instance.DIFFICULTY_MYTHIC_RAID, 20)
-        Timer.Advance(MYTHIC_EGG[1])
+        Timer.Advance(MYTHIC_WRETCH[1])
         assert.is_nil(CalloutManager.GetDisplayed())
     end)
 
@@ -91,7 +89,7 @@ describe("Ulatek alerts", function()
             StartEncounter(Instance.DIFFICULTY_HEROIC_RAID)
         end
 
-        it("shows Caustic Waves 5s before the first hit", function()
+        it("shows Caustic Waves 5s before the first hit and holds 9s after", function()
             Module:SetCausticWavesReminderEnabled(true)
             StartHeroic()
             local pullStart = Timer.GetTime()
@@ -101,28 +99,42 @@ describe("Ulatek alerts", function()
             Timer.Advance(0.01)
             assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
             assert.equals("Ulatek", CalloutManager.GetCurrent().source)
-            assert.equals(hitAt, CalloutManager.GetExpiresAt())
+            assert.equals(hitAt + WAVES_HOLD, CalloutManager.GetExpiresAt())
             assert.is_true(CalloutManager.GetAppendTimer())
             AdvanceTo(hitAt)
+            assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
+            AdvanceTo(hitAt + WAVES_HOLD)
             assert.is_nil(CalloutManager.GetDisplayed())
         end)
 
-        it("shows later Caustic Waves hits from pull start", function()
+        it("holds the second Caustic Waves callout 9s after the hit", function()
             Module:SetCausticWavesReminderEnabled(true)
             StartHeroic()
             local pullStart = Timer.GetTime()
             local hitAt = pullStart + HEROIC_WAVES[2]
             AdvanceTo(hitAt - WAVES_LEAD)
             assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
-            assert.equals(hitAt, CalloutManager.GetExpiresAt())
+            assert.equals(hitAt + WAVES_HOLD, CalloutManager.GetExpiresAt())
         end)
 
-        it("does not alert Egg Deadline or Wretch AoE", function()
+        it("does not hold later Caustic Waves callouts past the hit", function()
+            Module:SetCausticWavesReminderEnabled(true)
+            StartHeroic()
+            local pullStart = Timer.GetTime()
+            local hitAt = pullStart + HEROIC_WAVES[3]
+            AdvanceTo(hitAt - WAVES_LEAD - 0.01)
+            assert.is_nil(CalloutManager.GetDisplayed())
+            Timer.Advance(0.01)
+            assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
+            assert.equals(hitAt, CalloutManager.GetExpiresAt())
+            AdvanceTo(hitAt)
+            assert.is_nil(CalloutManager.GetDisplayed())
+        end)
+
+        it("does not alert Wretch AoE", function()
             EnableAll()
             StartHeroic()
             local pullStart = Timer.GetTime()
-            AdvanceTo(pullStart + MYTHIC_EGG[1])
-            assert.is_nil(ActiveByText()[L.ULATEK_EGG_DEADLINE_CALLOUT])
             AdvanceTo(pullStart + MYTHIC_WRETCH[1])
             assert.is_nil(ActiveByText()[L.ULATEK_WRETCH_AOE_CALLOUT])
         end)
@@ -141,19 +153,6 @@ describe("Ulatek alerts", function()
             StartEncounter(Instance.DIFFICULTY_MYTHIC_RAID)
         end
 
-        it("shows Egg Deadline 8s before the first hit", function()
-            Module:SetEggDeadlineReminderEnabled(true)
-            StartMythic()
-            local pullStart = Timer.GetTime()
-            local hitAt = pullStart + MYTHIC_EGG[1]
-            AdvanceTo(hitAt - EGG_LEAD - 0.01)
-            assert.is_nil(CalloutManager.GetDisplayed())
-            Timer.Advance(0.01)
-            assert.equals(L.ULATEK_EGG_DEADLINE_CALLOUT, CalloutManager.GetDisplayed())
-            assert.equals(hitAt, CalloutManager.GetExpiresAt())
-            assert.is_true(CalloutManager.GetAppendTimer())
-        end)
-
         it("shows Wretch AoE 8s before the first hit", function()
             Module:SetWretchAoeReminderEnabled(true)
             StartMythic()
@@ -164,35 +163,260 @@ describe("Ulatek alerts", function()
             assert.equals(hitAt, CalloutManager.GetExpiresAt())
         end)
 
-        it("shows Caustic Waves 5s before the first hit", function()
+        it("shows Caustic Waves 5s before the first hit and holds 9s after", function()
             Module:SetCausticWavesReminderEnabled(true)
             StartMythic()
             local pullStart = Timer.GetTime()
             local hitAt = pullStart + MYTHIC_WAVES[1]
             AdvanceTo(hitAt - WAVES_LEAD)
             assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
-            assert.equals(hitAt, CalloutManager.GetExpiresAt())
+            assert.equals(hitAt + WAVES_HOLD, CalloutManager.GetExpiresAt())
+            AdvanceTo(hitAt)
+            assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
+            AdvanceTo(hitAt + WAVES_HOLD)
+            assert.is_nil(CalloutManager.GetDisplayed())
         end)
 
-        it("stacks Egg Deadline and Caustic Waves when they share a hit time", function()
-            EnableAll()
-            StartMythic()
-            local pullStart = Timer.GetTime()
-            local hitAt = pullStart + 113
-            AdvanceTo(hitAt - WAVES_LEAD)
-            local active = ActiveByText()
-            assert.equals(hitAt, active[L.ULATEK_EGG_DEADLINE_CALLOUT].expiresAt)
-            assert.equals(hitAt, active[L.ULATEK_CAUSTIC_WAVES_CALLOUT].expiresAt)
-            assert.is_true(active[L.ULATEK_EGG_DEADLINE_CALLOUT].appendTimer)
-            assert.is_true(active[L.ULATEK_CAUSTIC_WAVES_CALLOUT].appendTimer)
+        describe("caustic wave dodge order", function()
+            local WAVE_KEY = "Ulatek:causticWaves"
+
+            local function WaveWindows()
+                return Timeline.GetWavePadWindows(Instance.DIFFICULTY_MYTHIC_RAID)
+            end
+
+            local function WaveWindow()
+                return WaveWindows()[1]
+            end
+
+            local function CaptureCloseAt(window)
+                window = window or WaveWindow()
+                return window.closeAt + Timeline.PAD_SIGNAL_GRACE
+            end
+
+            it("replaces the default callout with left then right after a yell", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                local hitAt = pullStart + MYTHIC_WAVES[1]
+                AdvanceTo(hitAt - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
+                Chat.FireYell(".")
+                local current = CalloutManager.GetCurrent()
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_LEFT_THEN_RIGHT, current.text)
+                assert.equals(WAVE_KEY, current.key)
+                assert.equals(hitAt + WAVES_HOLD, current.expiresAt)
+            end)
+
+            it("replaces the default callout with right then left after a raid warning", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + MYTHIC_WAVES[1] - WAVES_LEAD)
+                Chat.FireRaidWarning(".")
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_RIGHT_THEN_LEFT, CalloutManager.GetDisplayed())
+            end)
+
+            it("uses a signal received before the callout appears", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + WaveWindow().openAt)
+                Chat.FireYell(".")
+                AdvanceTo(pullStart + MYTHIC_WAVES[1] - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_LEFT_THEN_RIGHT, CalloutManager.GetDisplayed())
+            end)
+
+            it("keeps the first wave-window signal", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + WaveWindow().openAt)
+                Chat.FireYell(".")
+                Chat.FireRaidWarning(".")
+                AdvanceTo(pullStart + MYTHIC_WAVES[1] - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_LEFT_THEN_RIGHT, CalloutManager.GetDisplayed())
+            end)
+
+            it("does not apply a late first-window signal to the next wave", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + CaptureCloseAt())
+                Chat.FireRaidWarning(".")
+                AdvanceTo(pullStart + MYTHIC_WAVES[2] - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
+            end)
+
+            it("ignores a yell before the first wave window", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + WaveWindow().openAt - 0.01)
+                Chat.FireYell(".")
+                AdvanceTo(pullStart + MYTHIC_WAVES[1] - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
+            end)
+
+            it("ignores a raid warning after the capture window", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + CaptureCloseAt() + 0.01)
+                Chat.FireRaidWarning(".")
+                AdvanceTo(pullStart + MYTHIC_WAVES[2] - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
+            end)
+
+            it("does not keep the previous round's side for a later wave", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + WaveWindow().openAt)
+                Chat.FireYell(".")
+                AdvanceTo(pullStart + MYTHIC_WAVES[2] - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
+                assert.equals(pullStart + MYTHIC_WAVES[2] + WAVES_HOLD, CalloutManager.GetExpiresAt())
+            end)
+
+            it("applies a new signal in the next wave window", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + WaveWindow().openAt)
+                Chat.FireYell(".")
+                local second = WaveWindows()[2]
+                AdvanceTo(pullStart + second.openAt)
+                Chat.FireRaidWarning(".")
+                AdvanceTo(pullStart + MYTHIC_WAVES[2] - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_RIGHT_THEN_LEFT, CalloutManager.GetDisplayed())
+                assert.equals(pullStart + MYTHIC_WAVES[2] + WAVES_HOLD, CalloutManager.GetExpiresAt())
+            end)
+        end)
+
+        describe("caustic wave custom reminder", function()
+            local function WaveWindows()
+                return Timeline.GetWavePadWindows(Instance.DIFFICULTY_MYTHIC_RAID)
+            end
+
+            local function BossWindow()
+                return Timeline.GetBossPadWindow(Instance.DIFFICULTY_MYTHIC_RAID)
+            end
+
+            local function FillCustomSlots()
+                Module:SetCausticWaveCustomText("left_left", "自定义先左尾左")
+                Module:SetCausticWaveCustomText("left_right", "自定义先左尾右")
+                Module:SetCausticWaveCustomText("right_left", "自定义先右尾左")
+                Module:SetCausticWaveCustomText("right_right", "自定义先右尾右")
+            end
+
+            ---First-wave yell/rw, then boss-surface yell/rw, then second-wave pad signal.
+            ---@param firstWaveYell boolean
+            ---@param bossYell boolean
+            ---@param secondWaveYell boolean
+            local function SignalSecondWave(firstWaveYell, bossYell, secondWaveYell)
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + WaveWindows()[1].openAt)
+                if firstWaveYell then
+                    Chat.FireYell(".")
+                else
+                    Chat.FireRaidWarning(".")
+                end
+                AdvanceTo(pullStart + BossWindow().openAt)
+                if bossYell then
+                    Chat.FireYell(".")
+                else
+                    Chat.FireRaidWarning(".")
+                end
+                AdvanceTo(pullStart + WaveWindows()[2].openAt)
+                if secondWaveYell then
+                    Chat.FireYell(".")
+                else
+                    Chat.FireRaidWarning(".")
+                end
+                return pullStart
+            end
+
+            it("keeps the default dodge order on the first wave when custom text is set", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                FillCustomSlots()
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + WaveWindows()[1].openAt)
+                Chat.FireYell(".")
+                AdvanceTo(pullStart + MYTHIC_WAVES[1] - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_LEFT_THEN_RIGHT, CalloutManager.GetDisplayed())
+            end)
+
+            it("replaces the second-wave dodge order with custom text after the raid signal", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                FillCustomSlots()
+                StartMythic()
+                local pullStart = SignalSecondWave(true, true, false)
+                AdvanceTo(pullStart + MYTHIC_WAVES[2] - WAVES_LEAD)
+                -- Safe-left pad (yell) is 先出右波; boss surface left → tail left.
+                assert.equals("自定义先右尾左", CalloutManager.GetDisplayed())
+                assert.equals("Ulatek:causticWaves", CalloutManager.GetCurrent().key)
+                assert.equals(pullStart + MYTHIC_WAVES[2] + WAVES_HOLD, CalloutManager.GetExpiresAt())
+            end)
+
+            it("uses tail on the right when the boss surfaces on the right", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                FillCustomSlots()
+                StartMythic()
+                local pullStart = SignalSecondWave(true, false, true)
+                AdvanceTo(pullStart + MYTHIC_WAVES[2] - WAVES_LEAD)
+                -- Safe-left pad is 先出右波; boss surface right → tail right.
+                assert.equals("自定义先右尾右", CalloutManager.GetDisplayed())
+            end)
+
+            it("uses incoming-left custom when the first-wave safe side is right", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                FillCustomSlots()
+                StartMythic()
+                local pullStart = SignalSecondWave(false, true, true)
+                AdvanceTo(pullStart + MYTHIC_WAVES[2] - WAVES_LEAD)
+                -- Safe-right pad is 先出左波; boss surface left → tail left.
+                assert.equals("自定义先左尾左", CalloutManager.GetDisplayed())
+            end)
+
+            it("keeps the default dodge order when that slot has no custom text", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                Module:SetCausticWaveCustomText("left_right", "自定义先左尾右")
+                StartMythic()
+                local pullStart = SignalSecondWave(true, true, false)
+                AdvanceTo(pullStart + MYTHIC_WAVES[2] - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_RIGHT_THEN_LEFT, CalloutManager.GetDisplayed())
+            end)
+
+            it("keeps the default dodge order when boss surface was never signaled", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                FillCustomSlots()
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + WaveWindows()[1].openAt)
+                Chat.FireYell(".")
+                AdvanceTo(pullStart + WaveWindows()[2].openAt)
+                Chat.FireRaidWarning(".")
+                AdvanceTo(pullStart + MYTHIC_WAVES[2] - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_RIGHT_THEN_LEFT, CalloutManager.GetDisplayed())
+            end)
+
+            it("does not apply custom text to a later wave", function()
+                Module:SetCausticWavesReminderEnabled(true)
+                FillCustomSlots()
+                StartMythic()
+                local pullStart = SignalSecondWave(true, true, false)
+                AdvanceTo(pullStart + MYTHIC_WAVES[3] - WAVES_LEAD)
+                assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
+            end)
         end)
 
         it("hides the presented alert when that checkbox is turned off", function()
-            Module:SetEggDeadlineReminderEnabled(true)
+            Module:SetWretchAoeReminderEnabled(true)
             StartMythic()
-            AdvanceTo(Timer.GetTime() + MYTHIC_EGG[1] - EGG_LEAD)
-            assert.equals(L.ULATEK_EGG_DEADLINE_CALLOUT, CalloutManager.GetDisplayed())
-            Module:SetEggDeadlineReminderEnabled(false)
+            AdvanceTo(Timer.GetTime() + MYTHIC_WRETCH[1] - WRETCH_LEAD)
+            assert.equals(L.ULATEK_WRETCH_AOE_CALLOUT, CalloutManager.GetDisplayed())
+            Module:SetWretchAoeReminderEnabled(false)
             assert.is_nil(CalloutManager.GetDisplayed())
         end)
 
@@ -503,17 +727,14 @@ describe("Ulatek alerts", function()
         end
 
         it("shows checked Mythic schedule callouts at 3x", function()
-            Module:SetEggDeadlineReminderEnabled(true)
             Module:SetWretchAoeReminderEnabled(true)
             Module:SetCausticWavesReminderEnabled(true)
             Module:StartPadTest()
             local pullStart = Timer.GetTime()
             local rate = Timeline.PAD_TEST_RATE
-            AdvanceTo(pullStart + (MYTHIC_EGG[1] - EGG_LEAD) / rate)
-            assert.equals(L.ULATEK_EGG_DEADLINE_CALLOUT, CalloutManager.GetDisplayed())
-            assert.equals(pullStart + MYTHIC_EGG[1] / rate, CalloutManager.GetExpiresAt())
             AdvanceTo(pullStart + (MYTHIC_WRETCH[1] - WRETCH_LEAD) / rate)
             assert.equals(L.ULATEK_WRETCH_AOE_CALLOUT, CalloutManager.GetDisplayed())
+            assert.equals(pullStart + MYTHIC_WRETCH[1] / rate, CalloutManager.GetExpiresAt())
             AdvanceTo(pullStart + (MYTHIC_WAVES[1] - WAVES_LEAD) / rate)
             assert.equals(L.ULATEK_CAUSTIC_WAVES_CALLOUT, CalloutManager.GetDisplayed())
             Module:EndPadTest()
@@ -526,6 +747,27 @@ describe("Ulatek alerts", function()
             local rate = Timeline.PAD_TEST_RATE
             AdvanceTo(pullStart + MYTHIC_WAVES[1] / rate)
             assert.is_nil(CalloutManager.GetDisplayed())
+        end)
+
+        it("shows custom second-wave text at 3x after wave and boss signals", function()
+            Module:SetCausticWavesReminderEnabled(true)
+            Module:SetCausticWaveCustomText("right_left", "自定义先右尾左")
+            Module:StartPadTest()
+            local pullStart = Timer.GetTime()
+            local rate = Timeline.PAD_TEST_RATE
+            local waves = Timeline.GetWavePadWindows(Instance.DIFFICULTY_MYTHIC_RAID)
+            local boss = Timeline.GetBossPadWindow(Instance.DIFFICULTY_MYTHIC_RAID)
+            AdvanceTo(pullStart + waves[1].openAt / rate)
+            Chat.FireYell(".")
+            AdvanceTo(pullStart + (MYTHIC_WAVES[1] - WAVES_LEAD) / rate)
+            assert.equals(L.ULATEK_CAUSTIC_WAVES_LEFT_THEN_RIGHT, CalloutManager.GetDisplayed())
+            AdvanceTo(pullStart + boss.openAt / rate)
+            Chat.FireYell(".")
+            AdvanceTo(pullStart + waves[2].openAt / rate)
+            Chat.FireRaidWarning(".")
+            AdvanceTo(pullStart + (MYTHIC_WAVES[2] - WAVES_LEAD) / rate)
+            assert.equals("自定义先右尾左", CalloutManager.GetDisplayed())
+            assert.equals(pullStart + (MYTHIC_WAVES[2] + WAVES_HOLD) / rate, CalloutManager.GetExpiresAt())
         end)
 
         it("shows the P2 gateway callout at 3x after a yell in the boss window", function()

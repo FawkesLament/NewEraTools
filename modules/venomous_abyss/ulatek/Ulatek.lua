@@ -7,6 +7,12 @@ local PAD_SCALE_MIN = 0.8
 local PAD_SCALE_MAX = 1.5
 local PAD_SCALE_STEP = 0.05
 
+-- Pad-test timeline speed relative to a live pull. Matches Timeline.PAD_TEST_RATE by default.
+local PAD_TEST_RATE_MIN = 1
+local PAD_TEST_RATE_MAX = 4
+local PAD_TEST_RATE_STEP = 0.5
+local PAD_TEST_RATE_DEFAULT = 3
+
 local P2_GROUP_LEFT = "left"
 local P2_GROUP_RIGHT = "right"
 local P25_SOAK_A = "A"
@@ -24,6 +30,15 @@ local P25_SOAK_GROUPS = {
     [P25_SOAK_C] = true,
 }
 
+local CAUSTIC_WAVE_CUSTOM_MAX_LETTERS = 20
+local CAUSTIC_WAVE_CUSTOM_SLOT_IDS = { "left_left", "left_right", "right_left", "right_right" }
+local CAUSTIC_WAVE_CUSTOM_SLOTS = {
+    left_left = true,
+    left_right = true,
+    right_left = true,
+    right_right = true,
+}
+
 -- Stable AddonCheck provider id; version is owned by AddonCheck, not this snapshot.
 local ADDON_CHECK_MODULE_ID = "Ulatek"
 
@@ -31,7 +46,6 @@ local ADDON_CHECK_MODULE_ID = "Ulatek"
 -- There is no module-wide enable. Each reminder keeps its own saved settings.
 
 ---@class UlatekMechanicReminder
----@field eggDeadline boolean
 ---@field causticWaves boolean
 ---@field wretchAoe boolean
 ---@field p2Gateway boolean
@@ -43,13 +57,17 @@ local ADDON_CHECK_MODULE_ID = "Ulatek"
 ---@field x number
 ---@field y number
 
+---@alias UlatekCausticWaveCustomSlot "left_left"|"left_right"|"right_left"|"right_right"
+
 ---@class UlatekSettings
 ---@field mechanicReminder UlatekMechanicReminder
+---@field causticWaveCustom table<UlatekCausticWaveCustomSlot, string>
 ---@field cornerMarkers table<integer, WorldMarker>
 ---@field p2Group "left"|"right"
 ---@field p25SoakGroup "A"|"B"|"C"
 ---@field tacticalPadPosition UlatekPadPosition
 ---@field tacticalPadScale number
+---@field tacticalPadTestRate number
 
 ---@class Ulatek: Module
 ---@field db UlatekSettings
@@ -59,8 +77,6 @@ local ADDON_CHECK_MODULE_ID = "Ulatek"
 local Ulatek = ns.Modules.New("Ulatek", {
     defaults = {
         mechanicReminder = {
-            -- When true, the egg-deadline reminder is shown.
-            eggDeadline = false,
             -- When true, the caustic-waves reminder is shown.
             causticWaves = false,
             -- When true, the Wretch AoE reminder is shown.
@@ -70,6 +86,8 @@ local Ulatek = ns.Modules.New("Ulatek", {
             -- When true, the P2.5 soak reminder is shown.
             p25Soak = true,
         },
+        -- Non-empty custom callout text for the second caustic wave, keyed by first-wave × tail.
+        causticWaveCustom = {},
         -- Phase 2 wave-side assignment.
         p2Group = P2_GROUP_LEFT,
         -- Phase 2.5 soak-group assignment.
@@ -90,17 +108,24 @@ local Ulatek = ns.Modules.New("Ulatek", {
         tacticalPadPosition = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 },
         -- Scale of the floating tactical pad.
         tacticalPadScale = 1,
+        -- Pad-test timeline speed relative to a live pull.
+        tacticalPadTestRate = PAD_TEST_RATE_DEFAULT,
     },
 })
 
 Ulatek.PAD_SCALE_MIN = PAD_SCALE_MIN
 Ulatek.PAD_SCALE_MAX = PAD_SCALE_MAX
 Ulatek.PAD_SCALE_STEP = PAD_SCALE_STEP
+Ulatek.PAD_TEST_RATE_MIN = PAD_TEST_RATE_MIN
+Ulatek.PAD_TEST_RATE_MAX = PAD_TEST_RATE_MAX
+Ulatek.PAD_TEST_RATE_STEP = PAD_TEST_RATE_STEP
 Ulatek.P2_GROUP_LEFT = P2_GROUP_LEFT
 Ulatek.P2_GROUP_RIGHT = P2_GROUP_RIGHT
 Ulatek.P25_SOAK_A = P25_SOAK_A
 Ulatek.P25_SOAK_B = P25_SOAK_B
 Ulatek.P25_SOAK_C = P25_SOAK_C
+Ulatek.CAUSTIC_WAVE_CUSTOM_SLOTS = CAUSTIC_WAVE_CUSTOM_SLOT_IDS
+Ulatek.CAUSTIC_WAVE_CUSTOM_MAX_LETTERS = CAUSTIC_WAVE_CUSTOM_MAX_LETTERS
 Ulatek.ADDON_CHECK_MODULE_ID = ADDON_CHECK_MODULE_ID
 
 ns.RaidRole.Attach(Ulatek)
@@ -110,20 +135,71 @@ ns.RaidRole.Attach(Ulatek)
 local function SanitizeMechanicReminder(settings)
     if type(settings) ~= "table" then
         return {
-            eggDeadline = false,
             causticWaves = false,
             wretchAoe = false,
             p2Gateway = true,
             p25Soak = true,
         }
     end
-    settings.eggDeadline = settings.eggDeadline == true
+    settings.eggDeadline = nil
     settings.causticWaves = settings.causticWaves == true
     settings.wretchAoe = settings.wretchAoe == true
     settings.p2Gateway = settings.p2Gateway == true
     settings.p25Soak = settings.p25Soak == true
     settings.addSoak = nil
     return settings
+end
+
+---@param text string
+---@param maxChars integer
+---@return string
+local function Utf8Prefix(text, maxChars)
+    local count = 0
+    local index = 1
+    local length = #text
+    while index <= length and count < maxChars do
+        local byte = text:byte(index)
+        local size = 1
+        if byte >= 240 then
+            size = 4
+        elseif byte >= 224 then
+            size = 3
+        elseif byte >= 192 then
+            size = 2
+        end
+        if index + size - 1 > length then
+            break
+        end
+        index = index + size
+        count = count + 1
+    end
+    return text:sub(1, index - 1)
+end
+
+---@param text any
+---@return string|nil
+local function SanitizeCausticWaveCustomText(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    text = text:gsub("^%s+", ""):gsub("%s+$", "")
+    if text == "" or text:find("[%z\1-\31\127]") then
+        return nil
+    end
+    return Utf8Prefix(text, CAUSTIC_WAVE_CUSTOM_MAX_LETTERS)
+end
+
+---@param settings any
+---@return table<UlatekCausticWaveCustomSlot, string>
+local function SanitizeCausticWaveCustom(settings)
+    local custom = {}
+    if type(settings) ~= "table" then
+        return custom
+    end
+    for _, slot in ipairs(CAUSTIC_WAVE_CUSTOM_SLOT_IDS) do
+        custom[slot] = SanitizeCausticWaveCustomText(settings[slot])
+    end
+    return custom
 end
 
 ---@param key string
@@ -147,6 +223,7 @@ end
 
 function Ulatek:OnInit()
     self.db.mechanicReminder = SanitizeMechanicReminder(self.db.mechanicReminder)
+    self.db.causticWaveCustom = SanitizeCausticWaveCustom(self.db.causticWaveCustom)
     if not P2_GROUPS[self.db.p2Group] then
         self.db.p2Group = P2_GROUP_LEFT
     end
@@ -159,20 +236,16 @@ function Ulatek:OnInit()
     end
     self.db.tacticalPadScale =
         Util.Snap(tonumber(self.db.tacticalPadScale) or 1, PAD_SCALE_MIN, PAD_SCALE_MAX, PAD_SCALE_STEP)
+    self.db.tacticalPadTestRate = Util.Snap(
+        tonumber(self.db.tacticalPadTestRate) or PAD_TEST_RATE_DEFAULT,
+        PAD_TEST_RATE_MIN,
+        PAD_TEST_RATE_MAX,
+        PAD_TEST_RATE_STEP
+    )
     -- Raid members must answer config checks; register regardless of UI, role, or encounter.
     ns.AddonCheck.Register(ADDON_CHECK_MODULE_ID, function()
         return Ulatek:GetAddonCheckConfig()
     end)
-end
-
----@return boolean
-function Ulatek:IsEggDeadlineReminderEnabled()
-    return ReminderEnabled("eggDeadline")
-end
-
----@param enabled boolean
-function Ulatek:SetEggDeadlineReminderEnabled(enabled)
-    SetReminderEnabled("eggDeadline", enabled)
 end
 
 ---@return boolean
@@ -183,6 +256,28 @@ end
 ---@param enabled boolean
 function Ulatek:SetCausticWavesReminderEnabled(enabled)
     SetReminderEnabled("causticWaves", enabled)
+end
+
+---@param slot UlatekCausticWaveCustomSlot
+---@return string|nil
+function Ulatek:GetCausticWaveCustomText(slot)
+    assert(CAUSTIC_WAVE_CUSTOM_SLOTS[slot], "Bad caustic wave custom slot")
+    local text = self.db.causticWaveCustom[slot]
+    if type(text) ~= "string" or text == "" then
+        return nil
+    end
+    return text
+end
+
+---@param slot UlatekCausticWaveCustomSlot
+---@param text string|nil
+function Ulatek:SetCausticWaveCustomText(slot, text)
+    assert(CAUSTIC_WAVE_CUSTOM_SLOTS[slot], "Bad caustic wave custom slot")
+    local sanitized = SanitizeCausticWaveCustomText(text)
+    if self.db.causticWaveCustom[slot] == sanitized then
+        return
+    end
+    self.db.causticWaveCustom[slot] = sanitized
 end
 
 ---@return boolean
@@ -259,4 +354,15 @@ end
 function Ulatek:SetTacticalPadScale(scale)
     assert(type(scale) == "number", "Bad scale")
     self.db.tacticalPadScale = Util.Snap(scale, PAD_SCALE_MIN, PAD_SCALE_MAX, PAD_SCALE_STEP)
+end
+
+---@return number
+function Ulatek:GetTacticalPadTestRate()
+    return Util.Snap(self.db.tacticalPadTestRate, PAD_TEST_RATE_MIN, PAD_TEST_RATE_MAX, PAD_TEST_RATE_STEP)
+end
+
+---@param rate number
+function Ulatek:SetTacticalPadTestRate(rate)
+    assert(type(rate) == "number", "Bad pad test rate")
+    self.db.tacticalPadTestRate = Util.Snap(rate, PAD_TEST_RATE_MIN, PAD_TEST_RATE_MAX, PAD_TEST_RATE_STEP)
 end

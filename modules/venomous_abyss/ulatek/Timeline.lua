@@ -4,7 +4,7 @@ local Instance = ns.Api.Instance
 
 -- Pull-relative hit times and callout lead times for Ulatek mechanics.
 
----@alias UlatekMechanicId "causticWaves"|"eggDeadline"|"wretchAoe"|"p2Gateway"|"p25Soak"
+---@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"
 ---@alias UlatekPadGroupId "wave"|"boss"|"markers"
 
 ---@class UlatekPadWindow
@@ -18,11 +18,9 @@ local Instance = ns.Api.Instance
 
 ---@class UlatekTimelineSchedule
 ---@field causticWaves UlatekMechanicTimeline
----@field eggDeadline UlatekMechanicTimeline
 ---@field wretchAoe UlatekMechanicTimeline
 
 local CAUSTIC_WAVES = "causticWaves"
-local EGG_DEADLINE = "eggDeadline"
 local WRETCH_AOE = "wretchAoe"
 local PAD_WAVE = "wave"
 local PAD_BOSS = "boss"
@@ -38,14 +36,12 @@ end
 ---@type UlatekTimelineSchedule
 local HEROIC = {
     causticWaves = Mechanic(5, { 48, 100, 416.7, 471.7, 521.7, 566.7 }),
-    eggDeadline = Mechanic(8, {}),
     wretchAoe = Mechanic(8, {}),
 }
 
 ---@type UlatekTimelineSchedule
 local MYTHIC = {
     causticWaves = Mechanic(5, { 56, 113, 426.7, 481.6, 531.7, 575.7 }),
-    eggDeadline = Mechanic(8, { 29, 113 }),
     wretchAoe = Mechanic(8, { 38.4, 70.5, 107.8, 140.3 }),
 }
 
@@ -67,7 +63,6 @@ local MYTHIC_PAD_WINDOWS = {
 ---@class UlatekTimeline
 local Timeline = {
     CAUSTIC_WAVES = CAUSTIC_WAVES,
-    EGG_DEADLINE = EGG_DEADLINE,
     WRETCH_AOE = WRETCH_AOE,
     PAD_WAVE = PAD_WAVE,
     PAD_BOSS = PAD_BOSS,
@@ -101,7 +96,10 @@ local Timeline = {
         [5] = { 5, 8, 7, 3, 2, 6, 4, 1 },
         [7] = { 7, 3, 5, 1, 4, 8, 6, 2 },
     },
-    MECHANICS = { CAUSTIC_WAVES, EGG_DEADLINE, WRETCH_AOE },
+    MECHANICS = { CAUSTIC_WAVES, WRETCH_AOE },
+    -- First two caustic-wave callouts stay this many extra seconds after the hit.
+    CAUSTIC_WAVES_EARLY_COUNT = 2,
+    CAUSTIC_WAVES_EARLY_HOLD = 9,
 }
 
 ---Pull schedule for Heroic or Mythic. Nil on easier difficulties (no alerts).
@@ -109,6 +107,17 @@ local Timeline = {
 ---@return UlatekTimelineSchedule|nil
 function Timeline.GetSchedule(difficultyID)
     return schedules[difficultyID]
+end
+
+---Seconds after the hit to keep this mechanic's callout.
+---@param mechanicId UlatekMechanicId
+---@param hitIndex integer
+---@return number
+function Timeline.CalloutHoldAfterHit(mechanicId, hitIndex)
+    if mechanicId == CAUSTIC_WAVES and hitIndex <= Timeline.CAUSTIC_WAVES_EARLY_COUNT then
+        return Timeline.CAUSTIC_WAVES_EARLY_HOLD
+    end
+    return 0
 end
 
 ---Mythic pad click windows. Empty on other difficulties.
@@ -132,6 +141,28 @@ local function FirstPadWindow(difficultyID, group)
             return window
         end
     end
+end
+
+---Mythic wave pad windows, in timeline order. Empty on other difficulties.
+---@param difficultyID number|nil
+---@return UlatekPadWindow[]
+function Timeline.GetWavePadWindows(difficultyID)
+    local windows = Timeline.GetPadWindows(difficultyID)
+    local waves = {}
+    for index = 1, #windows do
+        local window = windows[index]
+        if window.group == PAD_WAVE then
+            waves[#waves + 1] = window
+        end
+    end
+    return waves
+end
+
+---Mythic first-wave pad window. Nil on other difficulties.
+---@param difficultyID number|nil
+---@return UlatekPadWindow|nil
+function Timeline.GetWavePadWindow(difficultyID)
+    return FirstPadWindow(difficultyID, PAD_WAVE)
 end
 
 ---Mythic boss-surface pad window. Nil on other difficulties.

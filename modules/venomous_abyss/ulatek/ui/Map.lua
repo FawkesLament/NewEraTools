@@ -489,17 +489,33 @@ local function FormatTimelineTime(seconds)
     return string.format("%d:%02d", math.floor(seconds / 60), seconds % 60)
 end
 
+---@param rate number
+---@return string
+local function FormatTestRate(rate)
+    local display = rate
+    if math.abs(rate - math.floor(rate + 1e-6)) < 1e-6 then
+        display = string.format("%d", math.floor(rate + 1e-6))
+    else
+        display = string.format("%.1f", rate)
+    end
+    return L.ULATEK_PAD_TEST_CLOCK_RATE:format(display)
+end
+
 ---Combat-safe: only SetText / SetAlpha on the test clock, never the secure buttons.
 ---@param elapsed number
 ---@param duration number
 ---@param visible boolean
-function Map.SetTestTimer(elapsed, duration, visible)
+---@param rate number|nil
+function Map.SetTestTimer(elapsed, duration, visible, rate)
     if elapsed < 0 then
         elapsed = 0
     elseif duration and elapsed > duration then
         elapsed = duration
     end
     local text = FormatTimelineTime(elapsed)
+    if visible and rate then
+        text = text .. "  " .. FormatTestRate(rate)
+    end
     local alpha = visible and 1 or 0
     for _, canvas in ipairs(canvases) do
         local clock = canvas.testClock
@@ -534,8 +550,8 @@ function Map.AttachWindowHint(parent, canvas)
 end
 
 Internals.BindPadTestUi({
-    OnTick = function(elapsed, duration)
-        Map.SetTestTimer(elapsed, duration, true)
+    OnTick = function(elapsed, duration, rate)
+        Map.SetTestTimer(elapsed, duration, true, rate)
     end,
     OnFinished = function()
         Ulatek:EndPadTest()

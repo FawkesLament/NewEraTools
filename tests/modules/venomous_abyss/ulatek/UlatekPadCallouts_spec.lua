@@ -490,12 +490,12 @@ describe("Ulatek tactical pad callout buttons", function()
 
         Ulatek:StartPadTest()
         assert.equals(1, clock.alpha)
-        assert.equals("0:00", clock.text)
+        assert.equals("0:00  x 3", clock.text)
 
         Timer.Advance(50 / Timeline.PAD_TEST_RATE)
         assert.equals(1, wave.calloutIcon.alpha)
         assert.is_false(wave.lockMask.shown)
-        assert.equals("0:50", clock.text)
+        assert.equals("0:50  x 3", clock.text)
 
         Timer.Advance(12 / Timeline.PAD_TEST_RATE)
         assert.equals(0, wave.calloutIcon.alpha)
@@ -513,11 +513,38 @@ describe("Ulatek tactical pad callout buttons", function()
         Ulatek:StartPadTest()
         Timer.Advance((Timeline.PAD_TEST_DURATION - 1) / Timeline.PAD_TEST_RATE)
         assert.is_true(Ulatek:IsPadTestActive())
-        assert.equals("10:59", clock.text)
+        assert.equals("10:59  x 3", clock.text)
 
         Timer.Advance(1 / Timeline.PAD_TEST_RATE)
         assert.is_false(Ulatek:IsPadTestActive())
         assert.equals(0, clock.alpha)
+    end)
+
+    it("runs pad test at the saved rate and keeps it until the next start", function()
+        local arena = CreatePad()
+        local wave = arena.canvas.calloutButtons.WAVE_LEFT
+        local Timer = ns.Api.Timer
+        local Ulatek = ns.Modules.Get("Ulatek")
+        local clock = arena.canvas.testClock
+        Ulatek:SetTacticalPadTestRate(2)
+        Ulatek:StartPadTest()
+        assert.equals("0:00  x 2", clock.text)
+
+        Timer.Advance(50 / 2)
+        assert.equals(1, wave.calloutIcon.alpha)
+        assert.equals("0:50  x 2", clock.text)
+
+        Ulatek:SetTacticalPadTestRate(1)
+        Timer.Advance(12 / 2)
+        assert.equals(0, wave.calloutIcon.alpha)
+        assert.equals("1:02  x 2", clock.text)
+
+        Ulatek:EndPadTest()
+        Ulatek:StartPadTest()
+        assert.equals("0:00  x 1", clock.text)
+        Timer.Advance(50)
+        assert.equals("0:50  x 1", clock.text)
+        Ulatek:EndPadTest()
     end)
 
     it("cancels a 3x pad test when the Mythic encounter starts", function()

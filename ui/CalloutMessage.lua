@@ -563,7 +563,7 @@ function CalloutMessage.Create(options)
             if a.expiresAt ~= b.expiresAt then
                 return a.expiresAt < b.expiresAt
             end
-            return (a.order or 0) < (b.order or 0)
+            return (a.order or 0) > (b.order or 0)
         end)
 
         if #activeEntries == 0 then

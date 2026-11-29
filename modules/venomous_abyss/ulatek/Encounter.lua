@@ -32,7 +32,7 @@ function Internals.BindPadCallouts(ui)
     padCallouts = ui
 end
 
----@type { OnTick: fun(elapsed: number, duration: number), OnFinished: fun(), OnEnded: fun() }
+---@type { OnTick: fun(elapsed: number, duration: number, rate: number), OnFinished: fun(), OnEnded: fun() }
 local padTestUi = {
     OnTick = function() end,
     OnFinished = function() end,
@@ -40,7 +40,7 @@ local padTestUi = {
 }
 
 ---Window binds test-timer chrome after it loads.
----@param ui { OnTick: fun(elapsed: number, duration: number), OnFinished: fun(), OnEnded: fun() }
+---@param ui { OnTick: fun(elapsed: number, duration: number, rate: number), OnFinished: fun(), OnEnded: fun() }
 function Internals.BindPadTestUi(ui)
     padTestUi = ui
 end
@@ -55,8 +55,29 @@ local handles = {}
 ---@type "left"|"right"|nil
 local bossSurfaceSide = nil
 
+-- This round's wave-pad click (safe side): yell is left, raid warning is right.
+---@type "left"|"right"|nil
+local waveSafeSide = nil
+-- Incoming side of the first wave (opposite the first pad's safe-side click).
+---@type "left"|"right"|nil
+local firstWaveSide = nil
+---@type number|nil
+local waveCalloutExpiresAt = nil
+---@type integer|nil
+local currentWaveHitIndex = nil
+
+-- Custom second-wave callouts are keyed by first incoming wave × tail.
+local SECOND_CAUSTIC_WAVE_HIT = 2
+
 local function ResetBossSurfaceSide()
     bossSurfaceSide = nil
+end
+
+local function ResetWaveSafeSide()
+    waveSafeSide = nil
+    firstWaveSide = nil
+    waveCalloutExpiresAt = nil
+    currentWaveHitIndex = nil
 end
 
 ---@param mechanicId UlatekMechanicId
@@ -65,20 +86,49 @@ local function IsMechanicEnabled(mechanicId)
     if mechanicId == Timeline.CAUSTIC_WAVES then
         return Ulatek:IsCausticWavesReminderEnabled()
     end
-    if mechanicId == Timeline.EGG_DEADLINE then
-        return Ulatek:IsEggDeadlineReminderEnabled()
-    end
     return Ulatek:IsWretchAoeReminderEnabled()
+end
+
+---@param side "left"|"right"
+---@return "left"|"right"
+local function OppositeSide(side)
+    if side == Ulatek.P2_GROUP_LEFT then
+        return Ulatek.P2_GROUP_RIGHT
+    end
+    return Ulatek.P2_GROUP_LEFT
+end
+
+---Raid faces the boss from mid; tail stays at the entrance, so it matches the boss-surface side.
+---@return string|nil
+local function SecondWaveCustomText()
+    if not firstWaveSide or not bossSurfaceSide then
+        return nil
+    end
+    return Ulatek:GetCausticWaveCustomText(firstWaveSide .. "_" .. bossSurfaceSide)
+end
+
+---@return string
+local function WaveCalloutText()
+    if not waveSafeSide then
+        return L.ULATEK_CAUSTIC_WAVES_CALLOUT
+    end
+    if currentWaveHitIndex == SECOND_CAUSTIC_WAVE_HIT then
+        local custom = SecondWaveCustomText()
+        if custom then
+            return custom
+        end
+    end
+    if waveSafeSide == Ulatek.P2_GROUP_LEFT then
+        return L.ULATEK_CAUSTIC_WAVES_LEFT_THEN_RIGHT
+    end
+    return L.ULATEK_CAUSTIC_WAVES_RIGHT_THEN_LEFT
 end
 
 ---@param mechanicId UlatekMechanicId
 ---@return string
 local function CalloutText(mechanicId)
     if mechanicId == Timeline.CAUSTIC_WAVES then
-        return L.ULATEK_CAUSTIC_WAVES_CALLOUT
-    end
-    if mechanicId == Timeline.EGG_DEADLINE then
-        return L.ULATEK_EGG_DEADLINE_CALLOUT
+        return WaveCalloutText()
     end
     return L.ULATEK_WRETCH_AOE_CALLOUT
 end
@@ -94,14 +144,20 @@ end
 
 local function ClearCallouts()
     handles = {}
+    waveCalloutExpiresAt = nil
+    currentWaveHitIndex = nil
     CalloutManager.ClearSource(CALLOUT_SOURCE)
 end
 
 ---@param mechanicId UlatekMechanicId
 ---@param expiresAt number
-local function ShowCallout(mechanicId, expiresAt)
+---@param hitIndex integer|nil
+local function ShowCallout(mechanicId, expiresAt, hitIndex)
     if not IsMechanicEnabled(mechanicId) then
         return
+    end
+    if mechanicId == Timeline.CAUSTIC_WAVES and hitIndex then
+        currentWaveHitIndex = hitIndex
     end
     handles[mechanicId] = CalloutManager.Show({
         source = CALLOUT_SOURCE,
@@ -110,6 +166,18 @@ local function ShowCallout(mechanicId, expiresAt)
         expiresAt = expiresAt,
         appendTimer = true,
     })
+    if mechanicId == Timeline.CAUSTIC_WAVES then
+        waveCalloutExpiresAt = expiresAt
+        -- Consume this round's side so the next wave starts from the default text.
+        waveSafeSide = nil
+    end
+end
+
+local function RefreshActiveWaveCallout()
+    if not waveCalloutExpiresAt or Timer.GetTime() >= waveCalloutExpiresAt then
+        return
+    end
+    ShowCallout(Timeline.CAUSTIC_WAVES, waveCalloutExpiresAt, currentWaveHitIndex)
 end
 
 ---Owns this pull's scheduled mechanic callouts until `scope` is disposed.
@@ -128,22 +196,25 @@ function Internals.StartAlerts(scope, difficultyID, rate)
     ---@param mechanicId UlatekMechanicId
     ---@param delay number
     ---@param expiresAt number
-    local function ScheduleShow(mechanicId, delay, expiresAt)
+    ---@param hitIndex integer
+    local function ScheduleShow(mechanicId, delay, expiresAt, hitIndex)
         if delay <= 0 then
-            ShowCallout(mechanicId, expiresAt)
+            ShowCallout(mechanicId, expiresAt, hitIndex)
             return
         end
         scope:After(delay, function()
-            ShowCallout(mechanicId, expiresAt)
+            ShowCallout(mechanicId, expiresAt, hitIndex)
         end)
     end
     for _, mechanicId in ipairs(Timeline.MECHANICS) do
         local mechanic = schedule[mechanicId]
         for index = 1, #mechanic.hits do
-            local expiresAt = pullStart + mechanic.hits[index] / rate
+            local hitElapsed = mechanic.hits[index]
+            local hold = Timeline.CalloutHoldAfterHit(mechanicId, index)
+            local expiresAt = pullStart + (hitElapsed + hold) / rate
             if expiresAt > now then
-                local showAt = pullStart + (mechanic.hits[index] - mechanic.leadTime) / rate
-                ScheduleShow(mechanicId, showAt - now, expiresAt)
+                local showAt = pullStart + (hitElapsed - mechanic.leadTime) / rate
+                ScheduleShow(mechanicId, showAt - now, expiresAt, index)
             end
         end
     end
@@ -185,6 +256,79 @@ function Internals.StartBossSurfaceCapture(scope, difficultyID, rate)
         Consider(Ulatek.P2_GROUP_RIGHT)
     end)
     scope:Add(ResetBossSurfaceSide)
+end
+
+---Records yell (left) or raid warning (right) during each Mythic wave pad window.
+---Each window is independent: a side from one round is not reused for the next.
+---@param scope ResourceScope
+---@param difficultyID number
+---@param rate number|nil  Timeline speed. Defaults to 1. Pad test uses `Timeline.PAD_TEST_RATE`.
+function Internals.StartWaveSafeSideCapture(scope, difficultyID, rate)
+    local windows = Timeline.GetWavePadWindows(difficultyID)
+    if #windows == 0 then
+        return
+    end
+    local schedule = Timeline.GetSchedule(difficultyID)
+    if not schedule then
+        return
+    end
+    rate = rate or 1
+    ResetWaveSafeSide()
+    local pullStart = Timer.GetTime()
+    local hits = schedule[Timeline.CAUSTIC_WAVES].hits
+    ---@type boolean[]
+    local captured = {}
+
+    ---@param window UlatekPadWindow
+    ---@return number|nil
+    local function HitElapsed(window)
+        local closeAt = window.closeAt + Timeline.PAD_SIGNAL_GRACE
+        for index = 1, #hits do
+            local hit = hits[index]
+            if hit >= window.openAt and hit <= closeAt then
+                return hit
+            end
+        end
+    end
+
+    ---@return integer|nil
+    ---@return number|nil
+    local function ActiveWindow()
+        local elapsed = (Timer.GetTime() - pullStart) * rate
+        for index = 1, #windows do
+            local window = windows[index]
+            local closeAt = window.closeAt + Timeline.PAD_SIGNAL_GRACE
+            if elapsed >= window.openAt and elapsed <= closeAt then
+                return index, HitElapsed(window)
+            end
+        end
+    end
+
+    ---@param side "left"|"right"
+    local function Consider(side)
+        local index, hitElapsed = ActiveWindow()
+        if not index or captured[index] or not hitElapsed then
+            return
+        end
+        if Timer.GetTime() >= pullStart + hitElapsed / rate then
+            return
+        end
+        captured[index] = true
+        waveSafeSide = side
+        if index == 1 then
+            -- Pad click is the safe side; custom slots are keyed by the incoming wave.
+            firstWaveSide = OppositeSide(side)
+        end
+        RefreshActiveWaveCallout()
+    end
+
+    scope:Subscribe(Chat.OnYellMessage, function()
+        Consider(Ulatek.P2_GROUP_LEFT)
+    end)
+    scope:Subscribe(Chat.OnRaidWarningMessage, function()
+        Consider(Ulatek.P2_GROUP_RIGHT)
+    end)
+    scope:Add(ResetWaveSafeSide)
 end
 
 ---@return string
@@ -417,6 +561,7 @@ end
 ---@param rate number|nil  Timeline speed. Defaults to 1. Pad test uses `Timeline.PAD_TEST_RATE`.
 function Internals.StartPull(scope, difficultyID, rate)
     Internals.StartPadCallouts(scope, difficultyID, rate)
+    Internals.StartWaveSafeSideCapture(scope, difficultyID, rate)
     Internals.StartBossSurfaceCapture(scope, difficultyID, rate)
     Internals.StartAlerts(scope, difficultyID, rate)
     Internals.StartGatewayAlert(scope, difficultyID, rate)
@@ -439,28 +584,28 @@ function Ulatek:EndPadTest()
     scope:Dispose()
 end
 
----Whether the 3x pad preview timeline is running.
+---Whether the pad preview timeline is running.
 ---@return boolean
 function Ulatek:IsPadTestActive()
     return padTestScope ~= nil
 end
 
----Starts (or restarts) the Mythic pad click windows at `Timeline.PAD_TEST_RATE`.
+---Starts (or restarts) the Mythic pad click windows at the saved test rate.
 function Ulatek:StartPadTest()
     self:EndPadTest()
-    local rate = Timeline.PAD_TEST_RATE
+    local rate = Ulatek:GetTacticalPadTestRate()
     local duration = Timeline.PAD_TEST_DURATION
     local scope = ResourceScope.New()
     padTestScope = scope
     local startTime = Timer.GetTime()
     Internals.StartPull(scope, Instance.DIFFICULTY_MYTHIC_RAID, rate)
-    padTestUi.OnTick(0, duration)
+    padTestUi.OnTick(0, duration, rate)
     scope:Ticker(0.05, function()
         local elapsed = (Timer.GetTime() - startTime) * rate
         if elapsed > duration then
             elapsed = duration
         end
-        padTestUi.OnTick(elapsed, duration)
+        padTestUi.OnTick(elapsed, duration, rate)
     end)
     scope:After(duration / rate, function()
         padTestUi.OnFinished()

@@ -305,9 +305,9 @@ function Ulatek.OnEncounterChanged()
 end
 
 Internals.BindPadTestUi({
-    OnTick = function(elapsed, duration)
+    OnTick = function(elapsed, duration, rate)
         if Map.SetTestTimer then
-            Map.SetTestTimer(elapsed, duration, true)
+            Map.SetTestTimer(elapsed, duration, true, rate)
         end
     end,
     OnFinished = function()

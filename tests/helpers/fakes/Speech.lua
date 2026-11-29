@@ -2,6 +2,7 @@ return function()
     local Speech = {
         ---@type string[]
         spoken = {},
+        stops = 0,
     }
 
     ---@param text any
@@ -11,6 +12,10 @@ return function()
             return false
         end
         return type(text) == "string" and text ~= ""
+    end
+
+    function Speech.Stop()
+        Speech.stops = Speech.stops + 1
     end
 
     ---@param text string

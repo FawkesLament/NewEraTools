@@ -21,8 +21,17 @@ describe("Speech", function()
         end
     end)
 
-    local function Load()
-        local ns = { Api = {} }
+    ---@param after fun(seconds: number, callback: fun())|nil
+    local function Load(after)
+        local ns = {
+            Api = {
+                Timer = {
+                    After = after or function(_, callback)
+                        callback()
+                    end,
+                },
+            },
+        }
         assert(loadfile("api/Speech.lua"))("NewEraTools", ns)
         return ns.Api.Speech
     end
@@ -169,5 +178,40 @@ describe("Speech", function()
         }
         Load().Say("")
         assert.equals(0, calls)
+    end)
+
+    it("stops playback through the client API", function()
+        local stops = 0
+        C_VoiceChat = {
+            StopSpeakingText = function()
+                stops = stops + 1
+            end,
+        }
+        Load().Stop()
+        assert.equals(1, stops)
+    end)
+
+    it("does nothing when StopSpeakingText is missing", function()
+        C_VoiceChat = {}
+        Load().Stop()
+        C_VoiceChat = nil
+        Load().Stop()
+    end)
+
+    it("does not speak a replaced phrase after Stop", function()
+        local pending = {}
+        local calls = CaptureSpeak({
+            { voiceID = 7, name = "Microsoft Zira Desktop - English (United States)" },
+        }, "enUS")
+        local Speech = Load(function(_, callback)
+            pending[#pending + 1] = callback
+        end)
+        Speech.Say("准备躲波")
+        Speech.Stop()
+        Speech.Say("先往左后往右")
+        for index = 1, #pending do
+            pending[index]()
+        end
+        assert.same({ { 7, "先往左后往右", 2, 80 } }, calls)
     end)
 end)

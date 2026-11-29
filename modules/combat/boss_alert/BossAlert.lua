@@ -232,17 +232,32 @@ local function CalloutSpeechText(current)
     return text
 end
 
+local lastSpokenKey
+local lastSpokenText
+local lastSpokenExpiresAt
+
 function BossAlert:SpeakCurrentCallout()
     if not self:IsCalloutTtsEnabled() then
         return
     end
-    local text = CalloutSpeechText(ns.CalloutManager.GetCurrent())
-    if text then
-        ns.Api.Speech.Say(text)
+    local current = ns.CalloutManager.GetCurrent()
+    local text = CalloutSpeechText(current)
+    if not current or not text then
+        lastSpokenKey, lastSpokenText, lastSpokenExpiresAt = nil, nil, nil
+        ns.Api.Speech.Stop()
+        return
     end
+    if lastSpokenKey == current.key and lastSpokenText == text and lastSpokenExpiresAt == current.expiresAt then
+        return
+    end
+    lastSpokenKey = current.key
+    lastSpokenText = text
+    lastSpokenExpiresAt = current.expiresAt
+    ns.Api.Speech.Stop()
+    ns.Api.Speech.Say(text)
 end
 
----Starts speaking new callout messages. Called from OnEnable.
+---Stops current TTS and speaks whenever the primary callout changes. Called from OnEnable.
 function BossAlert:ListenForCalloutTts()
     ns.CalloutManager.OnChanged(function()
         BossAlert:SpeakCurrentCallout()

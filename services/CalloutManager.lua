@@ -67,7 +67,8 @@ local function SortEntries()
         if a.expiresAt ~= b.expiresAt then
             return a.expiresAt < b.expiresAt
         end
-        return a.order < b.order
+        -- Same expiry: the later Show wins so a stacked replacement can take the primary slot.
+        return a.order > b.order
     end)
 end
 
@@ -122,6 +123,7 @@ local function NewHandle(id)
 end
 
 ---Shows `options.text` until it expires or is dismissed. Same `key` (or `source`) upserts; other keys stack.
+---Sooner expiry is primary; equal expiry prefers the later Show.
 ---@param options CalloutManagerShowOptions
 ---@return CalloutManagerHandle
 function CalloutManager.Show(options)
