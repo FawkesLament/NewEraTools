@@ -68,6 +68,9 @@ Assets.Textures = {
     CHECKMARK = MEDIA_PATH .. "icons\\checkmark",
     -- Faceted 64x32 downward dart for interrupt-chain playheads; tint with SetVertexColor.
     ARROW_DOWN = MEDIA_PATH .. "icons\\arrow_down",
+    -- Yellow circular arrows for Ulatek P2.5 soak travel callouts (128x128 TGA).
+    CLOCKWISE = MEDIA_PATH .. "icons\\clockwise",
+    COUNTER_CLOCKWISE = MEDIA_PATH .. "icons\\counter_clockwise",
     -- White-on-alpha double chevrons for the Ulatek wave-order pad; tint with SetVertexColor.
     ARROW_DOUBLE_CHEVRON_LEFT = MEDIA_PATH .. "icons\\arrow_double_chevron_left",
     ARROW_DOUBLE_CHEVRON_RIGHT = MEDIA_PATH .. "icons\\arrow_double_chevron_right",

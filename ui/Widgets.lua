@@ -403,6 +403,7 @@ end
 ---@class SegmentedControlItem
 ---@field value any
 ---@field text string
+---@field tooltip string|nil  Shown on hover. Empty or nil shows nothing.
 ---@field disabled boolean|nil  When true, the segment is visible but cannot be selected.
 
 ---@class SegmentedControl: Frame
@@ -528,6 +529,7 @@ function Widgets.CreateSegmentedControl(parent, items, onSelect)
         segment.hover = hover
         segment.label = label
         segment.value = item.value
+        segment.tooltip = item.tooltip
         segment.segmentEnabled = item.disabled ~= true
         segment.hovered = false
         function segment:SetText(text)
@@ -548,10 +550,17 @@ function Widgets.CreateSegmentedControl(parent, items, onSelect)
         segment:SetScript("OnEnter", function()
             segment.hovered = true
             ApplySegmentAppearance(segment)
+            local tooltip = segment.tooltip
+            if type(tooltip) == "string" and tooltip ~= "" then
+                GameTooltip:SetOwner(segment, "ANCHOR_TOP")
+                GameTooltip:SetText(tooltip)
+                GameTooltip:Show()
+            end
         end)
         segment:SetScript("OnLeave", function()
             segment.hovered = false
             ApplySegmentAppearance(segment)
+            GameTooltip:Hide()
         end)
         segment:SetScript("OnClick", function()
             if not controlEnabled or segment.segmentEnabled == false then
@@ -577,6 +586,7 @@ function Widgets.CreateSegmentedControl(parent, items, onSelect)
             local segment = segments[index]
             segment.value = item.value
             segment:SetText(item.text)
+            segment.tooltip = item.tooltip
             segment.segmentEnabled = item.disabled ~= true
             ApplySegmentState(segment)
         end

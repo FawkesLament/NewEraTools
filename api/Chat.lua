@@ -28,3 +28,12 @@ function Chat.OnRaidWarningMessage(callback)
         callback(message)
     end)
 end
+
+---Calls `callback` with the yell message text (may be a secret value during encounters).
+---@param callback fun(message: string)
+---@return fun()  Unsubscribe.
+function Chat.OnYellMessage(callback)
+    return ns.Api.GameEvents.Listen("CHAT_MSG_YELL", function(message)
+        callback(message)
+    end)
+end

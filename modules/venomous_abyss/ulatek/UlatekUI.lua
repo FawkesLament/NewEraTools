@@ -1,4 +1,4 @@
--- Settings page for Ulatek mechanic reminders and arena corner markers.
+-- Settings page for Ulatek tactics, mechanic reminders, and arena corner markers.
 local _, ns = ...
 local Internals = ns.Modules.Internals("Ulatek")
 local L = ns.L
@@ -27,6 +27,9 @@ local SCOPE_ID = "ulatek"
 local EGG_DEADLINE_SPELL_ID = 1301268
 local CAUSTIC_WAVES_SPELL_ID = 1298570
 local WRETCH_AOE_SPELL_ID = 1310763
+local P25_SOAK_SPELL_ID = 1300012
+-- Demonic Gateway icon; not a spell, so the reminder label has no tooltip.
+local P2_GATEWAY_ICON = 607512
 -- 20px icon + 8px gap + name; matches Coiled Altar's reminder row rhythm.
 local SPELL_ICON_SIZE = 20
 local SPELL_ICON_CROP = 0.08
@@ -51,10 +54,13 @@ local markersHeaderActions
 local roleLabel
 local roleStatus
 local createMacrosButton
+local addonCheckButton
 local panelBody
 local panelContainer
-local commanderActionsGap
-local commanderActionsRow
+local tacticsSection
+local tacticsBody
+local createMacrosRow
+local macrosGap
 local tacticalPad
 local tacticalPadGap
 
@@ -84,18 +90,26 @@ local function ApplyCroppedSpellIcon(holder, texture)
     end
 end
 
+---@class UlatekReminderHintOptions
+---@field spellId integer|nil  Shows a spell tooltip on hover.
+---@field icon number|string|nil  Texture FileID or path when there is no spell.
+
 ---@param parent Frame
----@param spellId integer
 ---@param labelText string
+---@param options UlatekReminderHintOptions
 ---@return Button
-local function CreateSpellHint(parent, spellId, labelText)
+local function CreateReminderHint(parent, labelText, options)
     local hit = CreateFrame("Button", nil, parent)
     hit:RegisterForClicks("LeftButtonUp")
     local iconHolder = CreateFrame("Frame", nil, hit)
     iconHolder:SetSize(SPELL_ICON_SIZE, SPELL_ICON_SIZE)
     iconHolder:SetPoint("LEFT")
     local icon = iconHolder:CreateTexture(nil, "ARTWORK")
-    icon:SetTexture(Spell.GetTexture(spellId) or Assets.Icons.QUESTION_MARK)
+    local texture = options.icon
+    if not texture and options.spellId then
+        texture = Spell.GetTexture(options.spellId)
+    end
+    icon:SetTexture(texture or Assets.Icons.QUESTION_MARK)
     ApplyCroppedSpellIcon(iconHolder, icon)
     local label = Widgets.CreateLabel(hit, Fonts.BODY, labelText)
     label:SetJustifyH("LEFT")
@@ -103,14 +117,17 @@ local function CreateSpellHint(parent, spellId, labelText)
     label:SetWidth(REMINDER_LABEL_WIDTH - SPELL_ICON_SIZE - SPELL_HINT_GAP)
     label:SetPoint("LEFT", iconHolder, "RIGHT", SPELL_HINT_GAP, 0)
     hit:SetSize(REMINDER_LABEL_WIDTH, Sizes.CONTROL_ROW_HEIGHT)
-    hit:SetScript("OnEnter", function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        GameTooltip:SetSpellByID(spellId)
-        GameTooltip:Show()
-    end)
-    hit:SetScript("OnLeave", function()
-        GameTooltip:Hide()
-    end)
+    local spellId = options.spellId
+    if spellId then
+        hit:SetScript("OnEnter", function(self)
+            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+            GameTooltip:SetSpellByID(spellId)
+            GameTooltip:Show()
+        end)
+        hit:SetScript("OnLeave", function()
+            GameTooltip:Hide()
+        end)
+    end
     return hit
 end
 
@@ -258,17 +275,27 @@ local function UpdateRoleStatus()
     end
 end
 
+local function SyncPanelContentHeight()
+    if panelContainer and panelBody then
+        panelContainer:SetContentHeight(panelBody:GetHeight())
+    end
+end
+
+---Shows or collapses the commander-only macros row inside Tactics and refreshes heights.
 local function SyncCommanderActions()
-    if not panelBody or not commanderActionsRow then
+    if not tacticsSection or not tacticsBody or not createMacrosRow then
         return
     end
     local shown = Ulatek:IsRaidCommander()
-    commanderActionsRow:SetShown(shown)
-    panelBody:SetEntryHeight(commanderActionsRow, shown and Sizes.CONTROL_ROW_HEIGHT or 0)
-    if commanderActionsGap then
-        commanderActionsGap:SetShown(shown)
-        panelBody:SetEntryHeight(commanderActionsGap, shown and Spacing.MEDIUM or 0)
+    createMacrosRow:SetShown(shown)
+    tacticsBody:SetEntryHeight(createMacrosRow, shown and Sizes.CONTROL_ROW_HEIGHT or 0)
+    if macrosGap then
+        macrosGap:SetShown(shown)
+        tacticsBody:SetEntryHeight(macrosGap, shown and Spacing.SMALL or 0)
     end
+    tacticsSection:SetContentHeight(tacticsBody:GetHeight())
+    tacticsSection:RefreshContentInteractive()
+    SyncPanelContentHeight()
 end
 
 local function SyncTacticalPadVisibility()
@@ -282,9 +309,7 @@ local function SyncTacticalPadVisibility()
         panelBody:SetEntryHeight(tacticalPadGap, shown and Spacing.MEDIUM or 0)
     end
     panelBody:SetEntryHeight(tacticalPad, shown and tacticalPad:GetHeight() or 0)
-    if panelContainer then
-        panelContainer:SetContentHeight(panelBody:GetHeight())
-    end
+    SyncPanelContentHeight()
 end
 
 local function UpdateCommanderControls()
@@ -293,9 +318,14 @@ local function UpdateCommanderControls()
     end
     LayoutMarkersHeaderActions()
     SyncCommanderActions()
+    local isCommander = Ulatek:IsRaidCommander()
     if createMacrosButton then
-        createMacrosButton:SetEnabled(Ulatek:IsRaidCommander())
+        createMacrosButton:SetEnabled(isCommander)
         createMacrosButton:SetAlpha(1)
+    end
+    if addonCheckButton then
+        addonCheckButton:SetEnabled(isCommander)
+        addonCheckButton:SetAlpha(1)
     end
     UpdateRoleStatus()
     SyncTacticalPadVisibility()
@@ -335,10 +365,16 @@ local function BuildContent(content)
     local roleRow = body:AddRow(ns.RaidRoleModeLabel.HEIGHT)
     roleLabel = ns.RaidRoleModeLabel.Create(roleRow, L.ULATEK_RAID_ROLE_MODE_TOOLTIP)
 
-    -- Zero spacing so a hidden commander row does not leave a gap under the role label.
-    commanderActionsGap = body:AddRow(0, 0)
-    commanderActionsRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
-    local macrosCell, addonCheckCell = Layout.SplitRow(commanderActionsRow, Spacing.MEDIUM)
+    tacticsSection = FeatureSection.Create(body, {
+        title = L.ULATEK_SECTION_TACTICS,
+        divider = true,
+        toggle = false,
+        onStackHeightChanged = SyncPanelContentHeight,
+    })
+    tacticsBody = Layout.Stack(tacticsSection.content, { paddingY = Spacing.SMALL, spacing = 0 })
+
+    createMacrosRow = tacticsBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
+    local macrosCell, addonCheckCell = Layout.SplitRow(createMacrosRow, Spacing.MEDIUM)
     createMacrosButton = Widgets.CreateButton(macrosCell, L.ULATEK_CREATE_MACROS, function()
         if not Ulatek:IsRaidCommander() then
             return
@@ -362,11 +398,44 @@ local function BuildContent(content)
     createMacrosButton:SetPoint("LEFT", macrosCell, "LEFT")
     roleStatus:SetPoint("LEFT", createMacrosButton, "RIGHT", Spacing.MEDIUM, 0)
     roleStatus:SetPoint("RIGHT", macrosCell, "RIGHT")
-    local addonCheckButton = Widgets.CreateButton(addonCheckCell, L.ADDONCHECK_BUTTON, function() end, "primary")
+    addonCheckButton = Widgets.CreateButton(addonCheckCell, L.ADDONCHECK_BUTTON, function() end, "primary")
     Widgets.AttachTooltip(addonCheckButton, "ANCHOR_TOP", function(tooltip)
         tooltip:SetText(L.ADDONCHECK_BUTTON_TOOLTIP)
     end)
     addonCheckButton:SetPoint("LEFT", addonCheckCell, "LEFT")
+
+    macrosGap = tacticsBody:AddRow(Spacing.SMALL, 0)
+    local groupRow = tacticsBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
+    local p2Cell, soakCell = Layout.SplitRow(groupRow, Spacing.MEDIUM)
+    local p2Label = Widgets.CreateLabel(p2Cell, Fonts.BODY, L.ULATEK_P2_GROUP)
+    p2Label:SetJustifyH("LEFT")
+    local p2Control
+    p2Control = Widgets.CreateSegmentedControl(p2Cell, {
+        { value = Ulatek.P2_GROUP_LEFT, text = L.ULATEK_P2_GROUP_LEFT },
+        { value = Ulatek.P2_GROUP_RIGHT, text = L.ULATEK_P2_GROUP_RIGHT },
+    }, function(group)
+        Ulatek:SetP2Group(group)
+        p2Control:SetSelected(group)
+    end)
+    p2Control:SetSelected(Ulatek:GetP2Group())
+    Layout.Row(p2Cell, { p2Label, p2Control }, Spacing.LARGE)
+
+    local soakLabel = Widgets.CreateLabel(soakCell, Fonts.BODY, L.ULATEK_P25_SOAK_GROUP)
+    soakLabel:SetJustifyH("LEFT")
+    local soakControl
+    soakControl = Widgets.CreateSegmentedControl(soakCell, {
+        { value = Ulatek.P25_SOAK_A, text = L.ULATEK_P25_SOAK_A, tooltip = L.ULATEK_P25_SOAK_A_TOOLTIP },
+        { value = Ulatek.P25_SOAK_B, text = L.ULATEK_P25_SOAK_B, tooltip = L.ULATEK_P25_SOAK_B_TOOLTIP },
+        { value = Ulatek.P25_SOAK_C, text = L.ULATEK_P25_SOAK_C, tooltip = L.ULATEK_P25_SOAK_C_TOOLTIP },
+    }, function(group)
+        Ulatek:SetP25SoakGroup(group)
+        soakControl:SetSelected(group)
+    end)
+    soakControl:SetSelected(Ulatek:GetP25SoakGroup())
+    Layout.Row(soakCell, { soakLabel, soakControl }, Spacing.LARGE)
+
+    tacticsSection:SetContentHeight(tacticsBody:GetHeight())
+    tacticsSection:RefreshContentInteractive()
 
     local reminder = FeatureSection.Create(body, {
         title = L.ULATEK_MECHANIC_REMINDER,
@@ -379,15 +448,15 @@ local function BuildContent(content)
     ---@param isEnabled fun(): boolean
     ---@param setEnabled fun(enabled: boolean)
     ---@param labelText string
-    ---@param spellId integer
-    local function AddReminderCheckbox(cell, isEnabled, setEnabled, labelText, spellId)
+    ---@param hintOptions UlatekReminderHintOptions
+    local function AddReminderCheckbox(cell, isEnabled, setEnabled, labelText, hintOptions)
         local box = Checkbox.Create(cell)
         box:SetChecked(isEnabled())
         box:SetScript("OnClick", function(self)
             setEnabled(self:GetChecked())
             self:SetChecked(isEnabled())
         end)
-        local hint = CreateSpellHint(cell, spellId, labelText)
+        local hint = CreateReminderHint(cell, labelText, hintOptions)
         hint:SetScript("OnClick", function()
             box:Click()
         end)
@@ -400,20 +469,33 @@ local function BuildContent(content)
         return Ulatek:IsEggDeadlineReminderEnabled()
     end, function(enabled)
         Ulatek:SetEggDeadlineReminderEnabled(enabled)
-    end, L.ULATEK_EGG_DEADLINE, EGG_DEADLINE_SPELL_ID)
+    end, L.ULATEK_EGG_DEADLINE, { spellId = EGG_DEADLINE_SPELL_ID })
     AddReminderCheckbox(wavesCell, function()
         return Ulatek:IsCausticWavesReminderEnabled()
     end, function(enabled)
         Ulatek:SetCausticWavesReminderEnabled(enabled)
-    end, L.ULATEK_CAUSTIC_WAVES, CAUSTIC_WAVES_SPELL_ID)
+    end, L.ULATEK_CAUSTIC_WAVES, { spellId = CAUSTIC_WAVES_SPELL_ID })
 
     local secondRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local wretchCell = Layout.SplitRow(secondRow, Spacing.MEDIUM)
+    local wretchCell, gatewayCell = Layout.SplitRow(secondRow, Spacing.MEDIUM)
     AddReminderCheckbox(wretchCell, function()
         return Ulatek:IsWretchAoeReminderEnabled()
     end, function(enabled)
         Ulatek:SetWretchAoeReminderEnabled(enabled)
-    end, L.ULATEK_WRETCH_AOE, WRETCH_AOE_SPELL_ID)
+    end, L.ULATEK_WRETCH_AOE, { spellId = WRETCH_AOE_SPELL_ID })
+    AddReminderCheckbox(gatewayCell, function()
+        return Ulatek:IsP2GatewayReminderEnabled()
+    end, function(enabled)
+        Ulatek:SetP2GatewayReminderEnabled(enabled)
+    end, L.ULATEK_P2_GATEWAY, { icon = P2_GATEWAY_ICON })
+
+    local thirdRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local soakReminderCell = Layout.SplitRow(thirdRow, Spacing.MEDIUM)
+    AddReminderCheckbox(soakReminderCell, function()
+        return Ulatek:IsP25SoakReminderEnabled()
+    end, function(enabled)
+        Ulatek:SetP25SoakReminderEnabled(enabled)
+    end, L.ULATEK_P25_SOAK, { spellId = P25_SOAK_SPELL_ID })
 
     reminder:SetContentHeight(reminderBody:GetHeight())
     reminder:RefreshContentInteractive()

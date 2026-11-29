@@ -5,6 +5,7 @@ return function()
         sent = {},
         raidLeaderCallbacks = {},
         raidWarningCallbacks = {},
+        yellCallbacks = {},
     }
 
     local function AddCallback(list, callback)
@@ -62,6 +63,18 @@ return function()
             list[i](message, ...)
         end
         EventFrames.Fire("CHAT_MSG_RAID_WARNING", message, ...)
+    end
+
+    function Chat.OnYellMessage(callback)
+        return AddCallback(Chat.yellCallbacks, callback)
+    end
+
+    function Chat.FireYell(message, ...)
+        local list = Chat.yellCallbacks
+        for i = 1, #list do
+            list[i](message, ...)
+        end
+        EventFrames.Fire("CHAT_MSG_YELL", message, ...)
     end
 
     _G.C_ChatInfo = _G.C_ChatInfo or {}

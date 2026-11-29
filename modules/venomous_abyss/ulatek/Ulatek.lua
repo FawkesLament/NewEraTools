@@ -7,6 +7,23 @@ local PAD_SCALE_MIN = 0.8
 local PAD_SCALE_MAX = 1.5
 local PAD_SCALE_STEP = 0.05
 
+local P2_GROUP_LEFT = "left"
+local P2_GROUP_RIGHT = "right"
+local P25_SOAK_A = "A"
+local P25_SOAK_B = "B"
+local P25_SOAK_C = "C"
+
+local P2_GROUPS = {
+    [P2_GROUP_LEFT] = true,
+    [P2_GROUP_RIGHT] = true,
+}
+
+local P25_SOAK_GROUPS = {
+    [P25_SOAK_A] = true,
+    [P25_SOAK_B] = true,
+    [P25_SOAK_C] = true,
+}
+
 -- Ulatek, the eighth boss of The Venomous Abyss.
 -- There is no module-wide enable. Each reminder keeps its own saved settings.
 
@@ -14,6 +31,8 @@ local PAD_SCALE_STEP = 0.05
 ---@field eggDeadline boolean
 ---@field causticWaves boolean
 ---@field wretchAoe boolean
+---@field p2Gateway boolean
+---@field p25Soak boolean
 
 ---@class UlatekPadPosition
 ---@field point string  e.g. "CENTER".
@@ -24,6 +43,8 @@ local PAD_SCALE_STEP = 0.05
 ---@class UlatekSettings
 ---@field mechanicReminder UlatekMechanicReminder
 ---@field cornerMarkers table<integer, WorldMarker>
+---@field p2Group "left"|"right"
+---@field p25SoakGroup "A"|"B"|"C"
 ---@field tacticalPadPosition UlatekPadPosition
 ---@field tacticalPadScale number
 
@@ -41,7 +62,15 @@ local Ulatek = ns.Modules.New("Ulatek", {
             causticWaves = false,
             -- When true, the Wretch AoE reminder is shown.
             wretchAoe = false,
+            -- When true, the P2 Demonic Gateway reminder is shown.
+            p2Gateway = false,
+            -- When true, the P2.5 soak reminder is shown.
+            p25Soak = false,
         },
+        -- Phase 2 wave-side assignment.
+        p2Group = P2_GROUP_LEFT,
+        -- Phase 2.5 soak-group assignment.
+        p25SoakGroup = P25_SOAK_A,
         ---@type table<integer, WorldMarker>  Corner index to marker; every vertex is marked.
         cornerMarkers = {
             [1] = "STAR",
@@ -64,6 +93,11 @@ local Ulatek = ns.Modules.New("Ulatek", {
 Ulatek.PAD_SCALE_MIN = PAD_SCALE_MIN
 Ulatek.PAD_SCALE_MAX = PAD_SCALE_MAX
 Ulatek.PAD_SCALE_STEP = PAD_SCALE_STEP
+Ulatek.P2_GROUP_LEFT = P2_GROUP_LEFT
+Ulatek.P2_GROUP_RIGHT = P2_GROUP_RIGHT
+Ulatek.P25_SOAK_A = P25_SOAK_A
+Ulatek.P25_SOAK_B = P25_SOAK_B
+Ulatek.P25_SOAK_C = P25_SOAK_C
 
 ns.RaidRole.Attach(Ulatek)
 
@@ -75,11 +109,15 @@ local function SanitizeMechanicReminder(settings)
             eggDeadline = false,
             causticWaves = false,
             wretchAoe = false,
+            p2Gateway = false,
+            p25Soak = false,
         }
     end
     settings.eggDeadline = settings.eggDeadline == true
     settings.causticWaves = settings.causticWaves == true
     settings.wretchAoe = settings.wretchAoe == true
+    settings.p2Gateway = settings.p2Gateway == true
+    settings.p25Soak = settings.p25Soak == true
     settings.addSoak = nil
     return settings
 end
@@ -105,6 +143,12 @@ end
 
 function Ulatek:OnInit()
     self.db.mechanicReminder = SanitizeMechanicReminder(self.db.mechanicReminder)
+    if not P2_GROUPS[self.db.p2Group] then
+        self.db.p2Group = P2_GROUP_LEFT
+    end
+    if not P25_SOAK_GROUPS[self.db.p25SoakGroup] then
+        self.db.p25SoakGroup = P25_SOAK_A
+    end
     self:RepairCornerMarkers()
     if not ns.Position.IsValid(self.db.tacticalPadPosition) then
         self.db.tacticalPadPosition = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 }
@@ -141,6 +185,48 @@ end
 ---@param enabled boolean
 function Ulatek:SetWretchAoeReminderEnabled(enabled)
     SetReminderEnabled("wretchAoe", enabled)
+end
+
+---@return boolean
+function Ulatek:IsP2GatewayReminderEnabled()
+    return ReminderEnabled("p2Gateway")
+end
+
+---@param enabled boolean
+function Ulatek:SetP2GatewayReminderEnabled(enabled)
+    SetReminderEnabled("p2Gateway", enabled)
+end
+
+---@return boolean
+function Ulatek:IsP25SoakReminderEnabled()
+    return ReminderEnabled("p25Soak")
+end
+
+---@param enabled boolean
+function Ulatek:SetP25SoakReminderEnabled(enabled)
+    SetReminderEnabled("p25Soak", enabled)
+end
+
+---@return "left"|"right"
+function Ulatek:GetP2Group()
+    return self.db.p2Group
+end
+
+---@param group "left"|"right"
+function Ulatek:SetP2Group(group)
+    assert(P2_GROUPS[group], "Bad P2 group")
+    self.db.p2Group = group
+end
+
+---@return "A"|"B"|"C"
+function Ulatek:GetP25SoakGroup()
+    return self.db.p25SoakGroup
+end
+
+---@param group "A"|"B"|"C"
+function Ulatek:SetP25SoakGroup(group)
+    assert(P25_SOAK_GROUPS[group], "Bad P2.5 soak group")
+    self.db.p25SoakGroup = group
 end
 
 ---@return UlatekPadPosition

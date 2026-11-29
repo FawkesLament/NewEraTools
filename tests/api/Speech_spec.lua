@@ -138,6 +138,15 @@ describe("Speech", function()
         }, calls)
     end)
 
+    it("does not speak leftover texture markup", function()
+        _G.RAID_TARGET_1 = "Star"
+        local calls = CaptureSpeak({
+            { voiceID = 7, name = "Microsoft Zira Desktop - English (United States)" },
+        }, "enUS")
+        Load().Say("|TInterface\\AddOns\\NewEraTools\\media\\icons\\clockwise:48:48|t Go clockwise to {rt1}")
+        assert.same({ { 7, "Go clockwise to Star", 2, 80 } }, calls)
+    end)
+
     it("does not speak a secret value", function()
         local secret = {}
         issecretvalue = function(value)

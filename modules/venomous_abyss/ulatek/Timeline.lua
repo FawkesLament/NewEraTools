@@ -4,7 +4,7 @@ local Instance = ns.Api.Instance
 
 -- Pull-relative hit times and callout lead times for Ulatek mechanics.
 
----@alias UlatekMechanicId "causticWaves"|"eggDeadline"|"wretchAoe"
+---@alias UlatekMechanicId "causticWaves"|"eggDeadline"|"wretchAoe"|"p2Gateway"|"p25Soak"
 ---@alias UlatekPadGroupId "wave"|"boss"|"markers"
 
 ---@class UlatekPadWindow
@@ -76,6 +76,31 @@ local Timeline = {
     PAD_TEST_RATE = 3,
     -- Pad-test clock time when preview stops (11:00 of pull-elapsed time).
     PAD_TEST_DURATION = 11 * 60,
+    -- Extra seconds after a pad window closes to accept yell / raid-warning signals.
+    PAD_SIGNAL_GRACE = 3,
+    P2_GATEWAY = "p2Gateway",
+    -- Pull-elapsed seconds when the P2 gateway reminder is shown.
+    P2_GATEWAY_AT = 166,
+    -- Countdown length of the P2 gateway reminder.
+    P2_GATEWAY_COUNTDOWN = 7,
+    P25_SOAK = "p25Soak",
+    -- Pull-elapsed seconds when each P2.5 rattle hits.
+    P25_SOAK_HITS = { 336.3, 338.3, 342.4, 344.4, 348.4, 350.9, 352.9, 354.5 },
+    -- Hit indices owned by each soak group (1-based in P25_SOAK_HITS).
+    P25_SOAK_GROUP_HITS = {
+        A = { 1, 4, 7 },
+        B = { 2, 5, 8 },
+        C = { 3, 6 },
+    },
+    -- Corner of Hit 1 for each commander signal. Orders are 8 arena corners.
+    P25_SOAK_YELL_CORNER = 4,
+    P25_SOAK_RAID_WARNING_CORNER = 5,
+    P25_SOAK_RAID_LEADER_CORNER = 7,
+    P25_SOAK_ORDERS = {
+        [4] = { 4, 8, 6, 2, 7, 3, 5, 1 },
+        [5] = { 5, 8, 7, 3, 2, 6, 4, 1 },
+        [7] = { 7, 3, 5, 1, 4, 8, 6, 2 },
+    },
     MECHANICS = { CAUSTIC_WAVES, EGG_DEADLINE, WRETCH_AOE },
 }
 
@@ -94,6 +119,33 @@ function Timeline.GetPadWindows(difficultyID)
         return {}
     end
     return MYTHIC_PAD_WINDOWS
+end
+
+---@param difficultyID number|nil
+---@param group UlatekPadGroupId
+---@return UlatekPadWindow|nil
+local function FirstPadWindow(difficultyID, group)
+    local windows = Timeline.GetPadWindows(difficultyID)
+    for index = 1, #windows do
+        local window = windows[index]
+        if window.group == group then
+            return window
+        end
+    end
+end
+
+---Mythic boss-surface pad window. Nil on other difficulties.
+---@param difficultyID number|nil
+---@return UlatekPadWindow|nil
+function Timeline.GetBossPadWindow(difficultyID)
+    return FirstPadWindow(difficultyID, PAD_BOSS)
+end
+
+---Mythic P2.5 first-hit marker window. Nil on other difficulties.
+---@param difficultyID number|nil
+---@return UlatekPadWindow|nil
+function Timeline.GetMarkersPadWindow(difficultyID)
+    return FirstPadWindow(difficultyID, PAD_MARKERS)
 end
 
 Internals.Timeline = Timeline

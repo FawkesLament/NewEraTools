@@ -26,8 +26,14 @@ describe("Ulatek", function()
         assert.is_false(Module.db.mechanicReminder.causticWaves)
         assert.is_false(Module:IsWretchAoeReminderEnabled())
         assert.is_false(Module.db.mechanicReminder.wretchAoe)
+        assert.is_false(Module:IsP2GatewayReminderEnabled())
+        assert.is_false(Module.db.mechanicReminder.p2Gateway)
+        assert.is_false(Module:IsP25SoakReminderEnabled())
+        assert.is_false(Module.db.mechanicReminder.p25Soak)
         assert.is_true(Module:IsDefaultCornerMarkers())
         assert.equals("STAR", Module:GetCornerMarker(1))
+        assert.equals(Module.P2_GROUP_LEFT, Module:GetP2Group())
+        assert.equals(Module.P25_SOAK_A, Module:GetP25SoakGroup())
     end)
 
     it("toggles and persists each reminder independently", function()
@@ -35,15 +41,23 @@ describe("Ulatek", function()
         assert.is_true(Module:IsEggDeadlineReminderEnabled())
         assert.is_false(Module:IsCausticWavesReminderEnabled())
         assert.is_false(Module:IsWretchAoeReminderEnabled())
+        assert.is_false(Module:IsP2GatewayReminderEnabled())
+        assert.is_false(Module:IsP25SoakReminderEnabled())
 
         Module:SetCausticWavesReminderEnabled(true)
         Module:SetWretchAoeReminderEnabled(true)
+        Module:SetP2GatewayReminderEnabled(true)
+        Module:SetP25SoakReminderEnabled(true)
         Module:SetEggDeadlineReminderEnabled(false)
         assert.is_false(Module:IsEggDeadlineReminderEnabled())
         assert.is_true(Module:IsCausticWavesReminderEnabled())
         assert.is_true(Module:IsWretchAoeReminderEnabled())
+        assert.is_true(Module:IsP2GatewayReminderEnabled())
+        assert.is_true(Module:IsP25SoakReminderEnabled())
         assert.is_true(Module.db.mechanicReminder.causticWaves)
         assert.is_true(Module.db.mechanicReminder.wretchAoe)
+        assert.is_true(Module.db.mechanicReminder.p2Gateway)
+        assert.is_true(Module.db.mechanicReminder.p25Soak)
     end)
 
     it("coerces invalid reminder flags to false", function()
@@ -52,7 +66,7 @@ describe("Ulatek", function()
             schemaVersion = 17,
             modules = {
                 Ulatek = {
-                    mechanicReminder = { eggDeadline = 1, causticWaves = "yes" },
+                    mechanicReminder = { eggDeadline = 1, causticWaves = "yes", p2Gateway = "on", p25Soak = "yes" },
                 },
             },
         }))
@@ -60,6 +74,71 @@ describe("Ulatek", function()
         assert.is_false(ulatek:IsEggDeadlineReminderEnabled())
         assert.is_false(ulatek:IsCausticWavesReminderEnabled())
         assert.is_false(ulatek:IsWretchAoeReminderEnabled())
+        assert.is_false(ulatek:IsP2GatewayReminderEnabled())
+        assert.is_false(ulatek:IsP25SoakReminderEnabled())
+    end)
+
+    describe("P2 group", function()
+        it("is saved", function()
+            Module:SetP2Group(Module.P2_GROUP_RIGHT)
+            assert.equals(Module.P2_GROUP_RIGHT, Module:GetP2Group())
+            assert.equals(Module.P2_GROUP_RIGHT, Module.db.p2Group)
+            Module:SetP2Group(Module.P2_GROUP_LEFT)
+            assert.equals(Module.P2_GROUP_LEFT, Module:GetP2Group())
+        end)
+
+        it("rejects an unknown side", function()
+            assert.is_false(pcall(Module.SetP2Group, Module, "middle"))
+            assert.equals(Module.P2_GROUP_LEFT, Module:GetP2Group())
+        end)
+
+        it("repairs a corrupt saved side", function()
+            local ns = Loader.Load()
+            ns.Modules.Start(ns.Database.Load({
+                schemaVersion = 18,
+                modules = {
+                    Ulatek = { p2Group = "middle" },
+                },
+            }))
+            local ulatek = ns.Modules.Get("Ulatek")
+            assert.equals(ulatek.P2_GROUP_LEFT, ulatek:GetP2Group())
+        end)
+    end)
+
+    describe("arena corner walk", function()
+        it("picks the shorter direction and treats opposites as diagonal", function()
+            assert.equals("clockwise", Module.CornerWalk(4, 2))
+            assert.equals("counterClockwise", Module.CornerWalk(2, 5))
+            assert.equals("diagonal", Module.CornerWalk(4, 8))
+            assert.equals("clockwise", Module.CornerWalk(8, 7))
+        end)
+    end)
+
+    describe("P2.5 soak group", function()
+        it("is saved", function()
+            Module:SetP25SoakGroup(Module.P25_SOAK_B)
+            assert.equals(Module.P25_SOAK_B, Module:GetP25SoakGroup())
+            assert.equals(Module.P25_SOAK_B, Module.db.p25SoakGroup)
+            Module:SetP25SoakGroup(Module.P25_SOAK_C)
+            assert.equals(Module.P25_SOAK_C, Module:GetP25SoakGroup())
+        end)
+
+        it("rejects an unknown group", function()
+            assert.is_false(pcall(Module.SetP25SoakGroup, Module, "D"))
+            assert.equals(Module.P25_SOAK_A, Module:GetP25SoakGroup())
+        end)
+
+        it("repairs a corrupt saved group", function()
+            local ns = Loader.Load()
+            ns.Modules.Start(ns.Database.Load({
+                schemaVersion = 18,
+                modules = {
+                    Ulatek = { p25SoakGroup = "left" },
+                },
+            }))
+            local ulatek = ns.Modules.Get("Ulatek")
+            assert.equals(ulatek.P25_SOAK_A, ulatek:GetP25SoakGroup())
+        end)
     end)
 
     describe("tactical pad position", function()

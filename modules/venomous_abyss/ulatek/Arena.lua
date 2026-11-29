@@ -48,6 +48,25 @@ function Ulatek:GetCornerPoint(corner)
     return self:GetArenaVertices()[corner]
 end
 
+---@alias UlatekCornerWalk "clockwise"|"counterClockwise"|"diagonal"
+
+---Shorter walk around the octagon from `from` to `to`. Vertex indices increase counter-clockwise.
+---@param from integer
+---@param to integer
+---@return UlatekCornerWalk
+function Ulatek.CornerWalk(from, to)
+    assert(Ulatek.IsArenaCorner(from), "Invalid corner: " .. tostring(from))
+    assert(Ulatek.IsArenaCorner(to), "Invalid corner: " .. tostring(to))
+    local ccw = (to - from) % ARENA_SIDES
+    if ccw == 0 or ccw == ARENA_SIDES / 2 then
+        return "diagonal"
+    end
+    if ccw < ARENA_SIDES - ccw then
+        return "counterClockwise"
+    end
+    return "clockwise"
+end
+
 ---Midpoint of arena edge `edge` (1–ARENA_SIDES). For an apothem of 1 this lies on the outward bisector.
 ---@param edge integer
 ---@return ArenaPoint

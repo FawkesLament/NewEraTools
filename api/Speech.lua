@@ -74,6 +74,11 @@ local function ExpandRaidIcons(text)
     text = text:gsub("|T[^|]*UI%-RaidTargetingIcon_(%d+)[^|]*|t", function(index)
         return RaidTargetName(tonumber(index)) or ""
     end)
+    -- Remaining |T markup is HUD-only (addon textures). Do not read it aloud.
+    text = text:gsub("|T.-|t", "")
+    text = text:gsub("  +", " ")
+    text = text:gsub("^%s+", "")
+    text = text:gsub("%s+$", "")
     return text
 end
 
