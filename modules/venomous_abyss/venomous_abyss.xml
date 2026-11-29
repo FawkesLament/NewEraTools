@@ -59,6 +59,7 @@
     <Script file="coiled_altar\ui\MemberView.lua"/>
     <Script file="coiled_altar\CoiledAltarUI.lua"/>
     <Script file="ulatek\Ulatek.lua"/>
+    <Script file="ulatek\AddonCheck.lua"/>
     <Script file="ulatek\Arena.lua"/>
     <Script file="ulatek\Markers.lua"/>
     <Script file="ulatek\Timeline.lua"/>

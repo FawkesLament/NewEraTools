@@ -24,6 +24,9 @@ local P25_SOAK_GROUPS = {
     [P25_SOAK_C] = true,
 }
 
+-- Stable AddonCheck provider id; version is owned by AddonCheck, not this snapshot.
+local ADDON_CHECK_MODULE_ID = "Ulatek"
+
 -- Ulatek, the eighth boss of The Venomous Abyss.
 -- There is no module-wide enable. Each reminder keeps its own saved settings.
 
@@ -63,9 +66,9 @@ local Ulatek = ns.Modules.New("Ulatek", {
             -- When true, the Wretch AoE reminder is shown.
             wretchAoe = false,
             -- When true, the P2 Demonic Gateway reminder is shown.
-            p2Gateway = false,
+            p2Gateway = true,
             -- When true, the P2.5 soak reminder is shown.
-            p25Soak = false,
+            p25Soak = true,
         },
         -- Phase 2 wave-side assignment.
         p2Group = P2_GROUP_LEFT,
@@ -98,6 +101,7 @@ Ulatek.P2_GROUP_RIGHT = P2_GROUP_RIGHT
 Ulatek.P25_SOAK_A = P25_SOAK_A
 Ulatek.P25_SOAK_B = P25_SOAK_B
 Ulatek.P25_SOAK_C = P25_SOAK_C
+Ulatek.ADDON_CHECK_MODULE_ID = ADDON_CHECK_MODULE_ID
 
 ns.RaidRole.Attach(Ulatek)
 
@@ -109,8 +113,8 @@ local function SanitizeMechanicReminder(settings)
             eggDeadline = false,
             causticWaves = false,
             wretchAoe = false,
-            p2Gateway = false,
-            p25Soak = false,
+            p2Gateway = true,
+            p25Soak = true,
         }
     end
     settings.eggDeadline = settings.eggDeadline == true
@@ -155,6 +159,10 @@ function Ulatek:OnInit()
     end
     self.db.tacticalPadScale =
         Util.Snap(tonumber(self.db.tacticalPadScale) or 1, PAD_SCALE_MIN, PAD_SCALE_MAX, PAD_SCALE_STEP)
+    -- Raid members must answer config checks; register regardless of UI, role, or encounter.
+    ns.AddonCheck.Register(ADDON_CHECK_MODULE_ID, function()
+        return Ulatek:GetAddonCheckConfig()
+    end)
 end
 
 ---@return boolean

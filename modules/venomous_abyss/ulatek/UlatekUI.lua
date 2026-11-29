@@ -10,6 +10,7 @@ local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
 local Slider = ns.Slider
 local Widgets = ns.Widgets
+local AddonCheckPanel = ns.AddonCheckPanel
 
 local Colors = Assets.Colors
 local Fonts = Assets.Fonts
@@ -56,6 +57,8 @@ local roleLabel
 local roleStatus
 local createMacrosButton
 local addonCheckButton
+---@type AddonCheckPanel|nil
+local addonCheckPanel
 local panelBody
 local panelContainer
 local tacticsSection
@@ -313,6 +316,33 @@ local function SyncTacticalPadVisibility()
     SyncPanelContentHeight()
 end
 
+local function HideAddonCheckPanel()
+    if addonCheckPanel then
+        addonCheckPanel:Hide()
+    end
+end
+
+local function EnsureAddonCheckPanel()
+    if addonCheckPanel then
+        return addonCheckPanel
+    end
+    addonCheckPanel = AddonCheckPanel.Create({
+        moduleId = Ulatek.ADDON_CHECK_MODULE_ID,
+        name = "NewEraToolsUlatekAddonCheck",
+        title = L.ADDONCHECK_TITLE,
+        columns = Ulatek.AddonCheckColumns(),
+        validator = Ulatek.ValidateAddonCheckConfig,
+    })
+    return addonCheckPanel
+end
+
+local function ShowAddonCheckPanel()
+    if not Ulatek:IsRaidCommander() then
+        return
+    end
+    EnsureAddonCheckPanel():Show()
+end
+
 local function UpdateCommanderControls()
     if roleLabel then
         ns.RaidRoleModeLabel.Update(roleLabel)
@@ -320,6 +350,9 @@ local function UpdateCommanderControls()
     LayoutMarkersHeaderActions()
     SyncCommanderActions()
     local isCommander = Ulatek:IsRaidCommander()
+    if not isCommander then
+        HideAddonCheckPanel()
+    end
     if createMacrosButton then
         createMacrosButton:SetEnabled(isCommander)
         createMacrosButton:SetAlpha(1)
@@ -391,7 +424,12 @@ local function BuildContent(content)
     createMacrosButton:SetPoint("LEFT", macrosCell, "LEFT")
     roleStatus:SetPoint("LEFT", createMacrosButton, "RIGHT", Spacing.MEDIUM, 0)
     roleStatus:SetPoint("RIGHT", macrosCell, "RIGHT")
-    addonCheckButton = Widgets.CreateButton(addonCheckCell, L.ADDONCHECK_BUTTON, function() end, "primary")
+    addonCheckButton = Widgets.CreateButton(addonCheckCell, L.ADDONCHECK_BUTTON, function()
+        if not Ulatek:IsRaidCommander() then
+            return
+        end
+        ShowAddonCheckPanel()
+    end, "primary")
     Widgets.AttachTooltip(addonCheckButton, "ANCHOR_TOP", function(tooltip)
         tooltip:SetText(L.ADDONCHECK_BUTTON_TOOLTIP)
     end)
