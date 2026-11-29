@@ -7,8 +7,8 @@ local L = ns.L
 local PanelGroups = {
     COMBAT = { order = 1, title = L.PANEL_GROUP_COMBAT },
     UTILITY_TOOLS = { order = 2, title = L.PANEL_GROUP_UTILITY_TOOLS },
-    RAID_LEADER = { order = 3, title = L.PANEL_GROUP_RAID_LEADER },
-    VENOMOUS_ABYSS = { order = 4, title = L.PANEL_GROUP_VENOMOUS_ABYSS },
+    VENOMOUS_ABYSS = { order = 3, title = L.PANEL_GROUP_VENOMOUS_ABYSS },
+    RAID_LEADER = { order = 4, title = L.PANEL_GROUP_RAID_LEADER },
     DEV_TOOLS = { order = 5, title = L.PANEL_GROUP_DEV_TOOLS },
 }
 ns.PanelGroups = PanelGroups

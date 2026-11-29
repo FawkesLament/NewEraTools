@@ -416,8 +416,6 @@ local function BuildContent(content)
     LayoutHeaderActions()
 
     roleLabel = ns.RaidRoleModeLabel.Create(content.header)
-    roleLabel:ClearAllPoints()
-    roleLabel:SetPoint("LEFT", content.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
 
     local tacticsSection = FeatureSection.Create(body, {
         title = L.ULATEK_SECTION_TACTICS,

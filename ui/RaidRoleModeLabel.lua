@@ -6,7 +6,7 @@ local Widgets = ns.Widgets
 local Colors = Assets.Colors
 local Fonts = Assets.Fonts
 
----Muted "Currently in Member/Commander mode" line used by encounter settings panels.
+---Muted "Currently in Member/Commander mode" line under a settings page title.
 local RaidRoleModeLabel = {}
 ns.RaidRoleModeLabel = RaidRoleModeLabel
 
@@ -38,13 +38,11 @@ function RaidRoleModeLabel.Update(label)
     label:SetText(RaidRoleModeLabel.Format(ns.RaidRole.IsCommander()))
 end
 
----Creates a left-aligned mode label with the shared commander-mode tooltip.
----@param parent Frame
+---Creates a page-header mode label under the title, matching other page descriptions.
+---@param parent Frame  The frozen page header from `container.header`.
 ---@return FontString
 function RaidRoleModeLabel.Create(parent)
     local label = Widgets.CreateLabel(parent, Fonts.SMALL_MUTED)
-    label:SetJustifyH("LEFT")
-    label:SetPoint("LEFT", parent, "LEFT")
     local hit = CreateFrame("Frame", nil, parent)
     hit:SetPoint("TOPLEFT", label, "TOPLEFT")
     hit:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT")
@@ -53,5 +51,6 @@ function RaidRoleModeLabel.Create(parent)
         tip:SetText(L.RAID_ROLE_MODE_TOOLTIP)
     end)
     RaidRoleModeLabel.Update(label)
+    ns.MainPanel.MountPageDescription(parent, label)
     return label
 end

@@ -166,6 +166,53 @@ local function AnchorScrollFrame(frame, section)
     scrollFrame:SetPoint("BOTTOMRIGHT")
 end
 
+---Places L4 text under the page title and grows the frozen header to fit. Used by `subtitle`
+---and by live labels such as `RaidRoleModeLabel`.
+---@param header Frame
+---@param description FontString
+function MainPanel.MountPageDescription(header, description)
+    assert(type(header) == "table" and type(header.SetHeight) == "function", "MountPageDescription requires a header")
+    assert(
+        type(description) == "table" and type(description.SetText) == "function",
+        "MountPageDescription requires a FontString"
+    )
+    local section = header.GetParent and header:GetParent()
+    description:SetJustifyH("LEFT")
+    description:SetJustifyV("TOP")
+    description:SetWordWrap(true)
+    description:ClearAllPoints()
+    description:SetPoint("TOPLEFT", header, "TOPLEFT", 0, -(Sizes.CONTROL_ROW_HEIGHT + PAGE_HEADER_DESCRIPTION_GAP))
+    description:SetPoint("TOPRIGHT", header, "TOPRIGHT")
+
+    local appliedHeight = PAGE_HEADER_HEIGHT
+    local function SyncPageHeaderHeight()
+        local width = header:GetWidth()
+        if type(width) == "number" and width > 0 then
+            description:SetWidth(width)
+        end
+        local descHeight = description:GetStringHeight()
+        if type(descHeight) ~= "number" or descHeight <= 0 then
+            descHeight = PAGE_HEADER_DESCRIPTION_FALLBACK
+        end
+        description:SetHeight(descHeight)
+        local height = Sizes.CONTROL_ROW_HEIGHT + PAGE_HEADER_DESCRIPTION_GAP + descHeight + Spacing.LARGE
+        if appliedHeight == height then
+            return
+        end
+        appliedHeight = height
+        header:SetHeight(height)
+        if section and section.SetHeight then
+            section:SetHeight(height)
+        end
+    end
+
+    header:HookScript("OnSizeChanged", SyncPageHeaderHeight)
+    if section and section.HookScript then
+        section:HookScript("OnShow", SyncPageHeaderHeight)
+    end
+    SyncPageHeaderHeight()
+end
+
 local function CreateSection(frame, def)
     -- Title row lives on the page host, not the scroll child, so it stays put while the body moves.
     local section = CreateFrame("Frame", nil, frame.pageHost)
@@ -190,35 +237,7 @@ local function CreateSection(frame, def)
     local subtitle = def.subtitle or def.tooltip
     if HasPageDescription(subtitle) then
         local description = Widgets.CreateLabel(header, Fonts.SMALL_MUTED, subtitle)
-        description:SetJustifyH("LEFT")
-        description:SetJustifyV("TOP")
-        description:SetWordWrap(true)
-        description:SetPoint("TOPLEFT", header, "TOPLEFT", 0, -(Sizes.CONTROL_ROW_HEIGHT + PAGE_HEADER_DESCRIPTION_GAP))
-        description:SetPoint("TOPRIGHT", header, "TOPRIGHT")
-
-        local appliedHeight = PAGE_HEADER_HEIGHT
-        local function SyncPageHeaderHeight()
-            local width = header:GetWidth()
-            if type(width) == "number" and width > 0 then
-                description:SetWidth(width)
-            end
-            local descHeight = description:GetStringHeight()
-            if type(descHeight) ~= "number" or descHeight <= 0 then
-                descHeight = PAGE_HEADER_DESCRIPTION_FALLBACK
-            end
-            description:SetHeight(descHeight)
-            local height = Sizes.CONTROL_ROW_HEIGHT + PAGE_HEADER_DESCRIPTION_GAP + descHeight + Spacing.LARGE
-            if appliedHeight == height then
-                return
-            end
-            appliedHeight = height
-            header:SetHeight(height)
-            section:SetHeight(height)
-        end
-
-        header:HookScript("OnSizeChanged", SyncPageHeaderHeight)
-        section:HookScript("OnShow", SyncPageHeaderHeight)
-        SyncPageHeaderHeight()
+        MainPanel.MountPageDescription(header, description)
     end
 
     local divider = header:CreateTexture(nil, "ARTWORK")
@@ -619,13 +638,14 @@ local function CreateBody(frame, header)
     sidebar:SetPoint("BOTTOMLEFT")
     sidebar:SetWidth(SIDEBAR_WIDTH)
 
-    local navScrollFrame = CreateFrame("ScrollFrame", nil, sidebar)
-    navScrollFrame:SetPoint("TOPLEFT")
-    navScrollFrame:SetPoint("BOTTOMRIGHT", -SIDEBAR_SCROLL_GUTTER, 0)
-
+    -- Scrollbar sits on the list's left so it does not sit against the page divider.
     local navScrollBar = CreateFrame("EventFrame", nil, sidebar, Assets.Templates.SCROLL_BAR)
-    navScrollBar:SetPoint("TOPRIGHT")
-    navScrollBar:SetPoint("BOTTOMRIGHT")
+    navScrollBar:SetPoint("TOPLEFT")
+    navScrollBar:SetPoint("BOTTOMLEFT")
+
+    local navScrollFrame = CreateFrame("ScrollFrame", nil, sidebar)
+    navScrollFrame:SetPoint("TOPLEFT", SIDEBAR_SCROLL_GUTTER, 0)
+    navScrollFrame:SetPoint("BOTTOMRIGHT")
     ScrollUtil.InitScrollFrameWithScrollBar(navScrollFrame, navScrollBar)
 
     local navContent = CreateFrame("Frame", nil, navScrollFrame)
@@ -749,6 +769,7 @@ end
 ---`container:SetContentHeight(height)` for when its content height changes later.
 ---`container.header` is the frozen title row above the scrollable body; `container.titleLabel` is
 ---the title on its left. A non-empty `subtitle` is shown as wrapping L4 text under that title.
+---Live labels (for example `RaidRoleModeLabel`) use `MainPanel.MountPageDescription` for the same slot.
 ---An On/Off toggle, when present, occupies the header's right side.
 ---`container:SetHeaderAction(frame)` places one compact control left of that toggle, or at the
 ---header's right when there is no toggle.

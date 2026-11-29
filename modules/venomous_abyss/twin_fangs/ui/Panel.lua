@@ -110,8 +110,6 @@ local function BuildContent(content)
     LayoutHeaderActions()
 
     interruptRoleLabel = ns.RaidRoleModeLabel.Create(content.header)
-    interruptRoleLabel:ClearAllPoints()
-    interruptRoleLabel:SetPoint("LEFT", content.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
 
     content:HookScript("OnShow", function()
         if syncInterruptChainEditor then

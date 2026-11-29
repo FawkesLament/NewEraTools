@@ -448,8 +448,6 @@ local function BuildMapContent(content)
     LayoutHeaderActions()
 
     roleLabel = ns.RaidRoleModeLabel.Create(content.header)
-    roleLabel:ClearAllPoints()
-    roleLabel:SetPoint("LEFT", content.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
 
     basicSection = FeatureSection.Create(body, {
         title = L.SSZORAK_DROP_BALL,

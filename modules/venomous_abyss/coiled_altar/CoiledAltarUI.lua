@@ -167,8 +167,6 @@ local function BuildContent(content)
     LayoutHeaderActions()
 
     local interruptRoleLabel = ns.RaidRoleModeLabel.Create(content.header)
-    interruptRoleLabel:ClearAllPoints()
-    interruptRoleLabel:SetPoint("LEFT", content.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
 
     local assignments = FeatureSection.Create(body, {
         title = L.COILED_ALTAR_INTERRUPT_ASSIGNMENTS,
