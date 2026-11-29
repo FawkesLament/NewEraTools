@@ -21,6 +21,7 @@ local WIDGET_API = {
 
 -- Game state and actions: allowed only in api/.
 local GAME_API = {
+    "AnchorUtil",
     "AuraContainerSortDirection",
     "AuraContainerSortMethod",
     "C_AddOns",
@@ -37,6 +38,7 @@ local GAME_API = {
     "C_PartyInfo",
     "C_PetBattles",
     "C_PlayerInfo",
+    "C_RestrictedActions",
     "C_SpecializationInfo",
     "C_Spell",
     "C_TTSSettings",
@@ -45,6 +47,7 @@ local GAME_API = {
     "C_Secrets",
     "C_StringUtil",
     "C_Timer",
+    "C_UnitAuras",
     "debugstack",
     "InCinematic",
     "IsInCinematicScene",

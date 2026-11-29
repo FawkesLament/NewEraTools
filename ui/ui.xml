@@ -1,7 +1,6 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.blizzard.com/wow/ui/ https://raw.githubusercontent.com/Gethe/wow-ui-source/live/Interface/AddOns/Blizzard_SharedXML/UI.xsd">
     <Script file="Assets.lua"/>
     <Script file="Position.lua"/>
-    <Script file="CalloutAnchor.lua"/>
     <Script file="InterruptRotationTrackerAnchor.lua"/>
     <Script file="Color.lua"/>
     <Script file="Widgets.lua"/>
@@ -24,7 +23,7 @@
     <Script file="AddonCheckPanel.lua"/>
     <Script file="WarningWindow.lua"/>
     <Script file="AlertToast.lua"/>
-    <Script file="CalloutMessage.lua"/>
+    <Include file="callout\callout.xml"/>
     <Script file="InterruptChainHUD.lua"/>
     <Script file="InterruptRotationTracker.lua"/>
     <Script file="DebuffMonitorColumns.lua"/>
@@ -32,7 +31,6 @@
     <Script file="CollapsiblePanel.lua"/>
     <Script file="LayoutCoordinateInspector.lua"/>
     <Script file="LayoutEditor.lua"/>
-    <Script file="Callout.lua"/>
     <Script file="InterruptIndicator.lua"/>
     <Script file="MainPanel.lua"/>
     <Script file="MinimapButton.lua"/>

@@ -1,5 +1,34 @@
 describe("CalloutMessage", function()
-    local ns, Timer, originalCreateFrame, originalDamageTextFont, labels, messageLabel, timerLabel
+    local ns, Timer, Combat, Aura, originalCreateFrame, originalDamageTextFont
+    local labels, messageLabel, timerLabel, createdContainers, soundCalls
+
+    local function FakeAnimation()
+        local anim = {}
+        function anim:SetScale(x, y)
+            self.scaleX, self.scaleY = x, y
+        end
+        function anim:SetDuration(duration)
+            self.duration = duration
+        end
+        function anim:SetOrder(order)
+            self.order = order
+        end
+        return anim
+    end
+
+    local function FakeAnimationGroup()
+        local group = { animations = {} }
+        function group:SetLooping(mode)
+            self.looping = mode
+        end
+        function group:CreateAnimation(kind)
+            local anim = FakeAnimation()
+            anim.kind = kind
+            self.animations[#self.animations + 1] = anim
+            return anim
+        end
+        return group
+    end
 
     local function FakeTexture()
         local texture = { shown = true }
@@ -7,11 +36,31 @@ describe("CalloutMessage", function()
         function texture:SetGradient() end
         function texture:SetGradientAlpha() end
         function texture:SetVertexColor() end
+        function texture:SetTexCoord(...)
+            self.texCoord = { ... }
+        end
+        function texture:SetAlpha(alpha)
+            self.alpha = alpha
+        end
         function texture:ClearAllPoints() end
-        function texture:SetPoint() end
-        function texture:SetSize() end
-        function texture:SetHeight() end
-        function texture:SetWidth() end
+        function texture:SetPoint(point, relativeTo, relativePoint, x, y)
+            self.anchor = {
+                point = point,
+                relativeTo = relativeTo,
+                relativePoint = relativePoint,
+                x = x,
+                y = y,
+            }
+        end
+        function texture:SetSize(width, height)
+            self.width, self.height = width, height
+        end
+        function texture:SetHeight(height)
+            self.height = height
+        end
+        function texture:SetWidth(width)
+            self.width = width
+        end
         function texture:Hide()
             self.shown = false
         end
@@ -21,12 +70,34 @@ describe("CalloutMessage", function()
         return texture
     end
 
-    local function FakeFrame()
-        local frame = { shown = false, scripts = {} }
-        function frame:SetFrameStrata() end
-        function frame:SetToplevel() end
-        function frame:SetClampedToScreen() end
-        function frame:SetSize() end
+    local function FakeFrame(kind, name, parent, template)
+        local frame = {
+            kind = kind,
+            name = name,
+            parent = parent,
+            template = template,
+            shown = false,
+            scripts = {},
+            setPointCalls = 0,
+        }
+        function frame:SetFrameStrata(strata)
+            self.strata = strata
+        end
+        function frame:SetToplevel(val)
+            self.toplevel = val
+        end
+        function frame:SetClampedToScreen(val)
+            self.clamped = val
+        end
+        function frame:EnableMouse(val)
+            self.mouseEnabled = val
+        end
+        function frame:SetClipsChildren(val)
+            self.clipsChildren = val
+        end
+        function frame:SetSize(width, height)
+            self.width, self.height = width, height
+        end
         function frame:Hide()
             self.shown = false
         end
@@ -37,8 +108,8 @@ describe("CalloutMessage", function()
         function frame:IsShown()
             return self.shown
         end
-        function frame:SetScript(name, handler)
-            self.scripts[name] = handler
+        function frame:SetScript(scriptName, handler)
+            self.scripts[scriptName] = handler
         end
         function frame:SetScale(scale)
             self.scale = scale
@@ -53,6 +124,7 @@ describe("CalloutMessage", function()
             self.anchor = nil
         end
         function frame:SetPoint(point, relativeTo, relativePoint, x, y)
+            self.setPointCalls = self.setPointCalls + 1
             self.anchor = {
                 point = point,
                 relativeTo = relativeTo,
@@ -63,6 +135,88 @@ describe("CalloutMessage", function()
         end
         function frame:CreateTexture()
             return FakeTexture()
+        end
+        if kind == "AuraContainer" then
+            frame.slots = {}
+            frame.slotEnabled = {}
+            frame.addCalls = 0
+            frame.flowLayout = {}
+            function frame:SetFlowLayoutAnchorPoint(point)
+                self.flowLayout.anchorPoint = point
+            end
+            function frame:SetFlowLayoutAxis(axis)
+                self.flowLayout.axis = axis
+            end
+            function frame:SetFlowLayoutGrowthDirection(x, y)
+                self.flowLayout.growthX, self.flowLayout.growthY = x, y
+            end
+            function frame:SetFlowLayoutMaximumLineSize(maxSize)
+                self.flowLayout.maxLineSize = maxSize
+            end
+            function frame:SetFlowLayoutPadding(l, r, t, b)
+                self.flowLayout.padding = { l, r, t, b }
+            end
+            local function RegisterEntry(key, filter, options)
+                frame.addCalls = frame.addCalls + 1
+                local button = FakeFrame("Frame", nil, frame)
+                button.Icon = FakeTexture()
+                button.Border = FakeTexture()
+                button.durationCalls = {}
+                button.pandemicAnimations = {}
+                function button:SetDurationText(fontString, durationOptions)
+                    self.durationCalls[#self.durationCalls + 1] = {
+                        label = fontString,
+                        options = durationOptions,
+                    }
+                end
+                function button:AddPandemicActiveAnimation(animGroup)
+                    self.pandemicAnimations[#self.pandemicAnimations + 1] = animGroup
+                end
+                frame.slots[key] = {
+                    key = key,
+                    filter = filter,
+                    options = options,
+                    button = button,
+                }
+                frame.slotEnabled[key] = true
+                if options and options.initializeFrame then
+                    options.initializeFrame(button)
+                end
+                return button
+            end
+            function frame:AddAuraGroup(key, filter, options)
+                return RegisterEntry(key, filter, options)
+            end
+            function frame:SetAuraGroupEnabled(key, enabled)
+                self.slotEnabled[key] = enabled
+            end
+            function frame:SetAuraGroupCandidateFilters(key, filters)
+                if self.slots[key] then
+                    self.slots[key].options.candidateFilters = filters
+                end
+            end
+            function frame:SetAuraGroupFilterString(key, filter)
+                if self.slots[key] then
+                    self.slots[key].filter = filter
+                end
+            end
+            function frame:AddAuraSlot(key, filter, options)
+                return RegisterEntry(key, filter, options)
+            end
+            function frame:SetAuraSlotEnabled(key, enabled)
+                self.slotEnabled[key] = enabled
+            end
+            function frame:SetUnit(unit)
+                self.unit = unit
+            end
+            function frame:SetEnabled(enabled)
+                self.enabled = enabled
+            end
+            frame.updateAllAurasCalls = 0
+            function frame:UpdateAllAuras()
+                self.updateAllAurasCalls = self.updateAllAurasCalls + 1
+            end
+            createdContainers[#createdContainers + 1] = frame
         end
         return frame
     end
@@ -76,6 +230,11 @@ describe("CalloutMessage", function()
         function label:SetPoint() end
         function label:SetShadowColor() end
         function label:SetShadowOffset() end
+        function label:CreateAnimationGroup()
+            local group = FakeAnimationGroup()
+            self.animationGroup = group
+            return group
+        end
         function label:Hide()
             self.shown = false
         end
@@ -108,6 +267,16 @@ describe("CalloutMessage", function()
         originalDamageTextFont = DAMAGE_TEXT_FONT
         DAMAGE_TEXT_FONT = "Fonts\\skurri.ttf"
         Timer = dofile("tests/helpers/fakes/Timer.lua")()
+        Combat = dofile("tests/helpers/fakes/Combat.lua")()
+        Aura = dofile("tests/helpers/fakes/Aura.lua")()
+        soundCalls = {}
+        local nextSoundId = 0
+        Aura.AddAuraSound = function(spellId, sound)
+            nextSoundId = nextSoundId + 1
+            soundCalls[#soundCalls + 1] = { spellId = spellId, sound = sound, id = nextSoundId }
+            return nextSoundId
+        end
+        createdContainers = {}
         labels = {}
         messageLabel = nil
         timerLabel = nil
@@ -123,7 +292,11 @@ describe("CalloutMessage", function()
                     },
                 },
             },
-            Api = { Timer = Timer },
+            Api = {
+                Timer = Timer,
+                Combat = Combat,
+                Aura = Aura,
+            },
             Widgets = {
                 CreateLabel = function()
                     local label = FakeLabel()
@@ -142,10 +315,13 @@ describe("CalloutMessage", function()
                 ApplyPosition = function() end,
             },
         }
-        CreateFrame = function()
-            return FakeFrame()
+        CreateFrame = function(kind, name, parent, template)
+            return FakeFrame(kind, name, parent, template)
         end
-        assert(loadfile("ui/CalloutMessage.lua"))("NewEraTools", ns)
+        assert(loadfile("ui/callout/_Appearance.lua"))("NewEraTools", ns)
+        assert(loadfile("ui/callout/_Row.lua"))("NewEraTools", ns)
+        assert(loadfile("ui/callout/_AuraTrack.lua"))("NewEraTools", ns)
+        assert(loadfile("ui/callout/CalloutMessage.lua"))("NewEraTools", ns)
     end)
 
     after_each(function()
@@ -597,5 +773,272 @@ describe("CalloutMessage", function()
         frame:SetMessage("A2", { key = "a", duration = 5, appendTimer = true })
         assert.equals("A2", labels[1].text)
         assert.equals("B", labels[3].text)
+    end)
+
+    describe("AuraTrack", function()
+        it("does not create an AuraContainer until an aura slot is registered", function()
+            local frame = NewCallout()
+            frame:SetMessage("Soak", { duration = 5 })
+            assert.equals(0, #createdContainers)
+        end)
+
+        it("creates a detached AuraContainer above hostFrame and keeps it shown when host hides", function()
+            local parent = FakeFrame("Frame")
+            local frame = NewCallout({ parent = parent, wrap = "Go %s now" })
+            frame:RegisterAuraSlot({
+                key = "venom",
+                spellID = 123456,
+                message = "Out",
+                showIcon = true,
+                sound = 8959,
+            })
+
+            assert.equals(1, #createdContainers)
+            local container = createdContainers[1]
+            assert.equals("CustomAuraContainerTemplate", container.template)
+            assert.equals("MEDIUM", container.strata)
+            assert.equals("BOTTOM", container.anchor.point)
+            assert.equals("BOTTOM", container.anchor.relativePoint)
+            assert.equals(0, container.anchor.y)
+            local auraAnchor = container.anchor.relativeTo
+            assert.is_true(container.parent == auraAnchor)
+            assert.is_true(auraAnchor ~= frame)
+            assert.equals(parent, auraAnchor.parent)
+            assert.is_true(auraAnchor.shown)
+            assert.is_true(auraAnchor.clipsChildren)
+            assert.equals("BOTTOM", container.flowLayout.anchorPoint)
+            assert.equals("Vertical", container.flowLayout.axis)
+            assert.equals(1, container.flowLayout.growthY)
+            assert.equals("CENTER", auraAnchor.anchor.point)
+            assert.is_true(auraAnchor.anchor.relativeTo == frame)
+            assert.equals("CENTER", auraAnchor.anchor.relativePoint)
+            assert.equals(0, auraAnchor.anchor.y)
+            assert.equals("player", container.unit)
+            assert.is_true(container.shown)
+
+            local slot = container.slots.venom
+            assert.equals("HARMFUL", slot.filter)
+            assert.equals(1, slot.options.maxFrameCount)
+            assert.is_true(slot.options.candidateFilters.includeSpellIDs[123456])
+            assert.equals("Expiration", slot.options.sortMethod)
+            assert.equals("Normal", slot.options.sortDirection)
+            assert.is_nil(slot.button.anchor)
+            assert.equals(1, container.updateAllAurasCalls)
+            assert.equals(1, #slot.button.durationCalls)
+            assert.equals("fake", slot.button.durationCalls[1].options.textFormatter)
+            assert.equals(1, #slot.button.pandemicAnimations)
+            assert.is_true(slot.button.Icon.shown)
+            assert.is_false(slot.button.Border.shown)
+            assert.equals(1, #soundCalls)
+            assert.equals(123456, soundCalls[1].spellId)
+            assert.equals(8959, soundCalls[1].sound)
+
+            -- Hiding hostFrame (empty normal queue) must not hide the AuraContainer.
+            frame:Clear()
+            assert.is_false(frame.shown)
+            assert.is_true(container.shown)
+        end)
+
+        it("hides the native icon by default and propagates SetAppearance to aura buttons", function()
+            local frame = NewCallout()
+            frame:RegisterAuraSlot({
+                key = "debuff",
+                spellID = 222222,
+                message = "Move",
+            })
+
+            local container = createdContainers[1]
+            local button = container.slots.debuff.button
+            assert.is_false(button.Icon.shown)
+
+            -- The aura button's messageLabel and timerLabel were created after the 3 regular rows (6 labels).
+            local auraMessageLabel = labels[7]
+            local auraTimerLabel = labels[8]
+            assert.equals("Move", auraMessageLabel.text)
+            assert.equals("Fonts\\ARHei.ttf", auraMessageLabel.font.path)
+            assert.equals("Fonts\\skurri.ttf", auraTimerLabel.font.path)
+
+            ns.CalloutMessage.SetAppearance({
+                scale = 1.5,
+                fontPath = "Fonts\\FRIZQT__.TTF",
+                fontSize = 44,
+                fontColor = { r = 0.2, g = 0.8, b = 0.4 },
+            })
+            assert.equals(1.5, container.anchor.relativeTo.scale)
+            assert.is_nil(container.scale)
+            assert.equals("Fonts\\FRIZQT__.TTF", auraMessageLabel.font.path)
+            assert.equals(0.2, auraMessageLabel.color.r)
+            assert.equals(0.8, auraMessageLabel.color.g)
+            assert.equals(44, auraTimerLabel.font.size)
+        end)
+
+        it("registers slots idempotently, disables removed slots, and deduplicates sounds by spellID", function()
+            local frame = NewCallout()
+            frame:RegisterAuraSlot({ key = "a", spellID = 111, message = "First", sound = "sound.ogg" })
+            frame:RegisterAuraSlot({ key = "a", spellID = 111, message = "Updated", sound = "sound.ogg" })
+
+            local container = createdContainers[1]
+            assert.equals(1, container.addCalls)
+            assert.equals(1, #soundCalls)
+            assert.equals("Updated", labels[7].text)
+
+            frame:SetAuraSlots({
+                { key = "b", spellID = 222, message = "Second" },
+            })
+            assert.is_false(container.slotEnabled.a)
+            assert.is_true(container.slotEnabled.b)
+        end)
+
+        it("defers RemoveAuraSound while restricted and flushes once restrictions lift", function()
+            local restricted = false
+            local removedIds = {}
+            local restrictionCallbacks = {}
+            Aura.CanModifyAuraSounds = function()
+                return not restricted
+            end
+            Aura.RemoveAuraSound = function(id)
+                if restricted then
+                    return false
+                end
+                removedIds[#removedIds + 1] = id
+                return true
+            end
+            Aura.OnRestrictionChanged = function(cb)
+                restrictionCallbacks[#restrictionCallbacks + 1] = cb
+                return function()
+                    for i, fn in ipairs(restrictionCallbacks) do
+                        if fn == cb then
+                            table.remove(restrictionCallbacks, i)
+                            return
+                        end
+                    end
+                end
+            end
+
+            local frame = NewCallout()
+            frame:SetAuraSlots({
+                { key = "s1", spellID = 130, message = "Soul", sound = 567394 },
+            })
+            assert.equals(1, #soundCalls)
+            local registeredId = soundCalls[1].id
+
+            -- Clearing slots while restricted must defer RemoveAuraSound instead of leaking the ID.
+            restricted = true
+            frame:SetAuraSlots(nil)
+            assert.equals(0, #removedIds)
+            assert.equals(1, #restrictionCallbacks)
+
+            -- Lifting restrictions flushes the deferred removal and unsubscribes.
+            restricted = false
+            restrictionCallbacks[1]()
+            assert.equals(1, #removedIds)
+            assert.equals(registeredId, removedIds[1])
+            assert.equals(0, #restrictionCallbacks)
+        end)
+
+        it("defers aura slot registration while in combat lockdown and flushes once on combat leave", function()
+            local frame = NewCallout()
+            Combat.inCombat = true
+            frame:RegisterAuraSlot({ key = "deferred", spellID = 333, message = "Run" })
+            frame:RegisterAuraSlot({ key = "deferred2", spellID = 444, message = "Stack" })
+
+            assert.equals(0, #createdContainers)
+            assert.equals(1, #Combat.leaveCallbacks)
+
+            Combat.FireLeave()
+            assert.equals(1, #createdContainers)
+            assert.equals(2, createdContainers[1].addCalls)
+            assert.equals(0, #Combat.leaveCallbacks)
+        end)
+
+        it("switches auraAnchor idempotently between host center and above primary row without re-anchoring AuraContainer", function()
+            local frame = NewCallout()
+            frame:RegisterAuraSlot({ key = "aura1", spellID = 555, message = "Spread" })
+
+            local container = createdContainers[1]
+            local auraAnchor = container.anchor.relativeTo
+            assert.equals(1, container.setPointCalls)
+            assert.equals("CENTER", auraAnchor.anchor.point)
+            assert.is_true(auraAnchor.anchor.relativeTo == frame)
+
+            -- Activating regular queue stacks auraAnchor above the primary row.
+            frame:SetMessage("Soak", { duration = 5, appendTimer = true })
+            assert.equals("BOTTOM", auraAnchor.anchor.point)
+            assert.equals("TOP", auraAnchor.anchor.relativePoint)
+            assert.equals(6, auraAnchor.anchor.y)
+            assert.is_true(auraAnchor.anchor.relativeTo ~= frame)
+            assert.equals(1, container.setPointCalls)
+
+            -- Repeated OnUpdate ticks must not re-anchor auraAnchor.
+            local anchorCallsAfterStack = auraAnchor.setPointCalls
+            Timer.Advance(1)
+            Tick(frame)
+            Timer.Advance(1)
+            Tick(frame)
+            assert.equals(anchorCallsAfterStack, auraAnchor.setPointCalls)
+
+            -- Expiring regular queue returns auraAnchor to hostFrame center.
+            Timer.Advance(3)
+            assert.is_false(frame.shown)
+            assert.equals("CENTER", auraAnchor.anchor.point)
+            assert.is_true(auraAnchor.anchor.relativeTo == frame)
+            assert.equals("CENTER", auraAnchor.anchor.relativePoint)
+            assert.equals(1, container.setPointCalls)
+
+            -- Preview stacks auraAnchor above primary row, and Clear returns it to center.
+            frame:ShowPreview("Main", 5, true)
+            assert.equals("BOTTOM", auraAnchor.anchor.point)
+            assert.equals("TOP", auraAnchor.anchor.relativePoint)
+            assert.equals(6, auraAnchor.anchor.y)
+
+            frame:Clear()
+            assert.equals("CENTER", auraAnchor.anchor.point)
+            assert.is_true(auraAnchor.anchor.relativeTo == frame)
+        end)
+
+        it("shows an aura preview row above hostFrame in Edit Mode only when slots exist", function()
+            local frame = NewCallout()
+            local labelCountBefore = #labels
+            frame:ShowPreview("Main", 5, true)
+            assert.equals(labelCountBefore, #labels)
+
+            frame:RegisterAuraSlot({ key = "aura1", spellID = 555, message = "Spread" })
+            local labelCountAfterReg = #labels
+            frame:ShowPreview("Main", 5, true)
+            assert.equals(labelCountAfterReg + 2, #labels)
+            local previewMsg = labels[labelCountAfterReg + 1]
+            local previewTimer = labels[labelCountAfterReg + 2]
+            assert.equals("Spread", previewMsg.text)
+            assert.equals("8.0", previewTimer.text)
+
+            frame:Clear()
+            assert.is_false(frame.shown)
+        end)
+
+        it("Bind syncs auraSlots and getAuraSlots on Create and out-of-combat Update", function()
+            local dynamicSlots = {
+                { key = "s1", spellID = 777, message = "Soak" },
+            }
+            local bound = ns.CalloutMessage.Bind(BindConfig({
+                getAuraSlots = function()
+                    return dynamicSlots
+                end,
+            }))
+            bound.Ensure()
+            assert.equals(1, #createdContainers)
+            assert.is_true(createdContainers[1].slotEnabled.s1)
+
+            dynamicSlots = {
+                { key = "s2", spellID = 888, message = "Dodge" },
+            }
+            Combat.inCombat = true
+            bound.Update()
+            assert.is_nil(createdContainers[1].slots.s2)
+
+            Combat.inCombat = false
+            bound.Update()
+            assert.is_false(createdContainers[1].slotEnabled.s1)
+            assert.is_true(createdContainers[1].slotEnabled.s2)
+        end)
     end)
 end)

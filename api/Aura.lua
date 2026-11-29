@@ -116,6 +116,7 @@ end
 
 -- Cached text options; rebuilt only if formatter creation fails on first try.
 local durationTextOptions
+local calloutDurationTextOptions
 local applicationCountOptions
 
 ---Loads Blizzard's AuraContainer UI package when needed.
@@ -241,6 +242,127 @@ function Aura.GetDurationTextOptions()
         durationTextOptions = formatter and { textFormatter = formatter } or {}
     end
     return durationTextOptions
+end
+
+---Engine-side formatter for CalloutMessage aura countdowns (<10s tenths, >=10s whole seconds).
+---@return table|nil
+local function BuildCalloutDurationTextFormatter()
+    if not (C_StringUtil and C_StringUtil.CreateNumericRuleFormatter) then
+        return nil
+    end
+    if not (Enum and Enum.NumericRuleFormatRounding and Enum.NumericRuleFormatRounding.Down) then
+        return nil
+    end
+    local formatter = C_StringUtil.CreateNumericRuleFormatter()
+    local down = Enum.NumericRuleFormatRounding.Down
+    local ok = pcall(formatter.SetBreakpoints, formatter, {
+        { threshold = 0, format = "%.1f", step = 0.1, rounding = down },
+        { threshold = 10, format = "%d", step = 1, rounding = down },
+    })
+    if not ok then
+        return nil
+    end
+    return formatter
+end
+
+---Options for CalloutMessage AuraButton:SetDurationText (<10s one decimal, else whole seconds).
+---@return table
+function Aura.GetCalloutDurationTextOptions()
+    if calloutDurationTextOptions == nil then
+        local formatter = BuildCalloutDurationTextFormatter()
+        calloutDurationTextOptions = formatter and { textFormatter = formatter } or {}
+    end
+    return calloutDurationTextOptions
+end
+
+---Whether C_UnitAuras.AddAuraSound / RemoveAuraSound may be called without ADDON_ACTION_BLOCKED.
+---@return boolean
+function Aura.CanModifyAuraSounds()
+    if not (C_RestrictedActions and type(C_RestrictedActions.IsAddOnRestrictionActive) == "function") then
+        return true
+    end
+    local types = Enum and Enum.AddOnRestrictionType
+    local combat = types and types.Combat or 0
+    local encounter = types and types.Encounter or 1
+    local pvp = types and types.PvPMatch or 3
+    if C_RestrictedActions.IsAddOnRestrictionActive(combat) then
+        return false
+    end
+    if C_RestrictedActions.IsAddOnRestrictionActive(encounter) then
+        return false
+    end
+    if C_RestrictedActions.IsAddOnRestrictionActive(pvp) then
+        return false
+    end
+    return true
+end
+
+---Registers an engine-managed aura sound when C_UnitAuras.AddAuraSound is available.
+---In WoW 12.1+, `sound` is a FileDataID (number) or sound file path (string), not a SoundKitID.
+---@param spellId integer
+---@param sound string|integer
+---@param unitToken string|nil  Defaults to "player".
+---@return integer|nil auraSoundID
+function Aura.AddAuraSound(spellId, sound, unitToken)
+    if type(spellId) ~= "number" or (type(sound) ~= "string" and type(sound) ~= "number") then
+        return nil
+    end
+    if not (C_UnitAuras and type(C_UnitAuras.AddAuraSound) == "function") then
+        return nil
+    end
+    if not Aura.CanModifyAuraSounds() then
+        return nil
+    end
+    local trigger = Enum and Enum.UnitAuraSoundTrigger and Enum.UnitAuraSoundTrigger.Added or 0
+    local soundInfo = {
+        unitToken = unitToken or Aura.UNIT_PLAYER,
+        spellID = spellId,
+        outputChannel = "Master",
+        throttleSeconds = 0.5,
+    }
+    if type(sound) == "number" then
+        soundInfo.soundFileID = sound
+    else
+        soundInfo.soundFileName = sound
+    end
+    local ok, auraSoundID = pcall(C_UnitAuras.AddAuraSound, trigger, soundInfo)
+    if not ok or type(auraSoundID) ~= "number" then
+        return nil
+    end
+    return auraSoundID
+end
+
+---Calls `callback` whenever an addon restriction state changes.
+---@param callback fun()
+---@return fun()  Unsubscribe; safe to call more than once.
+function Aura.OnRestrictionChanged(callback)
+    return ns.Api.GameEvents.Listen("ADDON_RESTRICTION_STATE_CHANGED", callback)
+end
+
+---Removes an engine-managed aura sound previously registered with Aura.AddAuraSound.
+---@param auraSoundID integer|nil
+---@return boolean  True when removed (or invalid/no-op); false when blocked by active restrictions.
+function Aura.RemoveAuraSound(auraSoundID)
+    if type(auraSoundID) ~= "number" or auraSoundID <= 0 then
+        return true
+    end
+    if not Aura.CanModifyAuraSounds() then
+        return false
+    end
+    if C_UnitAuras and type(C_UnitAuras.RemoveAuraSound) == "function" then
+        local ok = pcall(C_UnitAuras.RemoveAuraSound, auraSoundID)
+        return ok == true
+    end
+    return true
+end
+
+---Vertical flow-layout axis constant for CustomAuraContainerTemplate when available.
+---@return unknown|nil
+function Aura.GetFlowLayoutVerticalAxis()
+    if AnchorUtil and AnchorUtil.FlowLayoutAxis then
+        return AnchorUtil.FlowLayoutAxis.Vertical
+    end
+    return nil
 end
 
 ---Always-show integer formatter so stack count 1 is visible (native default hides ≤1).

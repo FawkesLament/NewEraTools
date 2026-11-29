@@ -70,7 +70,7 @@ local function IsSkipped(path)
         path == "ui/Assets.lua"
         or path == "ui/Position.lua"
         or path == "ui/Color.lua"
-        or path == "ui/CalloutAnchor.lua"
+        or path == "ui/callout/CalloutAnchor.lua"
         or path == "ui/InterruptRotationTrackerAnchor.lua"
         or path == "ui/LazyEncounterUI.lua"
     then

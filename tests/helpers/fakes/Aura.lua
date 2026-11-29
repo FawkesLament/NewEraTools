@@ -68,6 +68,33 @@ return function()
         return { textFormatter = "fake" }
     end
 
+    function Aura.GetCalloutDurationTextOptions()
+        return { textFormatter = "fake" }
+    end
+
+    local nextSoundId = 0
+
+    function Aura.CanModifyAuraSounds()
+        return true
+    end
+
+    function Aura.OnRestrictionChanged(_callback)
+        return function() end
+    end
+
+    function Aura.AddAuraSound(_spellId, _sound, _unitToken)
+        nextSoundId = nextSoundId + 1
+        return nextSoundId
+    end
+
+    function Aura.RemoveAuraSound(_auraSoundID)
+        return true
+    end
+
+    function Aura.GetFlowLayoutVerticalAxis()
+        return "Vertical"
+    end
+
     function Aura.GetApplicationCountOptions()
         return { formatter = "fake" }
     end

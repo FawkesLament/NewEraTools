@@ -36,7 +36,7 @@ tests/                Out-of-game Lua tests; never loaded by WoW.
 
 6. **Initialization:** Loading a file only defines functions, tables, and registrations. Runtime initialization—including frames, event subscriptions, and slash commands—happens in `OnEnable`. Register persistent resources once; avoid repeated initialization.
 
-7. **State ownership:** Cross-component shared state is exposed through `ns`; private runtime state remains local to its owner. Feature files must not add keys directly to `ns`. Feature-private components use `local Internals = ns.Modules.Internals("<ModuleName>")`, accessible only within that feature's folder. Each key has a single defining file; premature access raises. Globals are restricted to `NewEraToolsDB`, the `NewEraToolsAPI` registration table, slash commands, and named frames, all using the `NewEraTools` prefix. Never expose `ns` or feature modules through `NewEraToolsAPI`. See [docs/extensions/](docs/extensions/).
+7. **State ownership:** Cross-component shared state is exposed through `ns`; private runtime state remains local to its owner. Multi-file components may optionally place private implementation files in a local `internal/` sub-folder (with its own `internal.xml` manifest outside feature folders), keeping public entry points at the component's top level; code outside the component must not depend on `internal/` files or their private namespace tables. Feature files must not add keys directly to `ns`. Feature-private components use `local Internals = ns.Modules.Internals("<ModuleName>")`, accessible only within that feature's folder. Each key has a single defining file; premature access raises. Globals are restricted to `NewEraToolsDB`, the `NewEraToolsAPI` registration table, slash commands, and named frames, all using the `NewEraTools` prefix. Never expose `ns` or feature modules through `NewEraToolsAPI`. See [docs/extensions/](docs/extensions/).
 
 8. **Resource lifecycle:** Every temporary subscription, timer, ticker, or other active resource must have a clear owner and cleanup path. Register low-frequency global listeners once for the addon lifetime; avoid unnecessary subscribe/unsubscribe cycles. Clean up encounter-specific and other temporary resources when their owner becomes inactive. Cancel pending timers or guard against stale callbacks. Reuse UI frames rather than repeatedly creating them; hiding a frame does not automatically unregister its events. Avoid unnecessary `OnUpdate` handlers and polling. Do not introduce complex lifecycle abstractions without a concrete need.
 
@@ -67,6 +67,7 @@ External addons register optional feature extensions through `NewEraToolsAPI`. T
 ## Code Style
 
 - Follow existing naming and file organization conventions. Format with `stylua .` and respect `.stylua.toml`.
+- Name folder-private implementation files with a leading underscore (`_FileName.lua`, e.g., `ui/callout/_Row.lua`) to distinguish them from public entry points in the same directory. Use this convention for new code; existing code does not need to be migrated.
 - Library tables (`Util`, `Api.*`) use dot functions; modules use colon methods.
 - Add LuaLS annotations for public APIs and non-obvious data shapes.
 - Comments explain intent, constraints, and surprising behavior, not what the code already states.

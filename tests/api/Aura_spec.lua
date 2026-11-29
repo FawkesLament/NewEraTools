@@ -14,6 +14,7 @@ describe("Aura production options", function()
         saved.Enum = Enum
         saved.C_AddOns = C_AddOns
         saved.C_StringUtil = C_StringUtil
+        saved.C_UnitAuras = C_UnitAuras
         saved.AuraContainerSortMethod = AuraContainerSortMethod
         saved.AuraContainerSortDirection = AuraContainerSortDirection
     end)
@@ -22,6 +23,7 @@ describe("Aura production options", function()
         Enum = saved.Enum
         C_AddOns = saved.C_AddOns
         C_StringUtil = saved.C_StringUtil
+        C_UnitAuras = saved.C_UnitAuras
         AuraContainerSortMethod = saved.AuraContainerSortMethod
         AuraContainerSortDirection = saved.AuraContainerSortDirection
     end)
@@ -94,5 +96,55 @@ describe("Aura production options", function()
         assert.equals("%d", breakpoints[1].format)
         -- auraData.applications is 0 at one stack; min raises that to 1.
         assert.equals(1, breakpoints[1].min)
+    end)
+
+    it("builds callout duration text options with tenths under 10s and whole seconds at 10s+", function()
+        local breakpoints
+        Enum = { NumericRuleFormatRounding = { Down = "down" } }
+        C_StringUtil = {
+            CreateNumericRuleFormatter = function()
+                return {
+                    SetBreakpoints = function(_, points)
+                        breakpoints = points
+                    end,
+                }
+            end,
+        }
+        local options = Load().GetCalloutDurationTextOptions()
+        assert(options.textFormatter)
+        assert.equals(2, #breakpoints)
+        assert.equals(0, breakpoints[1].threshold)
+        assert.equals("%.1f", breakpoints[1].format)
+        assert.equals(10, breakpoints[2].threshold)
+        assert.equals("%d", breakpoints[2].format)
+    end)
+
+    it("defensively wraps C_UnitAuras.AddAuraSound and RemoveAuraSound", function()
+        C_UnitAuras = nil
+        assert.is_nil(Load().AddAuraSound(123, 567397))
+
+        local calledTrigger, calledInfo, removedId
+        Enum = { UnitAuraSoundTrigger = { Added = 0 } }
+        C_UnitAuras = {
+            AddAuraSound = function(trigger, info)
+                calledTrigger, calledInfo = trigger, info
+                return 42
+            end,
+            RemoveAuraSound = function(id)
+                removedId = id
+            end,
+        }
+        local Aura = Load()
+        local id = Aura.AddAuraSound(130, 567397, "player")
+        assert.equals(42, id)
+        assert.equals(0, calledTrigger)
+        assert.equals("player", calledInfo.unitToken)
+        assert.equals(130, calledInfo.spellID)
+        assert.equals(567397, calledInfo.soundFileID)
+        assert.equals("Master", calledInfo.outputChannel)
+        assert.equals(0.5, calledInfo.throttleSeconds)
+
+        Aura.RemoveAuraSound(id)
+        assert.equals(42, removedId)
     end)
 end)

@@ -1,92 +1,22 @@
+---Public CalloutMessage HUD widget and layout-editor binding with queued rows and declarative aura track.
 local _, ns = ...
 local Assets = ns.Assets
 local Timer = ns.Api.Timer
-local Widgets = ns.Widgets
+local CalloutMessage = ns.CalloutMessage
+local Internal = ns._CalloutMessageInternal
 
-local DEFAULT_DURATION = 10
-local DEFAULT_WIDTH = 420
-local DEFAULT_HEIGHT = 72
-local MESSAGE_ONLY = "%s"
-local TIMER_FORMAT_WHOLE = "%d"
-local TIMER_FORMAT_TENTHS = "%.1f"
-local TIMER_FONT_SCALE = 1.2
-local PULSE_DURATION = 0.15
-local PULSE_PEAK_SCALE = 1.22
-local MAX_VISIBLE_SLOTS = 3
-local SECONDARY_SCALE = 0.75
-local SLOT_SPACING = 6
-local PRIMARY_BG_ALPHA = 0.42
-local SECONDARY_BG_ALPHA = 0.22
-local DEFAULT_ENTRY_KEY = "__default__"
-local PREVIEW_ENTRY_KEY = "__preview__"
-
-local CalloutMessage = {}
-ns.CalloutMessage = CalloutMessage
-
----@class CalloutMessageAppearance
----@field scale number|nil  Frame scale. Defaults to 1.
----@field fontPath string|nil  Alert-body face path. Defaults to the CALLOUT font style.
----@field fontSize number|nil  Countdown point size. Defaults to 1.2x the CALLOUT face size.
----@field fontColor RgbColor|nil  Alert-body fill color. Defaults to the CALLOUT font style.
-
----@type CalloutMessageAppearance
-local appearance = {}
----@type CalloutMessage[]
-local instances = {}
-
-local function CalloutStyle()
-    local styles = Assets.FontStyles
-    return styles and styles[Assets.Fonts.CALLOUT] or {}
-end
-
----Resolves unset fields to the existing CALLOUT look (ARHei, 56, warning, thick outline) and scale 1.
----@return number
----@return string
----@return number
----@return number
----@return string
----@return RgbColor
-local function ResolveAppearance()
-    local style = CalloutStyle()
-    local current = appearance
-    local scale = current.scale
-    if type(scale) ~= "number" then
-        scale = 1
-    end
-    local fontPath = current.fontPath
-    if type(fontPath) ~= "string" or fontPath == "" then
-        fontPath = style.path or STANDARD_TEXT_FONT
-    end
-    local messageFontSize = style.size or 56
-    local timerFontSize = current.fontSize
-    if type(timerFontSize) ~= "number" then
-        timerFontSize = math.floor(messageFontSize * TIMER_FONT_SCALE + 0.5)
-    end
-    local fontColor = current.fontColor
-    if type(fontColor) ~= "table" then
-        fontColor = style.color or { r = 1, g = 1, b = 1 }
-    end
-    return scale, fontPath, messageFontSize, timerFontSize, style.flags or "", fontColor
-end
-
----Applies shared appearance to every live callout. Nil fields keep the existing CALLOUT look.
----@param next CalloutMessageAppearance|nil
-function CalloutMessage.SetAppearance(next)
-    if next ~= nil then
-        assert(type(next) == "table", "CalloutMessage.SetAppearance requires a table")
-        appearance = {
-            scale = next.scale,
-            fontPath = next.fontPath,
-            fontSize = next.fontSize,
-            fontColor = next.fontColor,
-        }
-    else
-        appearance = {}
-    end
-    for i = 1, #instances do
-        instances[i]:ApplyAppearance()
-    end
-end
+local DEFAULT_DURATION = Internal.DEFAULT_DURATION
+local DEFAULT_WIDTH = Internal.DEFAULT_WIDTH
+local DEFAULT_HEIGHT = Internal.DEFAULT_HEIGHT
+local MESSAGE_ONLY = Internal.MESSAGE_ONLY
+local MAX_VISIBLE_SLOTS = Internal.MAX_VISIBLE_SLOTS
+local SLOT_SPACING = Internal.SLOT_SPACING
+local DEFAULT_ENTRY_KEY = Internal.DEFAULT_ENTRY_KEY
+local PREVIEW_ENTRY_KEY = Internal.PREVIEW_ENTRY_KEY
+local ResolveAppearance = Internal.ResolveAppearance
+local CreateRow = Internal.CreateRow
+local CreateAuraTrack = Internal.CreateAuraTrack
+local instances = Internal.instances
 
 ---@class CalloutMessageOptions
 ---@field name string|nil  Global frame name; must start with the addon name.
@@ -108,6 +38,8 @@ end
 ---@field ShowSampledPreview fun(self: CalloutMessage, sampler: fun(): (any, number)|nil)
 ---@field Clear fun(self: CalloutMessage, key: string|nil)
 ---@field ApplyAppearance fun(self: CalloutMessage): boolean|nil  Re-applies the current shared appearance. True when scale changed.
+---@field RegisterAuraSlot fun(self: CalloutMessage, slot: CalloutMessageAuraSlot)
+---@field SetAuraSlots fun(self: CalloutMessage, slots: CalloutMessageAuraSlot[]|nil)
 
 ---@class CalloutMessageBindEntry
 ---@field key string
@@ -131,6 +63,8 @@ end
 ---@field previewTick (fun(): (any, number)|nil)|nil  When set, Edit Mode samples this instead of a looping static preview.
 ---@field hasPreviewTick (fun(): boolean)|nil
 ---@field getAppendTimer fun(): boolean|nil
+---@field auraSlots CalloutMessageAuraSlot[]|nil
+---@field getAuraSlots (fun(): CalloutMessageAuraSlot[])|nil
 ---@field wrap string|nil
 ---@field global boolean|nil  When true, participates in the common UI editing scope.
 ---@field width number|nil
@@ -145,57 +79,10 @@ end
 ---@field Ensure fun(): CalloutMessage
 ---@field Update fun()
 
-local function SetHorizontalBlackGradient(tex, leftAlpha, rightAlpha)
-    tex:SetColorTexture(1, 1, 1, 1)
-    if tex.SetGradient and CreateColor then
-        tex:SetGradient("HORIZONTAL", CreateColor(0, 0, 0, leftAlpha), CreateColor(0, 0, 0, rightAlpha))
-    elseif tex.SetGradientAlpha then
-        tex:SetGradientAlpha("HORIZONTAL", 0, 0, 0, leftAlpha, 0, 0, 0, rightAlpha)
-    else
-        tex:SetVertexColor(0, 0, 0, (leftAlpha + rightAlpha) * 0.5)
-    end
-end
-
----@param remaining number
----@param isPrimary boolean
----@return number
----@return number
----@return number
-local function GetStageColor(remaining, isPrimary)
-    if isPrimary then
-        if remaining < 3 then
-            return 1.0, 0.28, 0.28 -- Stage 3 (< 3s): Coral Red
-        elseif remaining < 10 then
-            return 1.0, 0.65, 0.15 -- Stage 2 (3s <= t < 10s): Bright Amber
-        else
-            return 1.0, 1.0, 1.0 -- Stage 1 (>= 10s): Pure White
-        end
-    else
-        if remaining < 3 then
-            return 0.85, 0.38, 0.38 -- Muted Red
-        elseif remaining < 10 then
-            return 0.82, 0.58, 0.28 -- Muted Amber
-        else
-            return 0.72, 0.72, 0.72 -- Muted Silver
-        end
-    end
-end
-
----@param fontColor RgbColor
----@return number, number, number, number
-local function GetSecondaryMessageColor(fontColor)
-    local r = (fontColor.r or 1) * 0.55 + 0.25
-    local g = (fontColor.g or 1) * 0.55 + 0.25
-    local b = (fontColor.b or 1) * 0.55 + 0.25
-    local a = (fontColor.a or 1) * 0.75
-    return r, g, b, a
-end
-
----@param size number
----@param rowScale number
----@return number
-local function ScaledFontSize(size, rowScale)
-    return math.max(12, math.floor(size * rowScale + 0.5))
+---@return boolean
+local function IsCombatLockedDown()
+    local combat = ns.Api and ns.Api.Combat
+    return combat ~= nil and type(combat.IsLockedDown) == "function" and combat.IsLockedDown() == true
 end
 
 ---@param options CalloutMessageOptions
@@ -257,278 +144,23 @@ function CalloutMessage.Create(options)
         return true
     end
 
-    ---Whole seconds at 10+, one tenth below 10. Floors tenths so the readout never rounds up.
-    ---@param remaining number
-    ---@return number
-    ---@return string
-    local function TimerDisplay(remaining)
-        if remaining < 10 then
-            local tenths = math.floor(remaining * 10 + 1e-6) / 10
-            return tenths, TIMER_FORMAT_TENTHS:format(tenths)
-        end
-        local whole = math.ceil(remaining)
-        return whole, TIMER_FORMAT_WHOLE:format(whole)
-    end
-
-    ---@param isPrimary boolean
-    local function CreateRow(isPrimary)
-        local rowScale = isPrimary and 1 or SECONDARY_SCALE
-        local bgAlpha = isPrimary and PRIMARY_BG_ALPHA or SECONDARY_BG_ALPHA
-        local rowFrame = CreateFrame("Frame", nil, frame)
-        rowFrame:Hide()
-
-        local bgLeft = rowFrame:CreateTexture(nil, "BACKGROUND")
-        SetHorizontalBlackGradient(bgLeft, 0, bgAlpha)
-
-        local bgRight = rowFrame:CreateTexture(nil, "BACKGROUND")
-        SetHorizontalBlackGradient(bgRight, bgAlpha, 0)
-
-        local messageLabel = Widgets.CreateLabel(rowFrame, font)
-        messageLabel:SetJustifyH("RIGHT")
-        messageLabel:SetJustifyV("MIDDLE")
-        messageLabel:SetWordWrap(false)
-
-        local timerLabel = Widgets.CreateLabel(rowFrame, font)
-        timerLabel:SetJustifyH("LEFT")
-        timerLabel:SetJustifyV("MIDDLE")
-        timerLabel:SetWordWrap(false)
-
-        local barTrack, barFill
-        if isPrimary then
-            barTrack = rowFrame:CreateTexture(nil, "BORDER")
-            barTrack:SetColorTexture(0, 0, 0, 0.35)
-
-            barFill = rowFrame:CreateTexture(nil, "ARTWORK")
-            barFill:SetColorTexture(1, 1, 1, 0.95)
-        end
-
-        local row = {
-            frame = rowFrame,
-            isPrimary = isPrimary,
-            boundKey = nil,
-            lastLayoutText = nil,
-            lastLayoutWithTimer = nil,
-            shownRemaining = nil,
-            lastWholeSecond = nil,
-            pulseStartTime = nil,
-            currentPulseScale = 1,
-            currentFontPath = STANDARD_TEXT_FONT,
-            currentFontSize = 56,
-            currentFontFlags = "",
-            currentMessageFontSize = 56,
-            currentBarMaxWidth = 200,
-        }
-
-        local function ResetPulseFont()
-            timerLabel:SetFont(row.currentFontPath, row.currentFontSize, row.currentFontFlags)
-            row.currentPulseScale = 1
-        end
-
-        local function ResetBinding()
-            row.shownRemaining = nil
-            row.lastWholeSecond = nil
-            row.pulseStartTime = nil
-            ResetPulseFont()
-        end
-
-        ---@param force boolean
-        ---@param showTimer boolean
-        local function UpdateLayout(force, showTimer)
-            if not force and row.lastLayoutText == messageLabel:GetText() and row.lastLayoutWithTimer == showTimer then
-                return
-            end
-            row.lastLayoutText = messageLabel:GetText()
-            row.lastLayoutWithTimer = showTimer
-
-            local msgWidth = messageLabel:GetStringWidth() or 0
-            local layoutSize = math.max(row.currentMessageFontSize, row.currentFontSize)
-            local gap = math.max(8, math.floor(layoutSize * 0.22 + 0.5))
-            local timerSlotWidth = showTimer and math.floor(row.currentFontSize * 1.9 + 0.5) or 0
-            local totalContentWidth = msgWidth + (showTimer and (gap + timerSlotWidth) or 0)
-            local bgHalfWidth = math.max(120, math.floor(totalContentWidth * 0.5 + layoutSize * 1.2))
-            local bgHeight = math.max(32, math.floor(layoutSize * 1.35 + 0.5))
-            local barOffsetY = -math.floor(layoutSize * 0.68 + 0.5)
-            row.currentBarMaxWidth = math.max(140, math.floor(totalContentWidth + layoutSize * 0.6))
-
-            messageLabel:ClearAllPoints()
-            if showTimer then
-                local msgCenterOffsetX = -math.floor((gap + timerSlotWidth) * 0.5 + 0.5)
-                messageLabel:SetPoint("CENTER", rowFrame, "CENTER", msgCenterOffsetX, 0)
-                timerLabel:ClearAllPoints()
-                timerLabel:SetPoint("LEFT", messageLabel, "RIGHT", gap, 0)
-                timerLabel:Show()
-            else
-                messageLabel:SetPoint("CENTER", rowFrame, "CENTER", 0, 0)
-                timerLabel:Hide()
-            end
-
-            bgLeft:ClearAllPoints()
-            bgLeft:SetPoint("RIGHT", rowFrame, "CENTER", 0, 0)
-            bgLeft:SetSize(bgHalfWidth, bgHeight)
-            bgLeft:Show()
-
-            bgRight:ClearAllPoints()
-            bgRight:SetPoint("LEFT", rowFrame, "CENTER", 0, 0)
-            bgRight:SetSize(bgHalfWidth, bgHeight)
-            bgRight:Show()
-
-            local extraHeight = 0
-            if isPrimary and showTimer then
-                extraHeight = 4
-                barTrack:ClearAllPoints()
-                barTrack:SetPoint("CENTER", rowFrame, "CENTER", 0, barOffsetY)
-                barTrack:SetSize(row.currentBarMaxWidth, 3)
-                barTrack:Show()
-
-                barFill:ClearAllPoints()
-                barFill:SetPoint("CENTER", barTrack, "CENTER", 0, 0)
-                barFill:SetHeight(3)
-                barFill:Show()
-            elseif barTrack then
-                barTrack:Hide()
-                barFill:Hide()
-            end
-
-            rowFrame:SetSize(bgHalfWidth * 2, bgHeight + extraHeight)
-        end
-
-        ---@param fontPath string
-        ---@param messageFontSize number
-        ---@param timerFontSize number
-        ---@param flags string
-        ---@param fontColor RgbColor
-        function row:ApplyAppearance(fontPath, messageFontSize, timerFontSize, flags, fontColor)
-            self.currentMessageFontSize = ScaledFontSize(messageFontSize, rowScale)
-            local scaledTimerSize = ScaledFontSize(timerFontSize, rowScale)
-            messageLabel:SetFont(fontPath, self.currentMessageFontSize, flags)
-            if isPrimary then
-                messageLabel:SetTextColor(fontColor.r, fontColor.g, fontColor.b, fontColor.a or 1)
-            else
-                messageLabel:SetTextColor(GetSecondaryMessageColor(fontColor))
-            end
-            messageLabel:SetShadowColor(0, 0, 0, 0.85)
-            messageLabel:SetShadowOffset(2, -2)
-
-            -- Countdown always uses the outlined damage face; appearance.fontPath is message-only.
-            local timerFontPath = DAMAGE_TEXT_FONT or STANDARD_TEXT_FONT
-            self.currentFontPath, self.currentFontSize, self.currentFontFlags = timerFontPath, scaledTimerSize, flags
-            timerLabel:SetFont(timerFontPath, scaledTimerSize, flags)
-            timerLabel:SetShadowColor(0, 0, 0, 0.85)
-            timerLabel:SetShadowOffset(2, -2)
-            self.currentPulseScale = 1
-
-            local messageText = messageLabel:GetText()
-            if messageText and messageText ~= "" then
-                messageLabel:SetText(messageText)
-            end
-            local timerText = timerLabel:GetText()
-            if timerText and timerText ~= "" then
-                timerLabel:SetText(timerText)
-            end
-            UpdateLayout(true, self.lastLayoutWithTimer == true)
-        end
-
-        function row:ShowIdle()
-            self.boundKey = nil
-            ResetBinding()
-            bgLeft:Hide()
-            bgRight:Hide()
-            if barTrack then
-                barTrack:Hide()
-                barFill:Hide()
-            end
-            timerLabel:Hide()
-            messageLabel:SetText("")
-            self.lastLayoutText = nil
-            self.lastLayoutWithTimer = nil
-            rowFrame:Show()
-        end
-
-        function row:Hide()
-            self.boundKey = nil
-            ResetBinding()
-            self.lastLayoutText = nil
-            self.lastLayoutWithTimer = nil
-            rowFrame:Hide()
-        end
-
-        ---@param entry CalloutMessageEntry
-        ---@param now number
-        function row:Render(entry, now)
-            if entry.key ~= self.boundKey then
-                self.boundKey = entry.key
-                ResetBinding()
-            end
-
-            local text = messageFormat:format(entry.message)
-            messageLabel:SetText(text)
-            local showTimer = entry.appendTimer == true
-            UpdateLayout(false, showTimer)
-            if not showTimer then
-                self.shownRemaining = nil
-                self.lastWholeSecond = nil
-                self.pulseStartTime = nil
-                return
-            end
-
-            local remaining = math.max(0, entry.expiresAt - now)
-            if entry.totalDuration == nil or entry.totalDuration <= 0 or remaining > entry.totalDuration then
-                entry.totalDuration = remaining
-            end
-
-            local display, timerText = TimerDisplay(remaining)
-            if display ~= self.shownRemaining then
-                self.shownRemaining = display
-                timerLabel:SetText(timerText)
-                local r, g, b = GetStageColor(remaining, isPrimary)
-                timerLabel:SetTextColor(r, g, b, 1)
-                if barFill then
-                    barFill:SetColorTexture(r, g, b, 0.95)
-                end
-            end
-
-            if isPrimary then
-                local whole = math.ceil(remaining)
-                if remaining < 3 and whole >= 1 and whole ~= self.lastWholeSecond then
-                    self.lastWholeSecond = whole
-                    self.pulseStartTime = now
-                elseif remaining >= 3 then
-                    self.lastWholeSecond = whole
-                end
-
-                local targetScale = 1
-                if self.pulseStartTime then
-                    local elapsed = now - self.pulseStartTime
-                    if elapsed < PULSE_DURATION then
-                        local progress = elapsed / PULSE_DURATION
-                        targetScale = PULSE_PEAK_SCALE - (PULSE_PEAK_SCALE - 1) * progress
-                    else
-                        self.pulseStartTime = nil
-                    end
-                end
-                if math.abs(targetScale - self.currentPulseScale) > 0.01 then
-                    self.currentPulseScale = targetScale
-                    local pulsedSize = math.floor(self.currentFontSize * self.currentPulseScale + 0.5)
-                    timerLabel:SetFont(self.currentFontPath, pulsedSize, self.currentFontFlags)
-                end
-
-                local progress = math.max(0, math.min(1, remaining / math.max(0.1, entry.totalDuration)))
-                local fillWidth = math.max(1, self.currentBarMaxWidth * progress)
-                barFill:SetWidth(fillWidth)
-            end
-        end
-
-        return row
-    end
-
     local rows = {}
     for i = 1, MAX_VISIBLE_SLOTS do
-        rows[i] = CreateRow(i == 1)
+        rows[i] = CreateRow(frame, i == 1, font, messageFormat)
     end
     rows[1].frame:SetPoint("CENTER", frame, "CENTER", 0, 0)
     for i = 2, MAX_VISIBLE_SLOTS do
         rows[i].frame:SetPoint("TOP", rows[i - 1].frame, "BOTTOM", 0, -SLOT_SPACING)
     end
+
+    local auraTrack = CreateAuraTrack(frame, {
+        parent = parent,
+        primaryRowFrame = rows[1].frame,
+        font = font,
+        messageFormat = messageFormat,
+        width = options.width,
+        height = options.height,
+    })
 
     local function HideSecondaryRows()
         for i = 2, MAX_VISIBLE_SLOTS do
@@ -570,6 +202,7 @@ function CalloutMessage.Create(options)
             for i = 1, MAX_VISIBLE_SLOTS do
                 rows[i]:Hide()
             end
+            auraTrack:SetStackedAboveRegular(false)
             frame:Hide()
             return
         end
@@ -583,6 +216,7 @@ function CalloutMessage.Create(options)
                 rows[i]:Hide()
             end
         end
+        auraTrack:SetStackedAboveRegular(true)
         frame:Show()
     end
 
@@ -593,6 +227,7 @@ function CalloutMessage.Create(options)
         previewExpireTime = nil
         previewTotalDuration = nil
         previewAppendTimer = false
+        auraTrack:HidePreview()
     end
 
     function frame:ApplyAppearance()
@@ -601,10 +236,21 @@ function CalloutMessage.Create(options)
         for i = 1, MAX_VISIBLE_SLOTS do
             rows[i]:ApplyAppearance(fontPath, messageFontSize, timerFontSize, flags, fontColor)
         end
+        auraTrack:ApplyAppearance(scale, fontPath, messageFontSize, timerFontSize, flags, fontColor)
         return scaled
     end
     frame:ApplyAppearance()
     instances[#instances + 1] = frame
+
+    ---@param slot CalloutMessageAuraSlot
+    function frame:RegisterAuraSlot(slot)
+        auraTrack:RegisterSlot(slot)
+    end
+
+    ---@param slots CalloutMessageAuraSlot[]|nil
+    function frame:SetAuraSlots(slots)
+        auraTrack:SetSlots(slots)
+    end
 
     local function ApplySampler()
         local sampler = previewSampler
@@ -612,6 +258,7 @@ function CalloutMessage.Create(options)
             return
         end
         HideSecondaryRows()
+        auraTrack:SetStackedAboveRegular(true)
         local message, remaining = sampler()
         if message == nil or type(remaining) ~= "number" or remaining <= 0 then
             previewMessage = nil
@@ -669,6 +316,8 @@ function CalloutMessage.Create(options)
             order = 0,
         }, now)
         rows[1].frame:Show()
+        auraTrack:SetStackedAboveRegular(true)
+        auraTrack:ShowPreview()
         frame:Show()
         frame:Raise()
     end
@@ -683,6 +332,8 @@ function CalloutMessage.Create(options)
         previewTotalDuration = nil
         rows[1].shownRemaining = nil
         HideSecondaryRows()
+        auraTrack:SetStackedAboveRegular(true)
+        auraTrack:ShowPreview()
         ApplySampler()
     end
 
@@ -784,6 +435,7 @@ function CalloutMessage.Create(options)
         for i = 1, MAX_VISIBLE_SLOTS do
             rows[i]:Hide()
         end
+        auraTrack:SetStackedAboveRegular(false)
         frame:Hide()
     end
 
@@ -842,6 +494,12 @@ function CalloutMessage.Bind(config)
     assert(type(config.setPosition) == "function", "CalloutMessage.Bind requires setPosition")
     assert(type(config.getDefaultPosition) == "function", "CalloutMessage.Bind requires getDefaultPosition")
     assert(config.previewText ~= nil, "CalloutMessage.Bind requires previewText")
+    if config.auraSlots ~= nil then
+        assert(type(config.auraSlots) == "table", "CalloutMessage.Bind auraSlots must be a table")
+    end
+    if config.getAuraSlots ~= nil then
+        assert(type(config.getAuraSlots) == "function", "CalloutMessage.Bind getAuraSlots must be a function")
+    end
 
     local window
     local registered = false
@@ -868,6 +526,15 @@ function CalloutMessage.Bind(config)
             duration = duration()
         end
         return duration or DEFAULT_DURATION
+    end
+
+    ---@param frame CalloutMessage
+    local function SyncAuraSlots(frame)
+        if config.getAuraSlots ~= nil then
+            frame:SetAuraSlots(config.getAuraSlots())
+        elseif config.auraSlots ~= nil then
+            frame:SetAuraSlots(config.auraSlots)
+        end
     end
 
     local function Register(frame)
@@ -923,6 +590,7 @@ function CalloutMessage.Bind(config)
                 config.setPosition(ns.FloatingWindow.NormalizePosition(self))
             end
         end
+        SyncAuraSlots(frame)
         Register(frame)
         return frame
     end
@@ -938,6 +606,9 @@ function CalloutMessage.Bind(config)
         end
         window = window or binding.Create()
         ns.LayoutEditor.ApplyPosition(window, config.getPosition())
+        if not IsCombatLockedDown() then
+            SyncAuraSlots(window)
+        end
         if config.getEntries then
             local entries = config.getEntries() or {}
             if #entries == 0 then
