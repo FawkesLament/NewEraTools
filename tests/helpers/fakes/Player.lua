@@ -21,6 +21,7 @@ return function()
             { id = 105, name = "Restoration", role = "HEALER" },
         },
         changeCallbacks = {},
+        releaseCount = 0,
     }
 
     local ROLE_ORDER = { TANK = 1, HEALER = 2, DAMAGER = 3 }
@@ -109,6 +110,10 @@ return function()
             specializationId = Player.specializationId,
             role = Player.role,
         }
+    end
+
+    function Player.ReleaseSpirit()
+        Player.releaseCount = Player.releaseCount + 1
     end
 
     function Player.OnChanged(callback)

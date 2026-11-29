@@ -88,6 +88,7 @@ local GAME_API = {
     "LE_PARTY_CATEGORY_INSTANCE",
     "LoggingCombat",
     "RAID_CLASS_COLORS",
+    "RepopMe",
     "CreateMacro",
     "EditMacro",
     "GetFileIDFromPath",

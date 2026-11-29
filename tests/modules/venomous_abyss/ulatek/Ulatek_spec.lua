@@ -33,6 +33,7 @@ describe("Ulatek", function()
         assert.equals("STAR", Module:GetCornerMarker(1))
         assert.equals(Module.P2_GROUP_LEFT, Module:GetP2Group())
         assert.equals(Module.P25_SOAK_A, Module:GetP25SoakGroup())
+        assert.is_true(Module:IsAutoReleaseEnabled())
         assert.is_nil(Module:GetCausticWaveCustomText("left_left"))
         assert.is_nil(Module:GetCausticWaveCustomText("left_right"))
         assert.is_nil(Module:GetCausticWaveCustomText("right_left"))
@@ -279,6 +280,66 @@ describe("Ulatek", function()
         it("rejects non-numbers", function()
             assert.is_false(pcall(Module.SetTacticalPadTestRate, Module, "fast"))
             AssertNear(3, Module:GetTacticalPadTestRate())
+        end)
+    end)
+
+    describe("auto-release", function()
+        local ns, Encounter, Timer, Player
+
+        before_each(function()
+            ns = Loader.Load()
+            ns.Modules.Start(ns.Database.Load(nil))
+            Module = ns.Modules.Get("Ulatek")
+            Encounter = ns.Api.Encounter
+            Timer = ns.Api.Timer
+            Player = ns.Api.Player
+            Module:ListenForAutoRelease()
+        end)
+
+        it("defaults on and can be toggled off", function()
+            assert.is_true(Module:IsAutoReleaseEnabled())
+            Module:SetAutoReleaseEnabled(false)
+            assert.is_false(Module:IsAutoReleaseEnabled())
+            assert.is_false(Module.db.autoRelease)
+        end)
+
+        it("treats a missing saved flag as on", function()
+            ns = Loader.Load()
+            ns.Modules.Start(ns.Database.Load({
+                schemaVersion = 19,
+                modules = {
+                    Ulatek = {},
+                },
+            }))
+            assert.is_true(ns.Modules.Get("Ulatek"):IsAutoReleaseEnabled())
+        end)
+
+        it("releases spirit 0.5s after this boss's encounter ends", function()
+            Encounter.FireEnd(Module.ENCOUNTER_ID, "Ulatek", 16, 20, 0)
+            Timer.Advance(0.49)
+            assert.equals(0, Player.releaseCount)
+            Timer.Advance(0.01)
+            assert.equals(1, Player.releaseCount)
+        end)
+
+        it("does not release when the setting is off", function()
+            Module:SetAutoReleaseEnabled(false)
+            Encounter.FireEnd(Module.ENCOUNTER_ID, "Ulatek", 16, 20, 0)
+            Timer.Advance(1)
+            assert.equals(0, Player.releaseCount)
+        end)
+
+        it("ignores other encounters", function()
+            Encounter.FireEnd(1, "Other", 16, 20, 0)
+            Timer.Advance(1)
+            assert.equals(0, Player.releaseCount)
+        end)
+
+        it("cancels a pending release when the setting is turned off", function()
+            Encounter.FireEnd(Module.ENCOUNTER_ID, "Ulatek", 16, 20, 0)
+            Module:SetAutoReleaseEnabled(false)
+            Timer.Advance(1)
+            assert.equals(0, Player.releaseCount)
         end)
     end)
 end)

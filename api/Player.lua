@@ -209,6 +209,13 @@ function Player.GetActivationContext()
     }
 end
 
+---Releases the player's spirit. No-op when the client has no `RepopMe`.
+function Player.ReleaseSpirit()
+    if type(RepopMe) == "function" then
+        RepopMe()
+    end
+end
+
 ---Calls `callback` when the player's specialization (and thus role) may have changed.
 ---@param callback fun()
 function Player.OnChanged(callback)

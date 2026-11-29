@@ -787,6 +787,24 @@ local function BuildContent(content)
     soakControl:SetSelected(Ulatek:GetP25SoakGroup())
     Layout.Row(soakCell, { soakLabel, soakControl }, Spacing.LARGE)
 
+    tacticsBody:AddRow(Spacing.SMALL, 0)
+    local autoReleaseRow = tacticsBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
+    local autoReleaseLabel = Widgets.CreateLabel(autoReleaseRow, Fonts.BODY, L.ULATEK_AUTO_RELEASE)
+    autoReleaseLabel:SetJustifyH("LEFT")
+    local autoReleaseToggle
+    autoReleaseToggle = Widgets.CreateToggleSwitch(autoReleaseRow, function(enabled)
+        Ulatek:SetAutoReleaseEnabled(enabled)
+        autoReleaseToggle:SetChecked(Ulatek:IsAutoReleaseEnabled())
+    end)
+    autoReleaseToggle:SetChecked(Ulatek:IsAutoReleaseEnabled())
+    autoReleaseRow:EnableMouse(true)
+    local function ShowAutoReleaseTooltip(tooltip)
+        tooltip:SetText(L.ULATEK_AUTO_RELEASE_TOOLTIP)
+    end
+    Widgets.AttachTooltip(autoReleaseRow, "ANCHOR_TOP", ShowAutoReleaseTooltip)
+    Widgets.AttachTooltip(autoReleaseToggle, "ANCHOR_TOP", ShowAutoReleaseTooltip)
+    Layout.Row(autoReleaseRow, { autoReleaseLabel, autoReleaseToggle }, Spacing.LARGE)
+
     tacticsSection:SetContentHeight(tacticsBody:GetHeight())
     tacticsSection:RefreshContentInteractive()
 
@@ -1011,6 +1029,7 @@ function Ulatek:OnEnable()
     ns.Api.Group.OnChanged(UpdateCommanderControls)
     self:ListenForBroadcasts()
     self:ListenForEncounter()
+    self:ListenForAutoRelease()
     self:ListenForMacroSync()
     -- Secure callout buttons must be created out of combat; OnEnable runs before pulls.
     Window.Ensure()

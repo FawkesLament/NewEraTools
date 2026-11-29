@@ -6,6 +6,7 @@ local CalloutManager = ns.CalloutManager
 local Chat = ns.Api.Chat
 local Encounter = ns.Api.Encounter
 local Instance = ns.Api.Instance
+local Player = ns.Api.Player
 local Timer = ns.Api.Timer
 local ResourceScope = ns.ResourceScope
 
@@ -623,5 +624,42 @@ function Ulatek:ListenForEncounter()
         NotifyEncounterChanged()
         scope:Add(NotifyEncounterChanged)
         Internals.StartPull(scope, difficultyID)
+    end)
+end
+
+-- WhileIn disposes on ENCOUNTER_END, so this delay must live outside that scope.
+local AUTO_RELEASE_DELAY = 0.5
+
+---@type table|nil
+local autoReleaseTimer = nil
+local autoReleaseListening = false
+
+function Internals.CancelPendingAutoRelease()
+    local timer = autoReleaseTimer
+    if not timer then
+        return
+    end
+    autoReleaseTimer = nil
+    timer:Cancel()
+end
+
+---Releases spirit shortly after this boss's encounter ends. Called from OnEnable.
+function Ulatek:ListenForAutoRelease()
+    if autoReleaseListening then
+        return
+    end
+    autoReleaseListening = true
+    Encounter.OnEnd(function(encounterID)
+        Internals.CancelPendingAutoRelease()
+        if encounterID ~= ENCOUNTER_ID or not Ulatek:IsAutoReleaseEnabled() then
+            return
+        end
+        autoReleaseTimer = Timer.NewTimer(AUTO_RELEASE_DELAY, function()
+            autoReleaseTimer = nil
+            if not Ulatek:IsAutoReleaseEnabled() then
+                return
+            end
+            Player.ReleaseSpirit()
+        end)
     end)
 end

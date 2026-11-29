@@ -68,6 +68,7 @@ local ADDON_CHECK_MODULE_ID = "Ulatek"
 ---@field tacticalPadPosition UlatekPadPosition
 ---@field tacticalPadScale number
 ---@field tacticalPadTestRate number
+---@field autoRelease boolean
 
 ---@class Ulatek: Module
 ---@field db UlatekSettings
@@ -110,6 +111,8 @@ local Ulatek = ns.Modules.New("Ulatek", {
         tacticalPadScale = 1,
         -- Pad-test timeline speed relative to a live pull.
         tacticalPadTestRate = PAD_TEST_RATE_DEFAULT,
+        -- When true, release spirit shortly after this boss's encounter ends.
+        autoRelease = true,
     },
 })
 
@@ -242,6 +245,9 @@ function Ulatek:OnInit()
         PAD_TEST_RATE_MAX,
         PAD_TEST_RATE_STEP
     )
+    if type(self.db.autoRelease) ~= "boolean" then
+        self.db.autoRelease = true
+    end
     -- Raid members must answer config checks; register regardless of UI, role, or encounter.
     ns.AddonCheck.Register(ADDON_CHECK_MODULE_ID, function()
         return Ulatek:GetAddonCheckConfig()
@@ -365,4 +371,21 @@ end
 function Ulatek:SetTacticalPadTestRate(rate)
     assert(type(rate) == "number", "Bad pad test rate")
     self.db.tacticalPadTestRate = Util.Snap(rate, PAD_TEST_RATE_MIN, PAD_TEST_RATE_MAX, PAD_TEST_RATE_STEP)
+end
+
+---@return boolean
+function Ulatek:IsAutoReleaseEnabled()
+    return self.db.autoRelease == true
+end
+
+---@param enabled boolean
+function Ulatek:SetAutoReleaseEnabled(enabled)
+    enabled = enabled == true
+    if self.db.autoRelease == enabled then
+        return
+    end
+    self.db.autoRelease = enabled
+    if not enabled then
+        Internals.CancelPendingAutoRelease()
+    end
 end
