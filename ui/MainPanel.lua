@@ -18,6 +18,7 @@ local Spacing = Assets.Spacing
 local PANEL_WIDTH = 700
 local PANEL_HEIGHT = 600
 local SIDEBAR_WIDTH = 160
+local SIDEBAR_SCROLL_GUTTER = Sizes.SCROLL_BAR_WIDTH + Spacing.SMALL
 -- Title/toggle band, plus gap above the divider so the line sits clearly below the title.
 local PAGE_HEADER_HEIGHT = Sizes.CONTROL_ROW_HEIGHT + Spacing.LARGE
 -- Compact gap between the title band and an optional full-width description.
@@ -316,24 +317,49 @@ local function UpdateNavSelection(frame)
     end
 end
 
+---Keeps a ScrollFrame's child as tall as its content and clamps the offset if the range shrank.
+local function SyncScrollChildHeight(scrollFrame, content, height)
+    content:SetHeight(math.max(height, 1))
+    if not scrollFrame then
+        return
+    end
+    if scrollFrame.UpdateScrollChildRect then
+        scrollFrame:UpdateScrollChildRect()
+    end
+    local range = scrollFrame.GetVerticalScrollRange and scrollFrame:GetVerticalScrollRange() or 0
+    local current = scrollFrame.GetVerticalScroll and scrollFrame:GetVerticalScroll() or 0
+    if current > range then
+        scrollFrame:SetVerticalScroll(range)
+    end
+end
+
 local function SyncActivePageHeight(frame)
     local section = frame.activeSection
     local height = 1
     if section then
         height = math.max(section.bodyHeight, 1)
     end
-    frame.content:SetHeight(height)
-    local scrollFrame = frame.scrollFrame
-    if scrollFrame then
-        if scrollFrame.UpdateScrollChildRect then
-            scrollFrame:UpdateScrollChildRect()
-        end
-        local range = scrollFrame.GetVerticalScrollRange and scrollFrame:GetVerticalScrollRange() or 0
-        local current = scrollFrame.GetVerticalScroll and scrollFrame:GetVerticalScroll() or 0
-        if current > range then
-            scrollFrame:SetVerticalScroll(range)
-        end
+    SyncScrollChildHeight(frame.scrollFrame, frame.content, height)
+end
+
+local function SyncNavScroll(frame)
+    local stack = frame.navStack
+    local content = frame.navContent
+    if not stack or not content then
+        return
     end
+    SyncScrollChildHeight(frame.navScrollFrame, content, stack:GetHeight() or 1)
+end
+
+---Nav buttons eat the wheel; send it to the sidebar list instead of the page body.
+local function ForwardMouseWheel(widget, scrollFrame)
+    widget:EnableMouseWheel(true)
+    widget:SetScript("OnMouseWheel", function(_, delta)
+        local onMouseWheel = scrollFrame:GetScript("OnMouseWheel")
+        if onMouseWheel then
+            onMouseWheel(scrollFrame, delta)
+        end
+    end)
 end
 
 local function SetSectionBodyHeight(frame, section, height)
@@ -414,8 +440,9 @@ local function AddSection(frame, def)
     local group = def.group
     if not frame.groupHeaders[group] then
         local headers, sections = CountEntriesThrough(frame, group)
-        local header = CreateGroupHeader(frame.sidebar, group)
+        local header = CreateGroupHeader(frame.navContent, group)
         frame.navStack:Insert(headers + sections + 1, header, Sizes.NAV_GROUP_HEIGHT, Spacing.LARGE)
+        ForwardMouseWheel(header, frame.navScrollFrame)
         frame.groupHeaders[group] = header
     end
 
@@ -434,11 +461,13 @@ local function AddSection(frame, def)
     end)
     table.insert(frame.sections, sections + 1, section)
 
-    local navButton = CreateNavButton(frame.sidebar, def)
+    local navButton = CreateNavButton(frame.navContent, def)
     section.navButton = frame.navStack:Insert(headers + sections + 1, navButton, Sizes.NAV_ROW_HEIGHT)
+    ForwardMouseWheel(navButton, frame.navScrollFrame)
     navButton:SetScript("OnClick", function()
         SelectSection(frame, section)
     end)
+    SyncNavScroll(frame)
 
     -- The page exists before `build`, so it may call SetContentHeight right away.
     local body = section.body
@@ -590,6 +619,28 @@ local function CreateBody(frame, header)
     sidebar:SetPoint("BOTTOMLEFT")
     sidebar:SetWidth(SIDEBAR_WIDTH)
 
+    local navScrollFrame = CreateFrame("ScrollFrame", nil, sidebar)
+    navScrollFrame:SetPoint("TOPLEFT")
+    navScrollFrame:SetPoint("BOTTOMRIGHT", -SIDEBAR_SCROLL_GUTTER, 0)
+
+    local navScrollBar = CreateFrame("EventFrame", nil, sidebar, Assets.Templates.SCROLL_BAR)
+    navScrollBar:SetPoint("TOPRIGHT")
+    navScrollBar:SetPoint("BOTTOMRIGHT")
+    ScrollUtil.InitScrollFrameWithScrollBar(navScrollFrame, navScrollBar)
+
+    local navContent = CreateFrame("Frame", nil, navScrollFrame)
+    navContent:SetSize(1, 1)
+    navScrollFrame:SetScrollChild(navContent)
+
+    -- Wheel over empty sidebar chrome still moves the list, not the page.
+    sidebar:EnableMouseWheel(true)
+    sidebar:SetScript("OnMouseWheel", function(_, delta)
+        local onMouseWheel = navScrollFrame:GetScript("OnMouseWheel")
+        if onMouseWheel then
+            onMouseWheel(navScrollFrame, delta)
+        end
+    end)
+
     local sidebarDivider = CreateDivider(sidebar)
     sidebarDivider:SetWidth(Sizes.BORDER)
     sidebarDivider:SetPoint("TOPLEFT", sidebar, "TOPRIGHT")
@@ -628,7 +679,7 @@ local function CreateBody(frame, header)
     content:SetSize(1, 1)
     scrollFrame:SetScrollChild(content)
 
-    return body, sidebar, scrollFrame, content, pageHost
+    return body, sidebar, scrollFrame, content, pageHost, navScrollFrame, navContent
 end
 
 local function CreatePanel()
@@ -648,13 +699,18 @@ local function CreatePanel()
     frame:Hide()
 
     local header = CreateHeader(frame)
-    local body, sidebar, scrollFrame, content, pageHost = CreateBody(frame, header)
+    local body, sidebar, scrollFrame, content, pageHost, navScrollFrame, navContent = CreateBody(frame, header)
     frame.sidebar = sidebar
-    frame.navStack = Layout.Stack(sidebar, { paddingY = Spacing.MEDIUM })
+    frame.navScrollFrame = navScrollFrame
+    frame.navContent = navContent
+    frame.navStack = Layout.Stack(navContent, { paddingY = Spacing.MEDIUM })
     frame.scrollFrame = scrollFrame
     frame.content = content
     frame.pageHost = pageHost
 
+    Layout.OnWidth(navScrollFrame, function(width)
+        navContent:SetWidth(width)
+    end)
     Layout.OnWidth(scrollFrame, function(width)
         content:SetWidth(width)
         EnsureSectionBuilt(frame, frame.activeSection)

@@ -63,7 +63,7 @@ function CombatLog:OnEnable()
     ns.MainPanel:RegisterSection({
         title = L.COMBAT_LOG_TITLE,
         headerTitle = L.COMBAT_LOG_FEATURE,
-        group = ns.PanelGroups.COMBAT,
+        group = ns.PanelGroups.UTILITY_TOOLS,
         subtitle = L.COMBAT_LOG_SUBTITLE,
         enabled = CombatLog:IsEnabled(),
         onEnabledChanged = function(enabled)

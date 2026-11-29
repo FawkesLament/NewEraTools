@@ -195,7 +195,7 @@ function GearAlert:OnEnable()
     self:StartMonitoring()
     ns.MainPanel:RegisterSection({
         title = L.GEAR_ALERT_TITLE,
-        group = ns.PanelGroups.COMBAT,
+        group = ns.PanelGroups.UTILITY_TOOLS,
         subtitle = L.GEAR_ALERT_SUBTITLE,
         build = Build,
     })

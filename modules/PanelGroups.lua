@@ -6,8 +6,9 @@ local L = ns.L
 ---@type table<string, PanelGroup>
 local PanelGroups = {
     COMBAT = { order = 1, title = L.PANEL_GROUP_COMBAT },
-    RAID_LEADER = { order = 2, title = L.PANEL_GROUP_RAID_LEADER },
-    VENOMOUS_ABYSS = { order = 3, title = L.PANEL_GROUP_VENOMOUS_ABYSS },
-    DEV_TOOLS = { order = 4, title = L.PANEL_GROUP_DEV_TOOLS },
+    UTILITY_TOOLS = { order = 2, title = L.PANEL_GROUP_UTILITY_TOOLS },
+    RAID_LEADER = { order = 3, title = L.PANEL_GROUP_RAID_LEADER },
+    VENOMOUS_ABYSS = { order = 4, title = L.PANEL_GROUP_VENOMOUS_ABYSS },
+    DEV_TOOLS = { order = 5, title = L.PANEL_GROUP_DEV_TOOLS },
 }
 ns.PanelGroups = PanelGroups

@@ -1,6 +1,6 @@
 local Loader = require("helpers.loader")
 
-local UI_PATH = "modules/combat/gear_alert/GearAlertUI.lua"
+local UI_PATH = "modules/utility_tools/gear_alert/GearAlertUI.lua"
 
 describe("GearAlert UI", function()
     local ns, GearAlert, section, created, toast, shown, originalCreateFrame
@@ -104,7 +104,7 @@ describe("GearAlert UI", function()
 
     it("registers a combat page without a header toggle", function()
         assert.equals(ns.L.GEAR_ALERT_TITLE, section.title)
-        assert.equals(ns.PanelGroups.COMBAT, section.group)
+        assert.equals(ns.PanelGroups.UTILITY_TOOLS, section.group)
         assert.equals(ns.L.GEAR_ALERT_SUBTITLE, section.subtitle)
         assert.is_nil(section.onEnabledChanged)
         assert.equals("function", type(section.build))
