@@ -338,6 +338,33 @@ describe("FeatureSection", function()
         assert.equals(48, section:GetHeight())
     end)
 
+    it("can lock the On/Off toggle without changing the feature state", function()
+        local function FindToggle(frame)
+            if frame.SetChecked then
+                return frame
+            end
+            for _, child in ipairs(frame.children or {}) do
+                local found = FindToggle(child)
+                if found then
+                    return found
+                end
+            end
+        end
+        local section = CreateSection()
+        local toggle = FindToggle(section)
+        assert.is_true(toggle ~= nil)
+        section:SetToggleEnabled(false)
+        assert.is_false(toggle.enabled)
+        assert.equals(0.4, toggle.alpha)
+        assert.is_true(section:IsEnabled())
+        section:SetEnabled(true)
+        assert.is_false(toggle.enabled)
+        assert.equals(0.4, toggle.alpha)
+        section:SetToggleEnabled(true)
+        assert.is_true(toggle.enabled)
+        assert.equals(1, toggle.alpha)
+    end)
+
     it("can omit the On/Off toggle and stay enabled", function()
         local section = CreateSection({ toggle = false })
         local header = section.children[1]

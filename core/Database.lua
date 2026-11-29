@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 19
+local SCHEMA_VERSION = 21
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -125,6 +125,37 @@ migrations[19] = function(saved)
     if type(reminder) == "table" then
         reminder.eggDeadline = nil
     end
+end
+
+-- Sszorak fight overlay can be hidden independently of auto drop-ball assignment.
+migrations[20] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.Sszorak or nil
+    if type(settings) == "table" and settings.minimapEnabled == nil then
+        settings.minimapEnabled = true
+    end
+end
+
+-- The Lost Explorers feed-fish reminder is a page section, not a page-level toggle.
+migrations[21] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.TheLostExplorers or nil
+    if type(settings) ~= "table" then
+        return
+    end
+    local feedFish = settings.feedFish
+    if type(feedFish) ~= "table" then
+        feedFish = {}
+        settings.feedFish = feedFish
+    end
+    if feedFish.enabled == nil and settings.enabled ~= nil then
+        feedFish.enabled = settings.enabled == true
+    end
+    settings.enabled = nil
+    if feedFish.feedOrder == nil and type(settings.feedOrder) == "table" then
+        feedFish.feedOrder = settings.feedOrder
+    end
+    settings.feedOrder = nil
 end
 
 ---Upgrades saved variables to the current schema, creating them if missing.

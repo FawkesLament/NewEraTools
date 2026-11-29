@@ -2,7 +2,6 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
 local L = ns.L
 local Assets = ns.Assets
-local ActionFooter = ns.ActionFooter
 local Layout = ns.Layout
 local WarningWindow = ns.WarningWindow
 local Widgets = ns.Widgets
@@ -471,28 +470,6 @@ local function LayoutForWidth()
     layingOut = false
 end
 
-local function ClearSyncMessage()
-    if ui and ui.footer then
-        ui.footer:SetMessage(nil)
-    end
-end
-
-local function PublishInterruptAssignments()
-    local ok, reason, issue = Internals.InterruptSync.Publish()
-    local text, kind = Internals.InterruptSync.StatusText(ok, reason, issue)
-    if not ui or not ui.footer then
-        return
-    end
-    if not text or text == "" then
-        ui.footer:SetMessage(nil)
-        return
-    end
-    ui.footer:SetMessage({
-        text = text,
-        severity = kind == "success" and "success" or "error",
-    })
-end
-
 local function AssignSelectedText()
     local text = ui.textBox:GetText() or ""
     CoiledAltar:AssignInterruptText(ACTIVE_CHAIN, selectedIndex, text)
@@ -534,17 +511,12 @@ local function PromptClearAll()
     confirmWindow:Raise()
 end
 
----@class CoiledAltarAssignmentsEditorActions
----@field onAddonCheck fun()|nil
-
 ---@param host Frame
 ---@param onHeightChanged fun(height: number)
----@param actions CoiledAltarAssignmentsEditorActions|nil
 ---@return number
-function Editor.Mount(host, onHeightChanged, actions)
+function Editor.Mount(host, onHeightChanged)
     selectedIndex = 1
     editMode = MODE_PLAYER
-    actions = actions or {}
 
     local panel = Widgets.CreateSurface(host, Colors.SURFACE, Colors.BORDER)
     local stack = Layout.Stack(panel, {
@@ -623,25 +595,6 @@ function Editor.Mount(host, onHeightChanged, actions)
         charCount:SetText(string.format("%d/%d", Assignments.Utf8Len(self:GetText() or ""), Assignments.TEXT_MAX_CHARS))
     end)
 
-    local footer = ActionFooter.Create(panel, {
-        text = L.COILED_ALTAR_INTERRUPT_SYNC,
-        onClick = PublishInterruptAssignments,
-        onHeightChanged = function(height)
-            stack:SetEntryHeight(footer, height)
-            NotifyHeight()
-        end,
-    })
-    stack:Add(footer, footer:GetHeight(), Spacing.MEDIUM)
-    local addonCheck = Widgets.CreateButton(footer, L.ADDONCHECK_BUTTON, function()
-        if actions.onAddonCheck then
-            actions.onAddonCheck()
-        end
-    end, "secondary")
-    addonCheck:SetPoint("RIGHT", footer.button, "LEFT", -Spacing.SMALL, 0)
-    Widgets.AttachTooltip(addonCheck, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(L.ADDONCHECK_BUTTON_TOOLTIP)
-    end)
-
     ui = {
         host = host,
         stack = stack,
@@ -660,14 +613,11 @@ function Editor.Mount(host, onHeightChanged, actions)
         textPane = textPane,
         textBox = textBox,
         charCount = charCount,
-        footer = footer,
-        addonCheck = addonCheck,
     }
     ui.syncHost = Layout.MountInHost(panel, host, PanelHeight)
 
     local previousAssignmentsChanged = CoiledAltar.OnInterruptAssignmentsChanged
     function CoiledAltar:OnInterruptAssignmentsChanged()
-        ClearSyncMessage()
         Refresh()
         if previousAssignmentsChanged then
             previousAssignmentsChanged(self)

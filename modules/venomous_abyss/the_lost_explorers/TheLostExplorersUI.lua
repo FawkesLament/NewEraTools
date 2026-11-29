@@ -2,6 +2,7 @@ local _, ns = ...
 local L = ns.L
 local Assets = ns.Assets
 local Combat = ns.Api.Combat
+local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
 local Util = ns.Util
@@ -79,10 +80,18 @@ local function BuildContent(content)
         Widgets.CreateLayoutEditButton(content.header, L.THE_LOST_EXPLORERS_EDIT_POSITION, BeginEditPosition)
     content:SetHeaderAction(editLayout)
 
-    local orderHeader = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local orderLabel = Widgets.CreateLabel(orderHeader, Fonts.BODY, L.THE_LOST_EXPLORERS_FEED_ORDER)
-    orderLabel:SetJustifyH("LEFT")
-    orderLabel:SetPoint("LEFT", orderHeader, "LEFT")
+    local feedFish = FeatureSection.Create(body, {
+        title = L.THE_LOST_EXPLORERS_FEED_FISH,
+        divider = true,
+        enabled = TheLostExplorers:IsEnabled(),
+        onEnabledChanged = function(enabled)
+            TheLostExplorers:SetEnabled(enabled)
+            if LayoutEditor.IsEditing() then
+                LayoutEditor.Refresh()
+            end
+        end,
+    })
+    local feedBody = Layout.Stack(feedFish.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
 
     ---@type Dropdown[]
     local orderDropdowns = {}
@@ -94,21 +103,27 @@ local function BuildContent(content)
             local dropdown = orderDropdowns[slot]
             dropdown:SetItems(BuildFeedOrderItems(slot))
             dropdown:SetSelected(TheLostExplorers:GetFeedOrderSlot(slot) or FEED_ORDER_NONE)
-            -- Re-apply so later slots stay locked when the page re-enables the tree.
-            dropdown:SetEnabled(TheLostExplorers:IsEnabled())
         end
         if resolvedLabel then
             resolvedLabel:SetText(FeedOrderResolvedText())
         end
+        feedFish:RefreshContentInteractive()
     end
 
-    local resetOrder = Widgets.CreateTextButton(orderHeader, L.THE_LOST_EXPLORERS_FEED_ORDER_RESET, function()
+    local resetOrder = Widgets.CreateTextButton(feedFish, L.THE_LOST_EXPLORERS_FEED_ORDER_RESET, function()
         TheLostExplorers:ClearFeedOrder()
         RefreshFeedOrderControls()
     end)
-    resetOrder:SetPoint("RIGHT", orderHeader, "RIGHT")
+    feedFish:SetHeaderAction(resetOrder)
 
-    local orderRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local orderHint =
+        Widgets.CreateLabel(feedFish.titleLabel:GetParent(), Fonts.SMALL_MUTED, L.THE_LOST_EXPLORERS_FEED_ORDER)
+    orderHint:SetJustifyH("LEFT")
+    orderHint:SetWordWrap(false)
+    orderHint:SetPoint("LEFT", feedFish.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
+    orderHint:SetPoint("RIGHT", resetOrder, "LEFT", -Spacing.MEDIUM, 0)
+
+    local orderRow = feedBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     -- Gap holds the arrow centered between equal columns.
     local columns = Layout.Columns(orderRow, TheLostExplorers.FEED_ORDER_SIZE, Spacing.XLARGE)
     for slot, column in ipairs(columns) do
@@ -133,7 +148,6 @@ local function BuildContent(content)
                 rawSetEnabled(self, enabled == true and unlocked)
             end
             dropdown:SetSelected(TheLostExplorers:GetFeedOrderSlot(slot) or FEED_ORDER_NONE)
-            dropdown:SetEnabled(TheLostExplorers:IsEnabled())
             orderDropdowns[slot] = dropdown
             control = dropdown
         else
@@ -163,15 +177,9 @@ local function BuildContent(content)
         end
     end
 
+    feedFish:SetContentHeight(feedBody:GetHeight())
+    feedFish:RefreshContentInteractive()
     return body:GetHeight()
-end
-
----@param container Frame
----@return number
-local function Build(container)
-    local height = BuildContent(container)
-    container:RefreshContentInteractive()
-    return height
 end
 
 function TheLostExplorers:OnEnable()
@@ -191,16 +199,8 @@ function TheLostExplorers:OnEnable()
     )
     ns.MainPanel:RegisterSection({
         title = L.THE_LOST_EXPLORERS_TITLE,
-        headerTitle = L.THE_LOST_EXPLORERS_FEED_FISH,
         group = ns.PanelGroups.VENOMOUS_ABYSS,
-        enabled = TheLostExplorers:IsEnabled(),
-        onEnabledChanged = function(enabled)
-            TheLostExplorers:SetEnabled(enabled)
-            if LayoutEditor.IsEditing() then
-                LayoutEditor.Refresh()
-            end
-        end,
-        build = Build,
+        build = BuildContent,
     })
     self:ListenForFeedFish()
 end

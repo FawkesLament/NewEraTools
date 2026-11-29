@@ -22,15 +22,21 @@ local BOSS_SCROLLAGE = "scrollage"
 local BOSS_TRADER = "trader"
 local FEED_BOSSES = { BOSS_FIRST_MATE, BOSS_SCROLLAGE, BOSS_TRADER }
 
+---@class TheLostExplorersFeedFish
+---@field enabled boolean
+---@field feedOrder string[]
+
 ---@class TheLostExplorers: Module
 local TheLostExplorers = ns.Modules.New("TheLostExplorers", {
     defaults = {
-        -- When true, the feed-fish assistant listens during this boss fight.
-        enabled = false,
-        -- Optional boss ids for slots 1–2; slot 3 is derived when both are set.
-        -- Custom callout text applies only when the order is complete.
-        ---@type string[]
-        feedOrder = {},
+        ---@type TheLostExplorersFeedFish
+        feedFish = {
+            -- When true, the feed-fish assistant listens during this boss fight.
+            enabled = false,
+            -- Optional boss ids for slots 1–2; slot 3 is derived when both are set.
+            -- Custom callout text applies only when the order is complete.
+            feedOrder = {},
+        },
     },
 })
 
@@ -95,9 +101,14 @@ local function FeedBossLabel(bossId)
     return L.THE_LOST_EXPLORERS_BOSS_TRADER
 end
 
+---@return TheLostExplorersFeedFish
+local function FeedFish()
+    return TheLostExplorers.db.feedFish
+end
+
 ---Fills slot 3 with the unused boss when slots 1 and 2 are set; clears it otherwise.
 local function ResolveThirdFeedOrderSlot()
-    local order = TheLostExplorers.db.feedOrder
+    local order = FeedFish().feedOrder
     local first = order[1]
     local second = order[2]
     if not IsKnownFeedBoss(first) or not IsKnownFeedBoss(second) or first == second then
@@ -116,9 +127,9 @@ end
 ---Normalizes `feedOrder` to at most three known, unique boss ids (no gaps until the first unset).
 ---Slot 3 is derived from slots 1 and 2 when both are set.
 local function NormalizeFeedOrder()
-    local saved = TheLostExplorers.db.feedOrder
+    local saved = FeedFish().feedOrder
     if type(saved) ~= "table" then
-        TheLostExplorers.db.feedOrder = {}
+        FeedFish().feedOrder = {}
         return
     end
     local seen = {}
@@ -142,7 +153,7 @@ end
 ---@return string
 local function ResolveCalloutText(feedIndex)
     if TheLostExplorers:HasCompleteFeedOrder() then
-        local bossId = TheLostExplorers.db.feedOrder[feedIndex]
+        local bossId = FeedFish().feedOrder[feedIndex]
         if IsKnownFeedBoss(bossId) then
             return string.format(L.THE_LOST_EXPLORERS_FEED_FISH_CALLOUT_ORDERED, FeedBossLabel(bossId))
         end
@@ -211,16 +222,16 @@ end
 
 ---@return boolean
 function TheLostExplorers:IsEnabled()
-    return self.db.enabled == true
+    return FeedFish().enabled == true
 end
 
 ---@param enabled boolean
 function TheLostExplorers:SetEnabled(enabled)
     enabled = enabled == true
-    if self.db.enabled == enabled then
+    if FeedFish().enabled == enabled then
         return
     end
-    self.db.enabled = enabled
+    FeedFish().enabled = enabled
     if not enabled then
         ResetFeedFishState()
     end
@@ -264,14 +275,14 @@ end
 ---@return string[]
 function TheLostExplorers:GetFeedOrder()
     NormalizeFeedOrder()
-    return self.db.feedOrder
+    return FeedFish().feedOrder
 end
 
 ---Whether all three feed slots are filled with known bosses.
 ---@return boolean
 function TheLostExplorers:HasCompleteFeedOrder()
     NormalizeFeedOrder()
-    local order = self.db.feedOrder
+    local order = FeedFish().feedOrder
     for index = 1, FEED_ORDER_SIZE do
         if not IsKnownFeedBoss(order[index]) then
             return false
@@ -285,7 +296,7 @@ end
 function TheLostExplorers:GetFeedOrderSlot(slot)
     assert(slot >= 1 and slot <= FEED_ORDER_SIZE, "Bad feed order slot")
     NormalizeFeedOrder()
-    return self.db.feedOrder[slot]
+    return FeedFish().feedOrder[slot]
 end
 
 ---Sets slot 1 or 2; clears every later user slot. Pass nil/false to clear this slot and the rest.
@@ -301,7 +312,7 @@ function TheLostExplorers:SetFeedOrderSlot(slot, bossId)
     else
         assert(IsKnownFeedBoss(bossId), "Unknown feed boss: " .. tostring(bossId))
         for earlier = 1, slot - 1 do
-            local earlierBoss = self.db.feedOrder[earlier]
+            local earlierBoss = FeedFish().feedOrder[earlier]
             if not IsKnownFeedBoss(earlierBoss) then
                 return
             end
@@ -310,17 +321,17 @@ function TheLostExplorers:SetFeedOrderSlot(slot, bossId)
             end
         end
     end
-    self.db.feedOrder[slot] = bossId
+    FeedFish().feedOrder[slot] = bossId
     for later = slot + 1, FEED_ORDER_SIZE do
-        self.db.feedOrder[later] = nil
+        FeedFish().feedOrder[later] = nil
     end
     ResolveThirdFeedOrderSlot()
 end
 
 function TheLostExplorers:ClearFeedOrder()
-    local order = self.db.feedOrder
+    local order = FeedFish().feedOrder
     if type(order) ~= "table" then
-        self.db.feedOrder = {}
+        FeedFish().feedOrder = {}
         return
     end
     for index = 1, FEED_ORDER_SIZE do
@@ -363,5 +374,15 @@ function TheLostExplorers:ListenForFeedFish()
 end
 
 function TheLostExplorers:OnInit()
+    if type(self.db.feedFish) ~= "table" then
+        self.db.feedFish = { enabled = false, feedOrder = {} }
+    end
+    local feedFish = FeedFish()
+    if type(feedFish.enabled) ~= "boolean" then
+        feedFish.enabled = false
+    end
+    if type(feedFish.feedOrder) ~= "table" then
+        feedFish.feedOrder = {}
+    end
     NormalizeFeedOrder()
 end

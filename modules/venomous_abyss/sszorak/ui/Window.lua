@@ -72,12 +72,19 @@ local function IsFactoryMapPosition(position)
     return position.point == "CENTER" and position.relativePoint == "CENTER" and position.x == 0 and position.y == 0
 end
 
----What the player should see. Preview always shows; otherwise only at the altar when the feature is on.
+---Preview always shows. Out of combat the map follows the assignment toggle at the altar.
+---During the fight the minimap toggle (commanders always on) decides whether it stays up.
 local function IsMapVisible()
     if previewVisible then
         return true
     end
-    return Sszorak:IsMapEnabled() and IsAtAltar()
+    if not Sszorak:IsMapEnabled() then
+        return false
+    end
+    if Sszorak:IsInEncounter() then
+        return Sszorak:IsMinimapShownInEncounter()
+    end
+    return IsAtAltar()
 end
 
 function Window.IsLayoutEditing()

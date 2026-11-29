@@ -136,8 +136,39 @@ local function BuildContent(content)
         spacing = Spacing.MEDIUM,
     })
 
-    local editLayout = Widgets.CreateLayoutEditButton(content.header, L.COILED_ALTAR_EDIT_POSITION, BeginEditPosition)
-    content:SetHeaderAction(editLayout)
+    local headerActions = CreateFrame("Frame", nil, content.header)
+    headerActions:SetHeight(Sizes.CONTROL_HEIGHT)
+    local editLayout = Widgets.CreateLayoutEditButton(headerActions, L.COILED_ALTAR_EDIT_POSITION, BeginEditPosition)
+    local addonCheckButton = Widgets.CreateButton(headerActions, L.ADDONCHECK_BUTTON, function()
+        ShowAddonCheckPanel()
+    end, "secondary")
+    Widgets.AttachTooltip(addonCheckButton, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.ADDONCHECK_BUTTON_TOOLTIP)
+    end)
+    editLayout:SetPoint("RIGHT", headerActions, "RIGHT")
+    addonCheckButton:SetPoint("RIGHT", editLayout, "LEFT", -Spacing.MEDIUM, 0)
+
+    local function LayoutHeaderActions()
+        local isCommander = CoiledAltar:IsRaidCommander()
+        addonCheckButton:SetShown(isCommander)
+        if isCommander then
+            headerActions:SetWidth(addonCheckButton:GetWidth() + Spacing.MEDIUM + editLayout:GetWidth())
+        else
+            headerActions:SetWidth(editLayout:GetWidth())
+        end
+    end
+
+    function headerActions:SetEnabled(isEnabled)
+        editLayout:SetEnabled(isEnabled)
+        addonCheckButton:SetEnabled(isEnabled)
+        self:SetAlpha(1)
+    end
+    content:SetHeaderAction(headerActions)
+    LayoutHeaderActions()
+
+    local interruptRoleLabel = ns.RaidRoleModeLabel.Create(content.header)
+    interruptRoleLabel:ClearAllPoints()
+    interruptRoleLabel:SetPoint("LEFT", content.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
 
     local assignments = FeatureSection.Create(body, {
         title = L.COILED_ALTAR_INTERRUPT_ASSIGNMENTS,
@@ -145,16 +176,47 @@ local function BuildContent(content)
         toggle = false,
     })
     local preferMemberView = false
-    local assignmentsBody = Layout.Stack(assignments.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
-    local interruptRoleRow = assignmentsBody:AddRow(Sizes.CONTROL_HEIGHT)
-    local interruptRoleLabel = ns.RaidRoleModeLabel.Create(interruptRoleRow, L.COILED_ALTAR_INTERRUPT_RAID_ROLE_TOOLTIP)
-    local viewSwitch = Widgets.CreateTextButton(interruptRoleRow, L.COILED_ALTAR_INTERRUPT_VIEW_MEMBER, function()
+    local assignmentsHeader = CreateFrame("Frame", nil, assignments)
+    assignmentsHeader:SetHeight(Sizes.CONTROL_HEIGHT)
+    local interruptSyncButton = Widgets.CreateButton(assignmentsHeader, L.COILED_ALTAR_INTERRUPT_SYNC, function()
+        local ok, reason, issue = Internals.InterruptSync.Publish()
+        local text = Internals.InterruptSync.StatusText(ok, reason, issue)
+        if text and text ~= "" then
+            ns.Util.Print(text)
+        end
+    end, "accent")
+    local viewSwitch = Widgets.CreateTextButton(assignmentsHeader, L.COILED_ALTAR_INTERRUPT_VIEW_MEMBER, function()
         preferMemberView = not preferMemberView
         if syncInterruptAssignments then
             syncInterruptAssignments()
         end
     end)
-    viewSwitch:SetPoint("RIGHT", interruptRoleRow, "RIGHT")
+    interruptSyncButton:SetPoint("RIGHT", assignmentsHeader, "RIGHT")
+    viewSwitch:SetPoint("RIGHT", interruptSyncButton, "LEFT", -Spacing.MEDIUM, 0)
+
+    local function LayoutAssignmentsHeader(canEdit)
+        viewSwitch:SetShown(canEdit)
+        interruptSyncButton:SetShown(canEdit)
+        if not canEdit then
+            assignmentsHeader:Hide()
+            assignmentsHeader:SetWidth(1)
+            return
+        end
+        viewSwitch:SetText(
+            preferMemberView and L.COILED_ALTAR_INTERRUPT_VIEW_EDITOR or L.COILED_ALTAR_INTERRUPT_VIEW_MEMBER
+        )
+        viewSwitch:SetSize(viewSwitch:GetTextWidth() + 2 * Spacing.SMALL, Sizes.CONTROL_HEIGHT)
+        assignmentsHeader:SetWidth(viewSwitch:GetWidth() + Spacing.MEDIUM + interruptSyncButton:GetWidth())
+        assignmentsHeader:Show()
+    end
+
+    function assignmentsHeader:SetEnabled(isEnabled)
+        viewSwitch:SetEnabled(isEnabled)
+        interruptSyncButton:SetEnabled(isEnabled)
+        self:SetAlpha(1)
+    end
+    assignments:SetHeaderAction(assignmentsHeader)
+    local assignmentsBody = Layout.Stack(assignments.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
 
     local function NotifyAssignmentsHeight()
         assignments:SetContentHeight(assignmentsBody:GetHeight())
@@ -175,9 +237,7 @@ local function BuildContent(content)
             Internals.InterruptAssignmentsUI.Refresh()
             return
         end
-        Internals.InterruptAssignmentsUI.Mount(chainHost, ApplyChainHostHeight, {
-            onAddonCheck = ShowAddonCheckPanel,
-        })
+        Internals.InterruptAssignmentsUI.Mount(chainHost, ApplyChainHostHeight)
         editorMounted = true
     end
 
@@ -192,20 +252,14 @@ local function BuildContent(content)
 
     function syncInterruptAssignments()
         ns.RaidRoleModeLabel.Update(interruptRoleLabel)
+        LayoutHeaderActions()
         local canEdit = Internals.InterruptAssignments.CanEdit()
         if not canEdit then
             HideAddonCheckPanel()
         end
         local showEditor
         showEditor, preferMemberView = Internals.InterruptAssignments.ResolveSettingsView(canEdit, preferMemberView)
-        viewSwitch:SetShown(canEdit)
-        if canEdit then
-            viewSwitch:SetText(
-                preferMemberView and L.COILED_ALTAR_INTERRUPT_VIEW_EDITOR or L.COILED_ALTAR_INTERRUPT_VIEW_MEMBER
-            )
-            viewSwitch:SetSize(viewSwitch:GetTextWidth() + 2 * Spacing.SMALL, Sizes.CONTROL_HEIGHT)
-        end
-        assignmentsBody:SetEntryHeight(interruptRoleRow, Sizes.CONTROL_HEIGHT)
+        LayoutAssignmentsHeader(canEdit)
         if not content:IsVisible() then
             NotifyAssignmentsHeight()
             return

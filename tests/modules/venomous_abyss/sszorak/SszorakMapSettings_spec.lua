@@ -38,6 +38,28 @@ describe("Sszorak", function()
         end)
     end)
 
+    describe("fight minimap", function()
+        it("is on by default", function()
+            assert.is_true(Sszorak:IsMinimapEnabled())
+        end)
+
+        it("is saved", function()
+            Sszorak:SetMinimapEnabled(false)
+            assert.is_false(Sszorak:IsMinimapEnabled())
+            assert.is_false(Sszorak.db.minimapEnabled)
+            Sszorak:SetMinimapEnabled(true)
+            assert.is_true(Sszorak:IsMinimapEnabled())
+        end)
+
+        it("stays up in a fight for commanders even when the saved toggle is off", function()
+            Sszorak:SetMinimapEnabled(false)
+            ns.Api.Group.isRaidLeader = true
+            assert.is_true(Sszorak:IsMinimapShownInEncounter())
+            ns.Api.Group.isRaidLeader = false
+            assert.is_false(Sszorak:IsMinimapShownInEncounter())
+        end)
+    end)
+
     describe("player side", function()
         it("is the left side by default", function()
             assert.equals(Sszorak.SIDE_LEFT, Sszorak:GetPlayerSide())

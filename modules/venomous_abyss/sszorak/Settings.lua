@@ -29,6 +29,9 @@ Sszorak.SIDE_RIGHT = SIDE_RIGHT
 function Sszorak:RepairMapSettings()
     self.db.mapScale = Util.Snap(self.db.mapScale, MAP_SCALE_MIN, MAP_SCALE_MAX, MAP_SCALE_STEP)
     self.db.mapRotation = Util.Snap(self.db.mapRotation, MAP_ROTATION_MIN, MAP_ROTATION_MAX, MAP_ROTATION_STEP)
+    if type(self.db.minimapEnabled) ~= "boolean" then
+        self.db.minimapEnabled = true
+    end
 end
 
 ---@return boolean  Whether the map opens automatically at the Sszorak altar.
@@ -39,6 +42,22 @@ end
 ---@param enabled boolean
 function Sszorak:SetMapEnabled(enabled)
     self.db.mapEnabled = enabled == true
+end
+
+---@return boolean  Whether the floating map stays up during the boss fight.
+function Sszorak:IsMinimapEnabled()
+    return self.db.minimapEnabled == true
+end
+
+---@param enabled boolean
+function Sszorak:SetMinimapEnabled(enabled)
+    self.db.minimapEnabled = enabled == true
+end
+
+---Commanders always see the fight overlay; members follow the saved minimap toggle.
+---@return boolean
+function Sszorak:IsMinimapShownInEncounter()
+    return self:IsRaidCommander() or self:IsMinimapEnabled()
 end
 
 ---@return "left"|"right"

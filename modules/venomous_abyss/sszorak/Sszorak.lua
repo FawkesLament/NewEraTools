@@ -35,6 +35,8 @@ local Sszorak = ns.Modules.New("Sszorak", {
         },
         -- When true, the map window opens automatically at the Sszorak altar.
         mapEnabled = false,
+        -- When true, the floating map stays up during the boss fight. Test preview ignores this.
+        minimapEnabled = true,
         -- Player's side of the room: "left" (group A) or "right" (group B). Independent of map rotation.
         playerSide = "left",
         -- Degrees to turn the floating arena map, counterclockwise. Independent of the player's side.

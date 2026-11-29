@@ -57,11 +57,25 @@ describe("TheLostExplorers", function()
         it("toggles and persists on the module db", function()
             Module:SetEnabled(true)
             assert.is_true(Module:IsEnabled())
-            assert.is_true(Module.db.enabled)
+            assert.is_true(Module.db.feedFish.enabled)
 
             Module:SetEnabled(false)
             assert.is_false(Module:IsEnabled())
-            assert.is_false(Module.db.enabled)
+            assert.is_false(Module.db.feedFish.enabled)
+        end)
+
+        it("keeps a pre-section page toggle after schema load", function()
+            local loaded = Loader.Load()
+            loaded.Modules.Start(loaded.Database.Load({
+                schemaVersion = 20,
+                modules = {
+                    TheLostExplorers = { enabled = true },
+                },
+            }))
+            local explorers = loaded.Modules.Get("TheLostExplorers")
+            assert.is_true(explorers:IsEnabled())
+            assert.is_true(explorers.db.feedFish.enabled)
+            assert.is_nil(explorers.db.enabled)
         end)
     end)
 
@@ -460,7 +474,7 @@ describe("TheLostExplorers", function()
                 Module.BOSS_SCROLLAGE,
                 Module.BOSS_TRADER,
                 Module.BOSS_FIRST_MATE,
-            }, Module.db.feedOrder)
+            }, Module.db.feedFish.feedOrder)
         end)
     end)
 end)

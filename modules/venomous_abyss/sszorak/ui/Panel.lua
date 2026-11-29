@@ -43,10 +43,14 @@ local markersHeaderActions
 local createMacrosRow
 local createMacrosButton
 local addonCheckButton
+local pageHeaderActions
+local editLayoutButton
+local pageTestButton
 local mapSection
 local mapBody
 local basicSection
 local basicBody
+local toolsSection
 local markersSection
 local markersBody
 local roleLabel
@@ -123,9 +127,6 @@ local function CreatePicker()
 end
 
 local function ShowPicker(anchor, edge)
-    if not Sszorak:IsMapEnabled() then
-        return
-    end
     picker = picker or CreatePicker()
     picker.edge = edge
 
@@ -142,6 +143,19 @@ local function ShowPicker(anchor, edge)
     frame:ClearAllPoints()
     frame:SetPoint("TOP", anchor, "BOTTOM", 0, -Spacing.SMALL)
     picker:Show()
+end
+
+local function LayoutHeaderActions()
+    if not pageHeaderActions or not editLayoutButton or not addonCheckButton then
+        return
+    end
+    local isCommander = Sszorak:IsRaidCommander()
+    addonCheckButton:SetShown(isCommander)
+    if isCommander then
+        pageHeaderActions:SetWidth(addonCheckButton:GetWidth() + Spacing.MEDIUM + editLayoutButton:GetWidth())
+    else
+        pageHeaderActions:SetWidth(editLayoutButton:GetWidth())
+    end
 end
 
 local function LayoutMarkersHeaderActions()
@@ -176,7 +190,7 @@ local function UpdateResetButton()
     if not resetButton then
         return
     end
-    resetButton:SetShown(Sszorak:IsMapEnabled() and not Sszorak:IsDefaultEdgeMarkers())
+    resetButton:SetShown(not Sszorak:IsDefaultEdgeMarkers())
     LayoutMarkersHeaderActions()
 end
 
@@ -235,20 +249,33 @@ local function UpdateCommanderControls()
         ns.RaidRoleModeLabel.Update(roleLabel)
     end
     SetCommanderRowShown(basicSection, basicBody, createMacrosRow, isCommander)
+    LayoutHeaderActions()
     LayoutMarkersHeaderActions()
     if not isCommander then
         HideAddonCheckPanel()
     end
-    if createMacrosButton and Sszorak:IsMapEnabled() then
+    if createMacrosButton then
         createMacrosButton:SetEnabled(isCommander)
         createMacrosButton:SetAlpha(1)
     end
-    if addonCheckButton and Sszorak:IsMapEnabled() then
-        addonCheckButton:SetEnabled(isCommander)
-        addonCheckButton:SetAlpha(1)
+    if toolsSection then
+        -- Commander always shows On; the saved toggle is the member preference and is not written here.
+        if isCommander then
+            toolsSection:SetEnabled(true)
+        else
+            toolsSection:SetEnabled(Sszorak:IsMinimapEnabled())
+        end
+        toolsSection:SetToggleEnabled(not isCommander)
     end
     UpdateRoleStatus()
+    Window.Update()
     Window.UpdateMacroClicks()
+    if basicSection then
+        basicSection:RefreshContentInteractive()
+    end
+    if toolsSection then
+        toolsSection:RefreshContentInteractive()
+    end
 end
 
 local function SszorakAddonCheckColumns()
@@ -376,9 +403,13 @@ local function ResetBuiltControls()
     createMacrosRow = nil
     createMacrosButton = nil
     addonCheckButton = nil
+    pageHeaderActions = nil
+    editLayoutButton = nil
+    pageTestButton = nil
     mapBody = nil
     basicSection = nil
     basicBody = nil
+    toolsSection = nil
     markersSection = nil
     markersBody = nil
     roleLabel = nil
@@ -398,31 +429,47 @@ local function BuildMapContent(content)
 
     local headerActions = CreateFrame("Frame", nil, content.header)
     headerActions:SetHeight(Sizes.CONTROL_HEIGHT)
-    local editLayout = Widgets.CreateLayoutEditButton(headerActions, L.SSZORAK_EDIT_POSITION, BeginEditPosition)
-    local testButton = Widgets.CreateButton(headerActions, L.SSZORAK_START_TEST, Window.StartPreview)
-    editLayout:SetPoint("RIGHT", headerActions, "RIGHT")
-    testButton:SetPoint("RIGHT", editLayout, "LEFT", -Spacing.MEDIUM, 0)
-    headerActions:SetWidth(testButton:GetWidth() + Spacing.MEDIUM + editLayout:GetWidth())
+    editLayoutButton = Widgets.CreateLayoutEditButton(headerActions, L.SSZORAK_EDIT_POSITION, BeginEditPosition)
+    addonCheckButton = Widgets.CreateButton(headerActions, L.ADDONCHECK_BUTTON, function()
+        ShowAddonCheckPanel()
+    end, "secondary")
+    Widgets.AttachTooltip(addonCheckButton, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.ADDONCHECK_BUTTON_TOOLTIP)
+    end)
+    editLayoutButton:SetPoint("RIGHT", headerActions, "RIGHT")
+    addonCheckButton:SetPoint("RIGHT", editLayoutButton, "LEFT", -Spacing.MEDIUM, 0)
     function headerActions:SetEnabled(isEnabled)
-        testButton:SetEnabled(isEnabled)
-        editLayout:SetEnabled(isEnabled)
+        editLayoutButton:SetEnabled(isEnabled)
+        addonCheckButton:SetEnabled(isEnabled)
         self:SetAlpha(1)
     end
+    pageHeaderActions = headerActions
     content:SetHeaderAction(headerActions)
+    LayoutHeaderActions()
 
-    local roleRow = body:AddRow(ns.RaidRoleModeLabel.HEIGHT)
-    roleLabel = ns.RaidRoleModeLabel.Create(roleRow, L.SSZORAK_RAID_ROLE_MODE_TOOLTIP)
+    roleLabel = ns.RaidRoleModeLabel.Create(content.header)
+    roleLabel:ClearAllPoints()
+    roleLabel:SetPoint("LEFT", content.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
 
     basicSection = FeatureSection.Create(body, {
-        title = L.SSZORAK_SECTION_BASIC,
+        title = L.SSZORAK_DROP_BALL,
         divider = true,
-        toggle = false,
+        enabled = Sszorak:IsMapEnabled(),
+        onEnabledChanged = function(enabled)
+            Sszorak:SetMapEnabled(enabled)
+            UpdateCommanderControls()
+            Window.Update()
+            if LayoutEditor.IsEditing() then
+                LayoutEditor.Refresh()
+            end
+        end,
     })
+    pageTestButton = Widgets.CreateButton(basicSection, L.SSZORAK_START_TEST, Window.StartPreview)
+    basicSection:SetHeaderAction(pageTestButton)
     basicBody = Layout.Stack(basicSection.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
 
     createMacrosRow = basicBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local macrosCell, addonCheckCell = Layout.SplitRow(createMacrosRow, Spacing.MEDIUM)
-    createMacrosButton = Widgets.CreateButton(macrosCell, L.SSZORAK_CREATE_MACROS, function()
+    createMacrosButton = Widgets.CreateButton(createMacrosRow, L.SSZORAK_CREATE_MACROS, function()
         if not Sszorak:IsMapEnabled() or not Sszorak:IsRaidCommander() then
             return
         end
@@ -441,22 +488,11 @@ local function BuildMapContent(content)
         SetRoleStatus(L.SSZORAK_MACROS_READY, Colors.SUCCESS)
         Window.UpdateMacroClicks()
     end, "primary")
-    roleStatus = Widgets.CreateLabel(macrosCell, Fonts.SMALL_MUTED)
+    roleStatus = Widgets.CreateLabel(createMacrosRow, Fonts.SMALL_MUTED)
     roleStatus:SetJustifyH("LEFT")
-    createMacrosButton:SetPoint("LEFT", macrosCell, "LEFT")
+    createMacrosButton:SetPoint("LEFT", createMacrosRow, "LEFT")
     roleStatus:SetPoint("LEFT", createMacrosButton, "RIGHT", Spacing.MEDIUM, 0)
-    roleStatus:SetPoint("RIGHT", macrosCell, "RIGHT")
-
-    addonCheckButton = Widgets.CreateButton(addonCheckCell, L.ADDONCHECK_BUTTON, function()
-        if not Sszorak:IsMapEnabled() or not Sszorak:IsRaidCommander() then
-            return
-        end
-        ShowAddonCheckPanel()
-    end, "primary")
-    Widgets.AttachTooltip(addonCheckButton, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(L.ADDONCHECK_BUTTON_TOOLTIP)
-    end)
-    addonCheckButton:SetPoint("LEFT", addonCheckCell, "LEFT")
+    roleStatus:SetPoint("RIGHT", createMacrosRow, "RIGHT")
 
     local groupRow = basicBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local groupCell
@@ -480,63 +516,34 @@ local function BuildMapContent(content)
 
     -- The right cell stays empty until jailbreak is registered. A later registration fills it in place.
     RefreshCalloutModeControl()
-    basicSection:SetContentHeight(basicBody:GetHeight())
-    basicSection:RefreshContentInteractive()
 
-    markersSection = FeatureSection.Create(body, {
-        title = L.SSZORAK_SECTION_MARKERS,
-        divider = true,
-        toggle = false,
-    })
-    local headerActions = CreateFrame("Frame", nil, markersSection)
-    headerActions:SetHeight(Sizes.CONTROL_HEIGHT)
-    syncButton = Widgets.CreateButton(headerActions, L.SSZORAK_BROADCAST, function()
-        Sszorak:BroadcastEdgeMarkers()
-    end, "accent")
-    resetButton = Widgets.CreateTextButton(headerActions, L.SSZORAK_MARKERS_RESET, function()
-        if not Sszorak:IsMapEnabled() then
-            return
-        end
-        Sszorak:ResetEdgeMarkers()
-    end)
-    syncButton:SetPoint("RIGHT", headerActions, "RIGHT")
-    resetButton:SetPoint("RIGHT", syncButton, "LEFT", -Spacing.MEDIUM, 0)
-    function headerActions:SetEnabled(isEnabled)
-        syncButton:SetEnabled(isEnabled)
-        resetButton:SetEnabled(isEnabled)
-        self:SetAlpha(1)
-    end
-    markersHeaderActions = headerActions
-    markersSection:SetHeaderAction(headerActions)
-    UpdateResetButton()
-
-    local hint = Widgets.CreateLabel(markersSection.titleLabel:GetParent(), Fonts.SMALL_MUTED, L.SSZORAK_MARKERS_HINT)
-    hint:SetJustifyH("LEFT")
-    hint:SetWordWrap(false)
-    hint:SetPoint("LEFT", markersSection.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
-
-    markersBody = Layout.Stack(markersSection.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
-    local editorRow = markersBody:AddRow(Map.GetArenaRowHeight(EDITOR_ARENA_SIZE))
-    local editorArena = Map.CreateArenaRow(editorRow, { size = EDITOR_ARENA_SIZE, onEdgeMarkerClick = ShowPicker })
-    local function CenterEditorArena()
-        local width = editorRow:GetWidth()
-        if width and width > 0 then
-            editorArena.inset = math.max(0, (width - editorArena.width) / 2)
-        end
-        Map.LayoutArenaRow(editorArena)
-    end
-    editorRow:SetScript("OnSizeChanged", CenterEditorArena)
-    CenterEditorArena()
-
-    markersSection:SetContentHeight(markersBody:GetHeight())
-    markersSection:RefreshContentInteractive()
-
-    local tools = FeatureSection.Create(body, {
+    toolsSection = FeatureSection.Create(basicBody, {
         title = L.SSZORAK_SECTION_TOOLS,
         divider = true,
-        toggle = false,
+        enabled = Sszorak:IsMinimapEnabled(),
+        onEnabledChanged = function(enabled)
+            if Sszorak:IsRaidCommander() then
+                if not enabled then
+                    toolsSection:SetEnabled(true)
+                end
+                return
+            end
+            Sszorak:SetMinimapEnabled(enabled)
+            Window.Update()
+        end,
+        onStackHeightChanged = function()
+            basicSection:SetContentHeight(basicBody:GetHeight())
+            if mapSection and mapBody then
+                mapSection:SetContentHeight(mapBody:GetHeight())
+            end
+        end,
     })
-    local toolsBody = Layout.Stack(tools.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
+    toolsSection:SetToggleTooltip(function(tooltip)
+        if Sszorak:IsRaidCommander() then
+            tooltip:SetText(L.SSZORAK_MINIMAP_LOCKED_COMMANDER)
+        end
+    end)
+    local toolsBody = Layout.Stack(toolsSection.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
 
     ---Label, flexible slider, value box, and optional suffix, filling one half of a row.
     ---@param cell Frame
@@ -569,9 +576,6 @@ local function BuildMapContent(content)
     ---@param apply fun()
     local function BindDeferredSlider(slider, clock, write, apply)
         slider:SetScript("OnValueChanged", function(_, rawValue)
-            if not Sszorak:IsMapEnabled() then
-                return
-            end
             write(rawValue)
             PendingClock.Defer(clock, apply, RebuildMapSettings)
         end)
@@ -619,8 +623,56 @@ local function BuildMapContent(content)
         Window.ApplyRotation()
     end)
     PlaceHalfSlider(rotationCell, rotationLabel, rotationSlider)
-    tools:SetContentHeight(toolsBody:GetHeight())
-    tools:RefreshContentInteractive()
+    toolsSection:SetContentHeight(toolsBody:GetHeight())
+    toolsSection:RefreshContentInteractive()
+
+    basicSection:SetContentHeight(basicBody:GetHeight())
+    basicSection:RefreshContentInteractive()
+
+    markersSection = FeatureSection.Create(body, {
+        title = L.SSZORAK_SECTION_MARKERS,
+        divider = true,
+        toggle = false,
+    })
+    local headerActions = CreateFrame("Frame", nil, markersSection)
+    headerActions:SetHeight(Sizes.CONTROL_HEIGHT)
+    syncButton = Widgets.CreateButton(headerActions, L.SSZORAK_BROADCAST, function()
+        Sszorak:BroadcastEdgeMarkers()
+    end, "accent")
+    resetButton = Widgets.CreateTextButton(headerActions, L.SSZORAK_MARKERS_RESET, function()
+        Sszorak:ResetEdgeMarkers()
+    end)
+    syncButton:SetPoint("RIGHT", headerActions, "RIGHT")
+    resetButton:SetPoint("RIGHT", syncButton, "LEFT", -Spacing.MEDIUM, 0)
+    function headerActions:SetEnabled(isEnabled)
+        syncButton:SetEnabled(isEnabled)
+        resetButton:SetEnabled(isEnabled)
+        self:SetAlpha(1)
+    end
+    markersHeaderActions = headerActions
+    markersSection:SetHeaderAction(headerActions)
+    UpdateResetButton()
+
+    local hint = Widgets.CreateLabel(markersSection.titleLabel:GetParent(), Fonts.SMALL_MUTED, L.SSZORAK_MARKERS_HINT)
+    hint:SetJustifyH("LEFT")
+    hint:SetWordWrap(false)
+    hint:SetPoint("LEFT", markersSection.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
+
+    markersBody = Layout.Stack(markersSection.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
+    local editorRow = markersBody:AddRow(Map.GetArenaRowHeight(EDITOR_ARENA_SIZE))
+    local editorArena = Map.CreateArenaRow(editorRow, { size = EDITOR_ARENA_SIZE, onEdgeMarkerClick = ShowPicker })
+    local function CenterEditorArena()
+        local width = editorRow:GetWidth()
+        if width and width > 0 then
+            editorArena.inset = math.max(0, (width - editorArena.width) / 2)
+        end
+        Map.LayoutArenaRow(editorArena)
+    end
+    editorRow:SetScript("OnSizeChanged", CenterEditorArena)
+    CenterEditorArena()
+
+    markersSection:SetContentHeight(markersBody:GetHeight())
+    markersSection:RefreshContentInteractive()
 
     return body:GetHeight()
 end
@@ -639,7 +691,6 @@ function RebuildMapSettings()
     end
     ResetBuiltControls()
     mapSection:SetContentHeight(BuildMapContent(mapSection))
-    mapSection:RefreshContentInteractive()
     UpdateCommanderControls()
 end
 
@@ -649,8 +700,6 @@ local function Build(container)
     mapSection = container
     local height = BuildMapContent(container)
     container:SetContentHeight(height)
-    -- Building the body created enabled controls; match them to the saved feature state.
-    container:RefreshContentInteractive()
     UpdateCommanderControls()
 
     container:HookScript("OnShow", function()
@@ -678,22 +727,7 @@ function Sszorak:OnEnable()
     end, Sszorak.CALLOUT_DURATION_ENCOUNTER)
     ns.MainPanel:RegisterSection({
         title = L.SSZORAK_TITLE,
-        headerTitle = L.SSZORAK_DROP_BALL,
         group = ns.PanelGroups.VENOMOUS_ABYSS,
-        enabled = Sszorak:IsMapEnabled(),
-        onEnabledChanged = function(enabled)
-            Sszorak:SetMapEnabled(enabled)
-            if not enabled then
-                HidePicker()
-            end
-            UpdateResetButton()
-            UpdateCommanderControls()
-            -- Enabling or disabling never opens or closes a preview; at the altar it shows or hides the map.
-            Window.Update()
-            if LayoutEditor.IsEditing() then
-                LayoutEditor.Refresh()
-            end
-        end,
         build = Build,
     })
     self:ListenForBroadcasts()

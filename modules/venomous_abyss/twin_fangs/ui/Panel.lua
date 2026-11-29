@@ -28,8 +28,9 @@ local SCOPE_ID = "twin_fangs"
 local interruptRoleLabel
 local syncInterruptChainEditor
 local syncTestButton
-local addonCheckRow
 local addonCheckButton
+local pageHeaderActions
+local editLayoutButton
 ---@type AddonCheckPanel|nil
 local addonCheckPanel
 
@@ -62,6 +63,19 @@ local function ShowAddonCheckPanel()
     EnsureAddonCheckPanel():Show()
 end
 
+local function LayoutHeaderActions()
+    if not pageHeaderActions or not editLayoutButton or not addonCheckButton then
+        return
+    end
+    local isCommander = TwinFangs:IsRaidCommander()
+    addonCheckButton:SetShown(isCommander)
+    if isCommander then
+        pageHeaderActions:SetWidth(addonCheckButton:GetWidth() + Spacing.MEDIUM + editLayoutButton:GetWidth())
+    else
+        pageHeaderActions:SetWidth(editLayoutButton:GetWidth())
+    end
+end
+
 local function BeginEditPosition()
     LayoutEditor.BeginScope(SCOPE_ID)
 end
@@ -75,20 +89,29 @@ local function BuildContent(content)
         spacing = Spacing.MEDIUM,
     })
 
-    local editLayout = Widgets.CreateLayoutEditButton(content.header, L.TWIN_FANGS_EDIT_POSITION, BeginEditPosition)
-    content:SetHeaderAction(editLayout)
-
-    addonCheckRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    addonCheckButton = Widgets.CreateButton(addonCheckRow, L.ADDONCHECK_BUTTON, function()
-        if not TwinFangs:IsRaidCommander() then
-            return
-        end
+    local headerActions = CreateFrame("Frame", nil, content.header)
+    headerActions:SetHeight(Sizes.CONTROL_HEIGHT)
+    editLayoutButton = Widgets.CreateLayoutEditButton(headerActions, L.TWIN_FANGS_EDIT_POSITION, BeginEditPosition)
+    addonCheckButton = Widgets.CreateButton(headerActions, L.ADDONCHECK_BUTTON, function()
         ShowAddonCheckPanel()
-    end, "primary")
+    end, "secondary")
     Widgets.AttachTooltip(addonCheckButton, "ANCHOR_TOP", function(tooltip)
         tooltip:SetText(L.ADDONCHECK_BUTTON_TOOLTIP)
     end)
-    addonCheckButton:SetPoint("LEFT", addonCheckRow, "LEFT")
+    editLayoutButton:SetPoint("RIGHT", headerActions, "RIGHT")
+    addonCheckButton:SetPoint("RIGHT", editLayoutButton, "LEFT", -Spacing.MEDIUM, 0)
+    function headerActions:SetEnabled(isEnabled)
+        editLayoutButton:SetEnabled(isEnabled)
+        addonCheckButton:SetEnabled(isEnabled)
+        self:SetAlpha(1)
+    end
+    pageHeaderActions = headerActions
+    content:SetHeaderAction(headerActions)
+    LayoutHeaderActions()
+
+    interruptRoleLabel = ns.RaidRoleModeLabel.Create(content.header)
+    interruptRoleLabel:ClearAllPoints()
+    interruptRoleLabel:SetPoint("LEFT", content.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
 
     content:HookScript("OnShow", function()
         if syncInterruptChainEditor then
@@ -187,12 +210,16 @@ local function BuildContent(content)
             tooltip:SetText(L.TWIN_FANGS_INTERRUPT_NOT_IN_RAID)
         end
     end)
+    local LayoutInterruptHeader
     local function SyncTestButton()
         testButton:SetEnabled(TwinFangs:IsInterruptReminderEnabled())
         testButton:SetText(
             TwinFangs:IsInterruptStatusTestMode() and L.TWIN_FANGS_STOP_TEST_INTERRUPT_STATUS
                 or L.TWIN_FANGS_TEST_INTERRUPT_STATUS
         )
+        if LayoutInterruptHeader then
+            LayoutInterruptHeader(Internals.InterruptChain.CanEdit())
+        end
     end
     syncTestButton = SyncTestButton
     function TwinFangs:OnInterruptReminderChanged()
@@ -201,20 +228,42 @@ local function BuildContent(content)
     function TwinFangs:OnInterruptStatusTestModeChanged()
         SyncTestButton()
     end
-    interrupt:SetHeaderAction(testButton)
-    SyncTestButton()
-
-    local interruptBody = Layout.Stack(interrupt.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
-    local interruptRoleRow = interruptBody:AddRow(Sizes.CONTROL_HEIGHT)
-    interruptRoleLabel = ns.RaidRoleModeLabel.Create(interruptRoleRow, L.TWIN_FANGS_INTERRUPT_RAID_ROLE_TOOLTIP)
+    local interruptHeader = CreateFrame("Frame", nil, interrupt)
+    interruptHeader:SetHeight(Sizes.CONTROL_HEIGHT)
+    testButton:SetParent(interruptHeader)
+    testButton:ClearAllPoints()
     local preferMemberView = false
-    local viewSwitch = Widgets.CreateTextButton(interruptRoleRow, L.TWIN_FANGS_INTERRUPT_VIEW_MEMBER, function()
+    local viewSwitch = Widgets.CreateTextButton(interruptHeader, L.TWIN_FANGS_INTERRUPT_VIEW_MEMBER, function()
         preferMemberView = not preferMemberView
         if syncInterruptChainEditor then
             syncInterruptChainEditor()
         end
     end)
-    viewSwitch:SetPoint("RIGHT", interruptRoleRow, "RIGHT")
+    testButton:SetPoint("RIGHT", interruptHeader, "RIGHT")
+    viewSwitch:SetPoint("RIGHT", testButton, "LEFT", -Spacing.MEDIUM, 0)
+
+    function LayoutInterruptHeader(canEdit)
+        viewSwitch:SetShown(canEdit == true)
+        if canEdit then
+            viewSwitch:SetText(
+                preferMemberView and L.TWIN_FANGS_INTERRUPT_VIEW_EDITOR or L.TWIN_FANGS_INTERRUPT_VIEW_MEMBER
+            )
+            viewSwitch:SetSize(viewSwitch:GetTextWidth() + 2 * Spacing.SMALL, Sizes.CONTROL_HEIGHT)
+            interruptHeader:SetWidth(viewSwitch:GetWidth() + Spacing.MEDIUM + testButton:GetWidth())
+        else
+            interruptHeader:SetWidth(testButton:GetWidth())
+        end
+    end
+
+    function interruptHeader:SetEnabled(isEnabled)
+        testButton:SetEnabled(isEnabled)
+        viewSwitch:SetEnabled(isEnabled)
+        self:SetAlpha(1)
+    end
+    interrupt:SetHeaderAction(interruptHeader)
+    SyncTestButton()
+
+    local interruptBody = Layout.Stack(interrupt.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
 
     local chainHost = interruptBody:Add(CreateFrame("Frame", nil, interrupt.content), 1)
     local editorMounted
@@ -250,25 +299,13 @@ local function BuildContent(content)
         end
         local canEdit = Internals.InterruptChain.CanEdit()
         local isCommander = TwinFangs:IsRaidCommander()
-        if addonCheckRow then
-            addonCheckRow:SetShown(isCommander)
-            body:SetEntryHeight(addonCheckRow, isCommander and Sizes.CONTROL_ROW_HEIGHT or 0)
-        end
-        if addonCheckButton then
-            addonCheckButton:SetShown(isCommander)
-        end
+        LayoutHeaderActions()
         if not isCommander then
             HideAddonCheckPanel()
         end
         local showEditor
         showEditor, preferMemberView = Internals.InterruptChain.ResolveSettingsView(canEdit, preferMemberView)
-        viewSwitch:SetShown(canEdit)
-        if canEdit then
-            viewSwitch:SetText(
-                preferMemberView and L.TWIN_FANGS_INTERRUPT_VIEW_EDITOR or L.TWIN_FANGS_INTERRUPT_VIEW_MEMBER
-            )
-            viewSwitch:SetSize(viewSwitch:GetTextWidth() + 2 * Spacing.SMALL, Sizes.CONTROL_HEIGHT)
-        end
+        LayoutInterruptHeader(canEdit)
         -- Frames mounted under a hidden page keep an unresolved rect until hidden and shown again.
         -- Role changes can arrive while the page is closed; its OnShow runs this again.
         if not content:IsVisible() then

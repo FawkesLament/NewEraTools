@@ -38,23 +38,20 @@ function RaidRoleModeLabel.Update(label)
     label:SetText(RaidRoleModeLabel.Format(ns.RaidRole.IsCommander()))
 end
 
----Creates a left-aligned mode label. Optional `tooltip` is shown on hover.
+---Creates a left-aligned mode label with the shared commander-mode tooltip.
 ---@param parent Frame
----@param tooltip string|nil
 ---@return FontString
-function RaidRoleModeLabel.Create(parent, tooltip)
+function RaidRoleModeLabel.Create(parent)
     local label = Widgets.CreateLabel(parent, Fonts.SMALL_MUTED)
     label:SetJustifyH("LEFT")
     label:SetPoint("LEFT", parent, "LEFT")
-    if tooltip then
-        local hit = CreateFrame("Frame", nil, parent)
-        hit:SetPoint("TOPLEFT", label, "TOPLEFT")
-        hit:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT")
-        hit:EnableMouse(true)
-        Widgets.AttachTooltip(hit, "ANCHOR_TOP", function(tip)
-            tip:SetText(tooltip)
-        end)
-    end
+    local hit = CreateFrame("Frame", nil, parent)
+    hit:SetPoint("TOPLEFT", label, "TOPLEFT")
+    hit:SetPoint("BOTTOMRIGHT", label, "BOTTOMRIGHT")
+    hit:EnableMouse(true)
+    Widgets.AttachTooltip(hit, "ANCHOR_TOP", function(tip)
+        tip:SetText(L.RAID_ROLE_MODE_TOOLTIP)
+    end)
     RaidRoleModeLabel.Update(label)
     return label
 end

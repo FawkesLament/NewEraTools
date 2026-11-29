@@ -30,7 +30,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(19, saved.schemaVersion)
+            assert.equals(21, saved.schemaVersion)
             assert.is_true(saved.modules.Sszorak.mapRotated)
             assert.is_false(saved.modules.Sszorak.mapEnabled)
             assert.is_true(saved.modules.CombatTimer.enabled)
@@ -48,7 +48,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(19, saved.schemaVersion)
+            assert.equals(21, saved.schemaVersion)
             assert.is_nil(saved.modules.CoiledAltar.mechanicReminder.enabled)
             assert.is_true(saved.modules.CoiledAltar.mechanicReminder.interrupt)
         end)
@@ -65,7 +65,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(19, saved.schemaVersion)
+            assert.equals(21, saved.schemaVersion)
             assert.equals(48, saved.modules.BossAlert.callout.countdownFontSize)
             assert.is_nil(saved.modules.BossAlert.callout.fontSize)
             assert.equals(1.1, saved.modules.BossAlert.callout.scale)
@@ -129,7 +129,7 @@ describe("Database", function()
             })
 
             local coiled = saved.modules.CoiledAltar
-            assert.equals(19, saved.schemaVersion)
+            assert.equals(21, saved.schemaVersion)
             assert.equals("MELEE", coiled.markedChain)
             assert.same({}, coiled.assignments.MELEE)
             assert.same({ { type = "player", value = "Alice-TestRealm" } }, coiled.assignments.RANGED)
@@ -194,7 +194,7 @@ describe("Database", function()
             })
 
             local roster = saved.modules.TwinFangs.venomRoster
-            assert.equals(19, saved.schemaVersion)
+            assert.equals(21, saved.schemaVersion)
             assert.equals(24, roster.rowHeight)
             assert.equals(8, roster.columnGap)
             assert.equals(2, roster.rowGap)
@@ -241,7 +241,7 @@ describe("Database", function()
             })
 
             local reminder = saved.modules.Ulatek.mechanicReminder
-            assert.equals(19, saved.schemaVersion)
+            assert.equals(21, saved.schemaVersion)
             assert.is_true(reminder.wretchAoe)
             assert.is_nil(reminder.eggDeadline)
             assert.is_nil(reminder.addSoak)
@@ -282,10 +282,79 @@ describe("Database", function()
             })
 
             local reminder = saved.modules.Ulatek.mechanicReminder
-            assert.equals(19, saved.schemaVersion)
+            assert.equals(21, saved.schemaVersion)
             assert.is_nil(reminder.eggDeadline)
             assert.is_true(reminder.causticWaves)
             assert.is_false(reminder.wretchAoe)
+        end)
+    end)
+
+    describe("Sszorak fight minimap", function()
+        it("turns the overlay on when the key is missing", function()
+            local saved = Database.Load({
+                schemaVersion = 19,
+                modules = {
+                    Sszorak = { mapEnabled = true },
+                },
+            })
+
+            assert.equals(21, saved.schemaVersion)
+            assert.is_true(saved.modules.Sszorak.minimapEnabled)
+            assert.is_true(saved.modules.Sszorak.mapEnabled)
+        end)
+
+        it("keeps a saved off preference", function()
+            local saved = Database.Load({
+                schemaVersion = 19,
+                modules = {
+                    Sszorak = { mapEnabled = true, minimapEnabled = false },
+                },
+            })
+
+            assert.is_false(saved.modules.Sszorak.minimapEnabled)
+        end)
+    end)
+
+    describe("The Lost Explorers feed-fish section", function()
+        it("moves the page toggle and feed order under feedFish", function()
+            local saved = Database.Load({
+                schemaVersion = 20,
+                modules = {
+                    TheLostExplorers = {
+                        enabled = true,
+                        feedOrder = { "trader", "first_mate", "scrollage" },
+                    },
+                },
+            })
+
+            local settings = saved.modules.TheLostExplorers
+            assert.equals(21, saved.schemaVersion)
+            assert.is_nil(settings.enabled)
+            assert.is_nil(settings.feedOrder)
+            assert.is_true(settings.feedFish.enabled)
+            assert.same({ "trader", "first_mate", "scrollage" }, settings.feedFish.feedOrder)
+        end)
+
+        it("keeps an existing feedFish table", function()
+            local saved = Database.Load({
+                schemaVersion = 20,
+                modules = {
+                    TheLostExplorers = {
+                        enabled = true,
+                        feedOrder = { "trader" },
+                        feedFish = {
+                            enabled = false,
+                            feedOrder = { "scrollage", "trader" },
+                        },
+                    },
+                },
+            })
+
+            local settings = saved.modules.TheLostExplorers
+            assert.is_nil(settings.enabled)
+            assert.is_nil(settings.feedOrder)
+            assert.is_false(settings.feedFish.enabled)
+            assert.same({ "scrollage", "trader" }, settings.feedFish.feedOrder)
         end)
     end)
 end)

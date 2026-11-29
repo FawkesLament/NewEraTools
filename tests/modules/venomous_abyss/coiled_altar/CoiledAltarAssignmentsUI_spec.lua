@@ -221,17 +221,6 @@ describe("CoiledAltar interrupt assignment editor", function()
                 return FakeFrame()
             end,
         }
-        ns.ActionFooter = {
-            Create = function(parent, options)
-                local footer = FakeFrame(parent)
-                footer.button = ns.Widgets.CreateButton(footer, options.text, options.onClick)
-                function footer:GetHeight()
-                    return 30
-                end
-                function footer:SetMessage() end
-                return footer
-            end,
-        }
         ns.InterruptChainView = {
             FormatSequence = function(first)
                 return string.format("#%d", first)

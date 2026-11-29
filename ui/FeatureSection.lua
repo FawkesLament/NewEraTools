@@ -34,6 +34,8 @@ ns.FeatureSection = FeatureSection
 ---@field IsEnabled fun(self: FeatureSection): boolean
 ---@field SetParentFeatureEnabled fun(self: FeatureSection, parentEnabled: boolean)  Nested gating; does not change On/Off.
 ---@field SetHeaderAction fun(self: FeatureSection, frame: Frame)  Places one compact control to the left of the On/Off toggle, or at the header's right when there is no toggle.
+---@field SetToggleEnabled fun(self: FeatureSection, enabled: boolean)  Enables or disables the On/Off switch; no-op when the section has no toggle.
+---@field SetToggleTooltip fun(self: FeatureSection, populate: fun(tooltip: GameTooltip))  Hover text for the On/Off switch; uses a mouse catcher while the switch is locked.
 ---@field SetContentHeight fun(self: FeatureSection, height: number)  Height of `content`.
 ---@field GetHeight fun(self: FeatureSection): number
 ---@field RefreshContentInteractive fun(self: FeatureSection)  Re-applies enable/disable to content after the caller changes controls.
@@ -172,6 +174,8 @@ function FeatureSection.Create(stack, options)
     local parentFeatureEnabled = true
     local contentHeight = 0
     local toggle
+    local toggleInteractive = true
+    local toggleCatcher
     local headerAction
     local cardBorders
     local headerDivider
@@ -211,14 +215,27 @@ function FeatureSection.Create(stack, options)
         SetTexturesColor(cardBorders, active and Colors.FEATURE_CARD_BORDER or Colors.FEATURE_CARD_BORDER_DISABLED)
     end
 
+    local function ApplyToggleInteractive()
+        if not toggle then
+            return
+        end
+        local toggleOn = parentFeatureEnabled and toggleInteractive
+        toggle:SetEnabled(toggleOn)
+        toggle:SetAlpha(toggleOn and 1 or DISABLED_ALPHA)
+        if toggleCatcher then
+            -- Disabled buttons do not receive mouse; the catcher keeps hover tooltips working.
+            toggleCatcher:SetShown(not toggleOn)
+            toggleCatcher:EnableMouse(not toggleOn)
+        end
+    end
+
     local function ApplyContentInteractive()
         local interactive = enabled and parentFeatureEnabled
         content:SetAlpha(enabled and 1 or DISABLED_ALPHA)
         FeatureSection.SetSubtreeInteractive(content, interactive)
         SetHeaderActionEnabled(interactive)
         if toggle then
-            toggle:SetEnabled(parentFeatureEnabled)
-            toggle:SetAlpha(1)
+            ApplyToggleInteractive()
         end
         ApplyCardChrome()
     end
@@ -264,6 +281,11 @@ function FeatureSection.Create(stack, options)
         end)
         toggle:SetPoint("RIGHT", header, "RIGHT")
         toggle:SetChecked(enabled)
+        toggleCatcher = CreateFrame("Frame", nil, header)
+        toggleCatcher:SetAllPoints(toggle)
+        toggleCatcher:SetFrameLevel(toggle:GetFrameLevel() + 1)
+        toggleCatcher:EnableMouse(false)
+        toggleCatcher:Hide()
     end
 
     if isCard or options.divider then
@@ -315,6 +337,23 @@ function FeatureSection.Create(stack, options)
         end
         headerAction = frame
         ApplyContentInteractive()
+    end
+
+    ---Locks or unlocks the header On/Off switch without changing the feature state.
+    ---@param isEnabled boolean
+    function section:SetToggleEnabled(isEnabled)
+        toggleInteractive = isEnabled == true
+        ApplyToggleInteractive()
+    end
+
+    ---Hover text for the On/Off switch. Shown while the switch is locked (catcher is on top).
+    ---@param populate fun(tooltip: GameTooltip)
+    function section:SetToggleTooltip(populate)
+        assert(type(populate) == "function", "FeatureSection toggle tooltip requires a populate function")
+        if not toggleCatcher then
+            return
+        end
+        Widgets.AttachTooltip(toggleCatcher, "ANCHOR_TOP", populate)
     end
 
     ---Called by a parent FeatureSection so nesting does not overwrite this section's On/Off.
