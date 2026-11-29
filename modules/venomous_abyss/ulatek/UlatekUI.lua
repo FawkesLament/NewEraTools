@@ -9,7 +9,6 @@ local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
 local Slider = ns.Slider
-local Util = ns.Util
 local Widgets = ns.Widgets
 
 local Colors = Assets.Colors
@@ -19,7 +18,9 @@ local Spacing = Assets.Spacing
 
 local Ulatek = ns.Modules.Get("Ulatek")
 local Map = Internals.Map
+local Timeline = Internals.Timeline
 local Window = Internals.Window
+local Instance = ns.Api.Instance
 local Spell = ns.Api.Spell
 
 local SCOPE_ID = "ulatek"
@@ -337,14 +338,6 @@ local function UpdateCommanderControls()
 end
 
 local function BeginEditPosition()
-    if Combat.IsInCombat() or Combat.IsLockedDown() then
-        Util.Print(L.LAYOUT_EDIT_IN_COMBAT)
-        return
-    end
-    if not Ulatek:IsRaidCommander() then
-        Util.Print(L.LAYOUT_EDIT_NONE)
-        return
-    end
     LayoutEditor.BeginScope(SCOPE_ID)
 end
 
@@ -557,7 +550,8 @@ local function BuildContent(content)
     local startTest = Widgets.CreateButton(tacticalPad, L.ULATEK_START_TEST, Window.StartPreview)
     tacticalPad:SetHeaderAction(startTest)
 
-    local padHint = Widgets.CreateLabel(tacticalPad.titleLabel:GetParent(), Fonts.SMALL_MUTED, L.ULATEK_TACTICAL_PAD_HINT)
+    local padHint =
+        Widgets.CreateLabel(tacticalPad.titleLabel:GetParent(), Fonts.SMALL_MUTED, L.ULATEK_TACTICAL_PAD_HINT)
     padHint:SetJustifyH("LEFT")
     padHint:SetWordWrap(false)
     padHint:SetPoint("LEFT", tacticalPad.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
@@ -596,11 +590,17 @@ function Ulatek:OnEnable()
         id = SCOPE_ID,
         label = L.ULATEK_LAYOUT_SCOPE,
         order = 8,
-        elementIds = { Window.LAYOUT_ID },
+        elementIds = { Window.LAYOUT_ID, ns.Callout.LAYOUT_ID },
         prepare = function()
             Window.Ensure()
+            ns.Callout.Ensure()
         end,
     })
+    ns.Callout.SetScopePreview(
+        SCOPE_ID,
+        L.ULATEK_EGG_DEADLINE_CALLOUT,
+        Timeline.GetSchedule(Instance.DIFFICULTY_MYTHIC_RAID).eggDeadline.leadTime
+    )
     ns.MainPanel:RegisterSection({
         title = L.ULATEK_TITLE,
         group = ns.PanelGroups.VENOMOUS_ABYSS,
