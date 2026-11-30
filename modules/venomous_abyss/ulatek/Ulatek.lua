@@ -50,6 +50,9 @@ local ADDON_CHECK_MODULE_ID = "Ulatek"
 ---@field wretchAoe boolean
 ---@field p2Gateway boolean
 ---@field p25Soak boolean
+---@field p2BigEggs boolean
+---@field p2PullLine boolean
+---@field vulnerability boolean
 
 ---@class UlatekPadPosition
 ---@field point string  e.g. "CENTER".
@@ -86,6 +89,12 @@ local Ulatek = ns.Modules.New("Ulatek", {
             p2Gateway = true,
             -- When true, the P2.5 soak reminder is shown.
             p25Soak = true,
+            -- When true, the P2 big-eggs reminder is shown.
+            p2BigEggs = false,
+            -- When true, the P2 pull-line reminder is shown.
+            p2PullLine = true,
+            -- When true, the vulnerability reminder is shown.
+            vulnerability = false,
         },
         -- Non-empty custom callout text for the second caustic wave, keyed by first-wave × tail.
         causticWaveCustom = {},
@@ -142,6 +151,9 @@ local function SanitizeMechanicReminder(settings)
             wretchAoe = false,
             p2Gateway = true,
             p25Soak = true,
+            p2BigEggs = false,
+            p2PullLine = true,
+            vulnerability = false,
         }
     end
     settings.eggDeadline = nil
@@ -149,6 +161,10 @@ local function SanitizeMechanicReminder(settings)
     settings.wretchAoe = settings.wretchAoe == true
     settings.p2Gateway = settings.p2Gateway == true
     settings.p25Soak = settings.p25Soak == true
+    settings.p2BigEggs = settings.p2BigEggs == true
+    -- New default-on flag: missing values stay on; explicit non-booleans become off.
+    settings.p2PullLine = settings.p2PullLine == nil or settings.p2PullLine == true
+    settings.vulnerability = settings.vulnerability == true
     settings.addSoak = nil
     return settings
 end
@@ -314,6 +330,36 @@ end
 ---@param enabled boolean
 function Ulatek:SetP25SoakReminderEnabled(enabled)
     SetReminderEnabled("p25Soak", enabled)
+end
+
+---@return boolean
+function Ulatek:IsP2BigEggsReminderEnabled()
+    return ReminderEnabled("p2BigEggs")
+end
+
+---@param enabled boolean
+function Ulatek:SetP2BigEggsReminderEnabled(enabled)
+    SetReminderEnabled("p2BigEggs", enabled)
+end
+
+---@return boolean
+function Ulatek:IsP2PullLineReminderEnabled()
+    return ReminderEnabled("p2PullLine")
+end
+
+---@param enabled boolean
+function Ulatek:SetP2PullLineReminderEnabled(enabled)
+    SetReminderEnabled("p2PullLine", enabled)
+end
+
+---@return boolean
+function Ulatek:IsVulnerabilityReminderEnabled()
+    return ReminderEnabled("vulnerability")
+end
+
+---@param enabled boolean
+function Ulatek:SetVulnerabilityReminderEnabled(enabled)
+    SetReminderEnabled("vulnerability", enabled)
 end
 
 ---@return "left"|"right"

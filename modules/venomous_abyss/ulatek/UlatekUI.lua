@@ -30,6 +30,9 @@ local SCOPE_ID = "ulatek"
 local CAUSTIC_WAVES_SPELL_ID = 1298570
 local WRETCH_AOE_SPELL_ID = 1310763
 local P25_SOAK_SPELL_ID = 1300012
+local P2_BIG_EGGS_SPELL_ID = 1306862
+local P2_PULL_LINE_SPELL_ID = 1301117
+local VULNERABILITY_SPELL_ID = 1299526
 -- Demonic Gateway icon; not a spell, so the reminder label has no tooltip.
 local P2_GATEWAY_ICON = 607512
 -- 20px icon + 8px gap + name; matches Coiled Altar's reminder row rhythm.
@@ -37,6 +40,8 @@ local SPELL_ICON_SIZE = 20
 local SPELL_ICON_CROP = 0.08
 local SPELL_HINT_GAP = 8
 local REMINDER_LABEL_WIDTH = 100
+-- Phase caption sits in a gap in the card's hairline; keep the row as tall as BODY.
+local PHASE_DIVIDER_HEIGHT = 14
 
 -- Distance between opposite edges of the octagon in the panel's marker editor.
 local EDITOR_ARENA_SIZE = 160
@@ -135,6 +140,38 @@ local function CreateReminderHint(parent, labelText, options)
         end)
     end
     return hit
+end
+
+---@param texture Texture
+local function SnapHairline(texture)
+    if texture.SetSnapToPixelGrid then
+        texture:SetSnapToPixelGrid(true)
+        texture:SetTexelSnappingBias(0)
+    end
+end
+
+---Hairline split at 15% from the left by a phase caption (P2 / P2.5).
+---@param parent Frame
+---@param labelText string
+local function CreatePhaseDivider(parent, labelText)
+    local label = Widgets.CreateLabel(parent, Fonts.BODY, labelText)
+    local function PlaceLabel(width)
+        label:ClearAllPoints()
+        label:SetPoint("CENTER", parent, "LEFT", width * 0.15, 0)
+    end
+    Layout.OnWidth(parent, PlaceLabel)
+    local left = parent:CreateTexture(nil, "ARTWORK")
+    left:SetHeight(Sizes.BORDER)
+    left:SetPoint("LEFT")
+    left:SetPoint("RIGHT", label, "LEFT", -Spacing.SMALL, 0)
+    left:SetColorTexture(Widgets.UnpackColor(Colors.DIVIDER))
+    SnapHairline(left)
+    local right = parent:CreateTexture(nil, "ARTWORK")
+    right:SetHeight(Sizes.BORDER)
+    right:SetPoint("LEFT", label, "RIGHT", Spacing.SMALL, 0)
+    right:SetPoint("RIGHT")
+    right:SetColorTexture(Widgets.UnpackColor(Colors.DIVIDER))
+    SnapHairline(right)
 end
 
 local function HidePicker()
@@ -531,17 +568,12 @@ local function BuildContent(content)
     end, L.ULATEK_WRETCH_AOE, { spellId = WRETCH_AOE_SPELL_ID })
 
     local secondRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local gatewayCell, soakReminderCell = Layout.SplitRow(secondRow, Spacing.MEDIUM)
-    AddReminderCheckbox(gatewayCell, function()
-        return Ulatek:IsP2GatewayReminderEnabled()
+    local vulnerabilityCell = Layout.SplitRow(secondRow, Spacing.MEDIUM)
+    AddReminderCheckbox(vulnerabilityCell, function()
+        return Ulatek:IsVulnerabilityReminderEnabled()
     end, function(enabled)
-        Ulatek:SetP2GatewayReminderEnabled(enabled)
-    end, L.ULATEK_P2_GATEWAY, { icon = P2_GATEWAY_ICON })
-    AddReminderCheckbox(soakReminderCell, function()
-        return Ulatek:IsP25SoakReminderEnabled()
-    end, function(enabled)
-        Ulatek:SetP25SoakReminderEnabled(enabled)
-    end, L.ULATEK_P25_SOAK, { spellId = P25_SOAK_SPELL_ID })
+        Ulatek:SetVulnerabilityReminderEnabled(enabled)
+    end, L.ULATEK_VULNERABILITY, { spellId = VULNERABILITY_SPELL_ID })
 
     wavesDrawerGap = reminderBody:AddRow(0, 0)
     wavesDrawerRow = reminderBody:AddRow(0, 0)
@@ -550,6 +582,39 @@ local function BuildContent(content)
         reminderEnabled = wavesReminderOn,
         onLayoutChanged = SyncReminderLayout,
     })
+
+    CreatePhaseDivider(reminderBody:AddRow(PHASE_DIVIDER_HEIGHT), L.ULATEK_REMINDER_P2)
+
+    local p2FirstRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local gatewayCell, pullLineCell = Layout.SplitRow(p2FirstRow, Spacing.MEDIUM)
+    AddReminderCheckbox(gatewayCell, function()
+        return Ulatek:IsP2GatewayReminderEnabled()
+    end, function(enabled)
+        Ulatek:SetP2GatewayReminderEnabled(enabled)
+    end, L.ULATEK_P2_GATEWAY, { icon = P2_GATEWAY_ICON })
+    AddReminderCheckbox(pullLineCell, function()
+        return Ulatek:IsP2PullLineReminderEnabled()
+    end, function(enabled)
+        Ulatek:SetP2PullLineReminderEnabled(enabled)
+    end, L.ULATEK_P2_PULL_LINE, { spellId = P2_PULL_LINE_SPELL_ID })
+
+    local p2SecondRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local eggsCell = Layout.SplitRow(p2SecondRow, Spacing.MEDIUM)
+    AddReminderCheckbox(eggsCell, function()
+        return Ulatek:IsP2BigEggsReminderEnabled()
+    end, function(enabled)
+        Ulatek:SetP2BigEggsReminderEnabled(enabled)
+    end, L.ULATEK_P2_BIG_EGGS, { spellId = P2_BIG_EGGS_SPELL_ID })
+
+    CreatePhaseDivider(reminderBody:AddRow(PHASE_DIVIDER_HEIGHT), L.ULATEK_REMINDER_P25)
+
+    local soakRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local soakReminderCell = Layout.SplitRow(soakRow, Spacing.MEDIUM)
+    AddReminderCheckbox(soakReminderCell, function()
+        return Ulatek:IsP25SoakReminderEnabled()
+    end, function(enabled)
+        Ulatek:SetP25SoakReminderEnabled(enabled)
+    end, L.ULATEK_P25_SOAK, { spellId = P25_SOAK_SPELL_ID })
 
     reminderSection:SetContentHeight(reminderBody:GetHeight())
     reminderSection:RefreshContentInteractive()
@@ -666,7 +731,8 @@ local function BuildContent(content)
     Layout.PlaceSlider(scaleCell, scaleLabel, scaleSlider)
 
     local rateLabel = Widgets.CreateLabel(rateCell, Fonts.BODY, L.ULATEK_TACTICAL_PAD_TEST_RATE)
-    local rateSlider = Slider.Create(rateCell, Ulatek.PAD_TEST_RATE_MIN, Ulatek.PAD_TEST_RATE_MAX, Ulatek.PAD_TEST_RATE_STEP)
+    local rateSlider =
+        Slider.Create(rateCell, Ulatek.PAD_TEST_RATE_MIN, Ulatek.PAD_TEST_RATE_MAX, Ulatek.PAD_TEST_RATE_STEP)
     Widgets.AttachTooltip(rateSlider, "ANCHOR_BOTTOM", function(tooltip)
         tooltip:SetText(L.ULATEK_TACTICAL_PAD_TEST_RATE_TOOLTIP)
     end)

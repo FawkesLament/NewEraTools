@@ -4,7 +4,7 @@ local Instance = ns.Api.Instance
 
 -- Pull-relative hit times and callout lead times for Ulatek mechanics.
 
----@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"
+---@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"|"p2PullLine"|"p2BigEggs"|"vulnerabilityPrepare"|"vulnerability"|"potionPrepare"
 ---@alias UlatekPadGroupId "wave"|"boss"|"markers"
 
 ---@class UlatekPadWindow
@@ -19,12 +19,46 @@ local Instance = ns.Api.Instance
 ---@class UlatekTimelineSchedule
 ---@field causticWaves UlatekMechanicTimeline
 ---@field wretchAoe UlatekMechanicTimeline
+---@field p2PullLine UlatekMechanicTimeline
+---@field p2BigEggs UlatekMechanicTimeline
+---@field vulnerabilityPrepare UlatekMechanicTimeline
+---@field vulnerability UlatekMechanicTimeline
+---@field potionPrepare UlatekMechanicTimeline
 
 local CAUSTIC_WAVES = "causticWaves"
 local WRETCH_AOE = "wretchAoe"
+local P2_PULL_LINE = "p2PullLine"
+local P2_BIG_EGGS = "p2BigEggs"
+local VULNERABILITY_PREPARE = "vulnerabilityPrepare"
+local VULNERABILITY = "vulnerability"
+local POTION_PREPARE = "potionPrepare"
 local PAD_WAVE = "wave"
 local PAD_BOSS = "boss"
 local PAD_MARKERS = "markers"
+-- Mythic P2 pull-line hit; 8s lead. Heroic has no hits.
+local P2_PULL_LINE_AT = 3 * 60 + 33
+local P2_PULL_LINE_LEAD = 8
+-- Mythic P2 big-eggs hit; 15s lead. Heroic has no hits.
+local P2_BIG_EGGS_AT = 4 * 60 + 16
+local P2_BIG_EGGS_LEAD = 15
+-- Mythic vulnerability-prepare hits; actual vulnerability is this many seconds later.
+local VULNERABILITY_PREPARE_HITS = { 2 * 60 + 25.5, 4 * 60 + 54.5, 9 * 60 + 43.7 }
+local VULNERABILITY_PREPARE_LEAD = 5
+local VULNERABILITY_LEAD = 20
+-- Mythic potion-prepare hit. Heroic has no hits.
+local POTION_PREPARE_AT = 4 * 60 + 44.5
+local POTION_PREPARE_LEAD = 5
+
+---@param hits number[]
+---@param delta number
+---@return number[]
+local function OffsetHits(hits, delta)
+    local offset = {}
+    for index = 1, #hits do
+        offset[index] = hits[index] + delta
+    end
+    return offset
+end
 
 ---@param leadTime number
 ---@param hits number[]
@@ -37,12 +71,22 @@ end
 local HEROIC = {
     causticWaves = Mechanic(5, { 48, 100, 416.7, 471.7, 521.7, 566.7 }),
     wretchAoe = Mechanic(8, {}),
+    p2PullLine = Mechanic(P2_PULL_LINE_LEAD, {}),
+    p2BigEggs = Mechanic(P2_BIG_EGGS_LEAD, {}),
+    vulnerabilityPrepare = Mechanic(VULNERABILITY_PREPARE_LEAD, {}),
+    vulnerability = Mechanic(VULNERABILITY_LEAD, {}),
+    potionPrepare = Mechanic(POTION_PREPARE_LEAD, {}),
 }
 
 ---@type UlatekTimelineSchedule
 local MYTHIC = {
     causticWaves = Mechanic(5, { 56, 113, 426.7, 481.6, 531.7, 575.7 }),
     wretchAoe = Mechanic(8, { 38.4, 70.5, 107.8, 140.3 }),
+    p2PullLine = Mechanic(P2_PULL_LINE_LEAD, { P2_PULL_LINE_AT }),
+    p2BigEggs = Mechanic(P2_BIG_EGGS_LEAD, { P2_BIG_EGGS_AT }),
+    vulnerabilityPrepare = Mechanic(VULNERABILITY_PREPARE_LEAD, VULNERABILITY_PREPARE_HITS),
+    vulnerability = Mechanic(VULNERABILITY_LEAD, OffsetHits(VULNERABILITY_PREPARE_HITS, VULNERABILITY_LEAD)),
+    potionPrepare = Mechanic(POTION_PREPARE_LEAD, { POTION_PREPARE_AT }),
 }
 
 ---@type table<integer, UlatekTimelineSchedule>
@@ -78,6 +122,20 @@ local Timeline = {
     P2_GATEWAY_AT = 166,
     -- Countdown length of the P2 gateway reminder.
     P2_GATEWAY_COUNTDOWN = 7,
+    P2_PULL_LINE = P2_PULL_LINE,
+    P2_PULL_LINE_AT = P2_PULL_LINE_AT,
+    P2_PULL_LINE_LEAD = P2_PULL_LINE_LEAD,
+    P2_BIG_EGGS = P2_BIG_EGGS,
+    P2_BIG_EGGS_AT = P2_BIG_EGGS_AT,
+    P2_BIG_EGGS_LEAD = P2_BIG_EGGS_LEAD,
+    VULNERABILITY_PREPARE = VULNERABILITY_PREPARE,
+    VULNERABILITY = VULNERABILITY,
+    POTION_PREPARE = POTION_PREPARE,
+    VULNERABILITY_PREPARE_HITS = VULNERABILITY_PREPARE_HITS,
+    VULNERABILITY_PREPARE_LEAD = VULNERABILITY_PREPARE_LEAD,
+    VULNERABILITY_LEAD = VULNERABILITY_LEAD,
+    POTION_PREPARE_AT = POTION_PREPARE_AT,
+    POTION_PREPARE_LEAD = POTION_PREPARE_LEAD,
     P25_SOAK = "p25Soak",
     -- Pull-elapsed seconds when each P2.5 rattle hits.
     P25_SOAK_HITS = { 336.3, 338.3, 342.4, 344.4, 348.4, 350.9, 352.9, 354.5 },
@@ -96,7 +154,15 @@ local Timeline = {
         [5] = { 5, 8, 7, 3, 2, 6, 4, 1 },
         [7] = { 7, 3, 5, 1, 4, 8, 6, 2 },
     },
-    MECHANICS = { CAUSTIC_WAVES, WRETCH_AOE },
+    MECHANICS = {
+        CAUSTIC_WAVES,
+        WRETCH_AOE,
+        P2_PULL_LINE,
+        P2_BIG_EGGS,
+        VULNERABILITY_PREPARE,
+        VULNERABILITY,
+        POTION_PREPARE,
+    },
     -- First two caustic-wave callouts stay this many extra seconds after the hit.
     CAUSTIC_WAVES_EARLY_COUNT = 2,
     CAUSTIC_WAVES_EARLY_HOLD = 9,

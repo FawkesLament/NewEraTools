@@ -87,7 +87,23 @@ local function IsMechanicEnabled(mechanicId)
     if mechanicId == Timeline.CAUSTIC_WAVES then
         return Ulatek:IsCausticWavesReminderEnabled()
     end
-    return Ulatek:IsWretchAoeReminderEnabled()
+    if mechanicId == Timeline.WRETCH_AOE then
+        return Ulatek:IsWretchAoeReminderEnabled()
+    end
+    if mechanicId == Timeline.P2_PULL_LINE then
+        return Ulatek:IsP2PullLineReminderEnabled()
+    end
+    if mechanicId == Timeline.P2_BIG_EGGS then
+        return Ulatek:IsP2BigEggsReminderEnabled()
+    end
+    if
+        mechanicId == Timeline.VULNERABILITY_PREPARE
+        or mechanicId == Timeline.VULNERABILITY
+        or mechanicId == Timeline.POTION_PREPARE
+    then
+        return Ulatek:IsVulnerabilityReminderEnabled()
+    end
+    return false
 end
 
 ---@param side "left"|"right"
@@ -126,20 +142,51 @@ local function WaveCalloutText()
 end
 
 ---@param mechanicId UlatekMechanicId
+---@param hitIndex integer|nil
 ---@return string
-local function CalloutText(mechanicId)
+local function CalloutText(mechanicId, hitIndex)
     if mechanicId == Timeline.CAUSTIC_WAVES then
         return WaveCalloutText()
+    end
+    if mechanicId == Timeline.P2_PULL_LINE then
+        return L.ULATEK_P2_PULL_LINE_CALLOUT
+    end
+    if mechanicId == Timeline.P2_BIG_EGGS then
+        return L.ULATEK_P2_BIG_EGGS_CALLOUT
+    end
+    if mechanicId == Timeline.VULNERABILITY_PREPARE then
+        if hitIndex == 3 then
+            return L.ULATEK_VULNERABILITY_PREPARE_POTION_CALLOUT
+        end
+        return L.ULATEK_VULNERABILITY_PREPARE_CALLOUT
+    end
+    if mechanicId == Timeline.VULNERABILITY then
+        return L.ULATEK_VULNERABILITY_CALLOUT
+    end
+    if mechanicId == Timeline.POTION_PREPARE then
+        return L.ULATEK_POTION_PREPARE_CALLOUT
     end
     return L.ULATEK_WRETCH_AOE_CALLOUT
 end
 
 ---@param mechanicId UlatekMechanicId
 function Internals.HideMechanicCallout(mechanicId)
-    local handle = handles[mechanicId]
-    handles[mechanicId] = nil
-    if handle then
-        handle:Dismiss()
+    -- One checkbox owns prepare, vulnerability, and potion-prepare callouts.
+    local ids = { mechanicId }
+    if mechanicId == Timeline.VULNERABILITY then
+        ids = {
+            Timeline.VULNERABILITY_PREPARE,
+            Timeline.VULNERABILITY,
+            Timeline.POTION_PREPARE,
+        }
+    end
+    for index = 1, #ids do
+        local id = ids[index]
+        local handle = handles[id]
+        handles[id] = nil
+        if handle then
+            handle:Dismiss()
+        end
     end
 end
 
@@ -163,7 +210,7 @@ local function ShowCallout(mechanicId, expiresAt, hitIndex)
     handles[mechanicId] = CalloutManager.Show({
         source = CALLOUT_SOURCE,
         key = CALLOUT_SOURCE .. ":" .. mechanicId,
-        text = CalloutText(mechanicId),
+        text = CalloutText(mechanicId, hitIndex),
         expiresAt = expiresAt,
         appendTimer = true,
     })

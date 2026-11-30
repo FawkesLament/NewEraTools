@@ -29,6 +29,12 @@ describe("Ulatek", function()
         assert.is_true(Module.db.mechanicReminder.p2Gateway)
         assert.is_true(Module:IsP25SoakReminderEnabled())
         assert.is_true(Module.db.mechanicReminder.p25Soak)
+        assert.is_false(Module:IsP2BigEggsReminderEnabled())
+        assert.is_false(Module.db.mechanicReminder.p2BigEggs)
+        assert.is_true(Module:IsP2PullLineReminderEnabled())
+        assert.is_true(Module.db.mechanicReminder.p2PullLine)
+        assert.is_false(Module:IsVulnerabilityReminderEnabled())
+        assert.is_false(Module.db.mechanicReminder.vulnerability)
         assert.is_true(Module:IsDefaultCornerMarkers())
         assert.equals("STAR", Module:GetCornerMarker(1))
         assert.equals(Module.P2_GROUP_LEFT, Module:GetP2Group())
@@ -46,10 +52,16 @@ describe("Ulatek", function()
         assert.is_false(Module:IsWretchAoeReminderEnabled())
         assert.is_true(Module:IsP2GatewayReminderEnabled())
         assert.is_true(Module:IsP25SoakReminderEnabled())
+        assert.is_false(Module:IsP2BigEggsReminderEnabled())
+        assert.is_true(Module:IsP2PullLineReminderEnabled())
+        assert.is_false(Module:IsVulnerabilityReminderEnabled())
 
         Module:SetWretchAoeReminderEnabled(true)
         Module:SetP2GatewayReminderEnabled(true)
         Module:SetP25SoakReminderEnabled(true)
+        Module:SetP2BigEggsReminderEnabled(true)
+        Module:SetP2PullLineReminderEnabled(false)
+        Module:SetVulnerabilityReminderEnabled(true)
         Module:SetCausticWavesReminderEnabled(false)
         assert.is_false(Module:IsCausticWavesReminderEnabled())
         Module:SetCausticWavesReminderEnabled(true)
@@ -57,10 +69,16 @@ describe("Ulatek", function()
         assert.is_true(Module:IsWretchAoeReminderEnabled())
         assert.is_true(Module:IsP2GatewayReminderEnabled())
         assert.is_true(Module:IsP25SoakReminderEnabled())
+        assert.is_true(Module:IsP2BigEggsReminderEnabled())
+        assert.is_false(Module:IsP2PullLineReminderEnabled())
+        assert.is_true(Module:IsVulnerabilityReminderEnabled())
         assert.is_true(Module.db.mechanicReminder.causticWaves)
         assert.is_true(Module.db.mechanicReminder.wretchAoe)
         assert.is_true(Module.db.mechanicReminder.p2Gateway)
         assert.is_true(Module.db.mechanicReminder.p25Soak)
+        assert.is_true(Module.db.mechanicReminder.p2BigEggs)
+        assert.is_false(Module.db.mechanicReminder.p2PullLine)
+        assert.is_true(Module.db.mechanicReminder.vulnerability)
     end)
 
     it("coerces invalid reminder flags to false", function()
@@ -69,7 +87,15 @@ describe("Ulatek", function()
             schemaVersion = 17,
             modules = {
                 Ulatek = {
-                    mechanicReminder = { eggDeadline = 1, causticWaves = "yes", p2Gateway = "on", p25Soak = "yes" },
+                    mechanicReminder = {
+                        eggDeadline = 1,
+                        causticWaves = "yes",
+                        p2Gateway = "on",
+                        p25Soak = "yes",
+                        p2BigEggs = "yes",
+                        p2PullLine = "on",
+                        vulnerability = "yes",
+                    },
                 },
             },
         }))
@@ -79,6 +105,25 @@ describe("Ulatek", function()
         assert.is_false(ulatek:IsWretchAoeReminderEnabled())
         assert.is_false(ulatek:IsP2GatewayReminderEnabled())
         assert.is_false(ulatek:IsP25SoakReminderEnabled())
+        assert.is_false(ulatek:IsP2BigEggsReminderEnabled())
+        assert.is_false(ulatek:IsP2PullLineReminderEnabled())
+        assert.is_false(ulatek:IsVulnerabilityReminderEnabled())
+    end)
+
+    it("turns on the P2 pull-line reminder when the saved flag is missing", function()
+        local ns = Loader.Load()
+        ns.Modules.Start(ns.Database.Load({
+            schemaVersion = 17,
+            modules = {
+                Ulatek = {
+                    mechanicReminder = { p2Gateway = true, p25Soak = true },
+                },
+            },
+        }))
+        local ulatek = ns.Modules.Get("Ulatek")
+        assert.is_false(ulatek:IsP2BigEggsReminderEnabled())
+        assert.is_true(ulatek:IsP2PullLineReminderEnabled())
+        assert.is_false(ulatek:IsVulnerabilityReminderEnabled())
     end)
 
     describe("caustic wave custom text", function()
