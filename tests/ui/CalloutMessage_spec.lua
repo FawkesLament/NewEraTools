@@ -140,6 +140,7 @@ describe("CalloutMessage", function()
             frame.slots = {}
             frame.slotEnabled = {}
             frame.addCalls = 0
+            frame.addOrder = {}
             frame.flowLayout = {}
             function frame:SetFlowLayoutAnchorPoint(point)
                 self.flowLayout.anchorPoint = point
@@ -158,15 +159,23 @@ describe("CalloutMessage", function()
             end
             local function RegisterEntry(key, filter, options)
                 frame.addCalls = frame.addCalls + 1
+                frame.addOrder[#frame.addOrder + 1] = key
                 local button = FakeFrame("Frame", nil, frame)
                 button.Icon = FakeTexture()
                 button.Border = FakeTexture()
                 button.durationCalls = {}
+                button.applicationCalls = {}
                 button.pandemicAnimations = {}
                 function button:SetDurationText(fontString, durationOptions)
                     self.durationCalls[#self.durationCalls + 1] = {
                         label = fontString,
                         options = durationOptions,
+                    }
+                end
+                function button:SetApplicationCount(fontString, countOptions)
+                    self.applicationCalls[#self.applicationCalls + 1] = {
+                        label = fontString,
+                        options = countOptions,
                     }
                 end
                 function button:AddPandemicActiveAnimation(animGroup)
@@ -223,11 +232,28 @@ describe("CalloutMessage", function()
 
     local function FakeLabel()
         local label = { shown = true }
-        function label:SetJustifyH() end
-        function label:SetJustifyV() end
+        function label:SetJustifyH(justify)
+            self.justifyH = justify
+        end
+        function label:SetJustifyV(justify)
+            self.justifyV = justify
+        end
         function label:SetWordWrap() end
-        function label:ClearAllPoints() end
-        function label:SetPoint() end
+        function label:ClearAllPoints()
+            self.anchor = nil
+        end
+        function label:SetPoint(point, relativeTo, relativePoint, x, y)
+            self.anchor = {
+                point = point,
+                relativeTo = relativeTo,
+                relativePoint = relativePoint,
+                x = x,
+                y = y,
+            }
+        end
+        function label:SetWidth(width)
+            self.width = width
+        end
         function label:SetShadowColor() end
         function label:SetShadowOffset() end
         function label:CreateAnimationGroup()
@@ -271,9 +297,15 @@ describe("CalloutMessage", function()
         Aura = dofile("tests/helpers/fakes/Aura.lua")()
         soundCalls = {}
         local nextSoundId = 0
-        Aura.AddAuraSound = function(spellId, sound)
+        Aura.AddAuraSound = function(spellId, sound, unitToken, trigger)
             nextSoundId = nextSoundId + 1
-            soundCalls[#soundCalls + 1] = { spellId = spellId, sound = sound, id = nextSoundId }
+            soundCalls[#soundCalls + 1] = {
+                spellId = spellId,
+                sound = sound,
+                unitToken = unitToken,
+                trigger = trigger,
+                id = nextSoundId,
+            }
             return nextSoundId
         end
         createdContainers = {}
@@ -936,6 +968,51 @@ describe("CalloutMessage", function()
             assert.equals(0, #restrictionCallbacks)
         end)
 
+        it("registers removeSound on the Removed trigger and unregisters it with apply sounds", function()
+            local frame = NewCallout()
+            frame:SetAuraSlots({
+                {
+                    key = "drop",
+                    spellID = 433832,
+                    message = "Eat",
+                    sound = "apply.ogg",
+                    removeSound = "gone.ogg",
+                },
+            })
+            assert.equals(2, #soundCalls)
+            assert.equals("apply.ogg", soundCalls[1].sound)
+            assert.equals("Added", soundCalls[1].trigger)
+            assert.equals("gone.ogg", soundCalls[2].sound)
+            assert.equals("Removed", soundCalls[2].trigger)
+
+            local removedIds = {}
+            Aura.RemoveAuraSound = function(id)
+                removedIds[#removedIds + 1] = id
+                return true
+            end
+            frame:SetAuraSlots(nil)
+            assert.equals(2, #removedIds)
+            local removed = {}
+            for i = 1, #removedIds do
+                removed[removedIds[i]] = true
+            end
+            assert.is_true(removed[soundCalls[1].id])
+            assert.is_true(removed[soundCalls[2].id])
+        end)
+
+        it("registers removeSound without an apply sound", function()
+            local frame = NewCallout()
+            frame:RegisterAuraSlot({
+                key = "only-remove",
+                spellID = 7,
+                message = "Gone",
+                removeSound = 566558,
+            })
+            assert.equals(1, #soundCalls)
+            assert.equals(566558, soundCalls[1].sound)
+            assert.equals("Removed", soundCalls[1].trigger)
+        end)
+
         it("defers aura slot registration while in combat lockdown and flushes once on combat leave", function()
             local frame = NewCallout()
             Combat.inCombat = true
@@ -1015,6 +1092,94 @@ describe("CalloutMessage", function()
             assert.is_false(frame.shown)
         end)
 
+        it("does not bind application count unless showStacks is true", function()
+            local frame = NewCallout()
+            frame:RegisterAuraSlot({ key = "plain", spellID = 1, message = "Move" })
+            local button = createdContainers[1].slots.plain.button
+            assert.equals(0, #button.applicationCalls)
+            assert.equals(8, #labels)
+        end)
+
+        it("binds SetApplicationCount and styles the leading stack label", function()
+            local frame = NewCallout()
+            frame:RegisterAuraSlot({
+                key = "stacks",
+                spellID = 42,
+                message = "Eat",
+                showStacks = true,
+            })
+
+            local button = createdContainers[1].slots.stacks.button
+            assert.equals(1, #button.applicationCalls)
+            local stackLabel = button.applicationCalls[1].label
+            assert.equals("fake-x", button.applicationCalls[1].options.formatter)
+            assert.is_true(stackLabel == labels[9])
+            assert.equals("RIGHT", stackLabel.justifyH)
+            assert.equals("MIDDLE", stackLabel.justifyV)
+            assert.equals("Fonts\\skurri.ttf", stackLabel.font.path)
+            assert.equals(53, stackLabel.font.size)
+            assert.equals("THICKOUTLINE", stackLabel.font.flags)
+            local mix = 0.55
+            assert.equals(0.945 + (1 - 0.945) * mix, stackLabel.color.r)
+            assert.equals(0.643 + (1 - 0.643) * mix, stackLabel.color.g)
+            assert.equals(0.267 + (1 - 0.267) * mix, stackLabel.color.b)
+            assert.equals(1, stackLabel.color.a)
+            assert.is_true(stackLabel.anchor.relativeTo == labels[7])
+            assert.equals("RIGHT", stackLabel.anchor.point)
+            assert.equals("LEFT", stackLabel.anchor.relativePoint)
+
+            ns.CalloutMessage.SetAppearance({
+                scale = 1,
+                fontPath = "Fonts\\FRIZQT__.TTF",
+                fontSize = 44,
+                fontColor = { r = 0.2, g = 0.8, b = 0.4 },
+            })
+            assert.equals("Fonts\\skurri.ttf", stackLabel.font.path)
+            assert.equals(53, stackLabel.font.size)
+            assert.equals("THICKOUTLINE", stackLabel.font.flags)
+            assert.equals(1, #button.applicationCalls)
+            assert.equals(0.2 + (1 - 0.2) * mix, stackLabel.color.r)
+            assert.equals(0.8 + (1 - 0.8) * mix, stackLabel.color.g)
+            assert.equals(0.4 + (1 - 0.4) * mix, stackLabel.color.b)
+        end)
+
+        it("overlays stacks on the compact icon instead of taking left text width", function()
+            local frame = NewCallout()
+            frame:RegisterAuraSlot({
+                key = "icon-stacks",
+                spellID = 99,
+                message = "Eat",
+                showIcon = true,
+                showStacks = true,
+            })
+
+            local button = createdContainers[1].slots["icon-stacks"].button
+            local stackLabel = button.applicationCalls[1].label
+            assert.is_true(stackLabel.anchor.relativeTo == button.Icon)
+            assert.equals("BOTTOMRIGHT", stackLabel.anchor.point)
+            assert.equals("BOTTOMRIGHT", stackLabel.anchor.relativePoint)
+        end)
+
+        it("previews sample stacks when the first aura slot has showStacks", function()
+            local frame = NewCallout()
+            frame:RegisterAuraSlot({
+                key = "preview-stacks",
+                spellID = 7,
+                message = "Spread",
+                showStacks = true,
+            })
+            local labelCountAfterReg = #labels
+            frame:ShowPreview("Main", 5, true)
+            assert.equals(labelCountAfterReg + 3, #labels)
+            local previewStack = labels[labelCountAfterReg + 3]
+            assert.equals("×3", previewStack.text)
+            local mix = 0.55
+            assert.equals(0.945 + (1 - 0.945) * mix, previewStack.color.r)
+            assert.equals(0.643 + (1 - 0.643) * mix, previewStack.color.g)
+            assert.equals(0.267 + (1 - 0.267) * mix, previewStack.color.b)
+            assert.equals("Fonts\\skurri.ttf", previewStack.font.path)
+        end)
+
         it("Bind syncs auraSlots and getAuraSlots on Create and out-of-combat Update", function()
             local dynamicSlots = {
                 { key = "s1", spellID = 777, message = "Soak" },
@@ -1039,6 +1204,47 @@ describe("CalloutMessage", function()
             bound.Update()
             assert.is_false(createdContainers[1].slotEnabled.s1)
             assert.is_true(createdContainers[1].slotEnabled.s2)
+        end)
+
+        it("passes candidateFilters through and expands spellID sugar; skips AddAuraSound without spellID", function()
+            local filters = {
+                isBossAura = true,
+                isBossOrRoleAura = true,
+            }
+            local frame = NewCallout()
+            frame:SetAuraSlots({
+                {
+                    key = "precise",
+                    candidateFilters = filters,
+                    message = "Spread",
+                    sound = 567394,
+                    removeSound = "gone.ogg",
+                },
+                {
+                    key = "sugar",
+                    spellID = 123456,
+                    message = "Soak",
+                    sound = 567394,
+                },
+            })
+
+            local container = createdContainers[1]
+            assert.equals(2, container.addCalls)
+            assert.equals("precise", container.addOrder[1])
+            assert.equals("sugar", container.addOrder[2])
+            assert.equals(filters, container.slots.precise.options.candidateFilters)
+            assert.is_nil(container.slots.precise.options.candidateFilters.includeSpellIDs)
+            assert.is_true(container.slots.sugar.options.candidateFilters.includeSpellIDs[123456])
+            assert.equals(1, #soundCalls)
+            assert.equals(123456, soundCalls[1].spellId)
+            assert.equals(567394, soundCalls[1].sound)
+        end)
+
+        it("rejects slots that provide neither candidateFilters nor spellID", function()
+            local frame = NewCallout()
+            assert.is_false(pcall(function()
+                frame:RegisterAuraSlot({ key = "bad", message = "Nope" })
+            end))
         end)
     end)
 end)

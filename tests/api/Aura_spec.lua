@@ -98,6 +98,23 @@ describe("Aura production options", function()
         assert.equals(1, breakpoints[1].min)
     end)
 
+    it("formats callout application counts as x%d with min 1", function()
+        local breakpoints
+        C_StringUtil = {
+            CreateNumericRuleFormatter = function()
+                return {
+                    SetBreakpoints = function(_, points)
+                        breakpoints = points
+                    end,
+                }
+            end,
+        }
+        local options = Load().GetCalloutApplicationCountOptions()
+        assert(options.formatter)
+        assert.equals("×%d", breakpoints[1].format)
+        assert.equals(1, breakpoints[1].min)
+    end)
+
     it("builds callout duration text options with tenths under 10s and whole seconds at 10s+", function()
         local breakpoints
         Enum = { NumericRuleFormatRounding = { Down = "down" } }
@@ -146,5 +163,11 @@ describe("Aura production options", function()
 
         Aura.RemoveAuraSound(id)
         assert.equals(42, removedId)
+
+        Enum = { UnitAuraSoundTrigger = { Added = 0, Removed = 2 } }
+        id = Aura.AddAuraSound(130, "gone.ogg", "player", Aura.SOUND_TRIGGER_REMOVED)
+        assert.equals(2, calledTrigger)
+        assert.equals("gone.ogg", calledInfo.soundFileName)
+        assert.equals(42, id)
     end)
 end)

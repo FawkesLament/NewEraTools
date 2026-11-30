@@ -118,6 +118,7 @@ end
 local durationTextOptions
 local calloutDurationTextOptions
 local applicationCountOptions
+local calloutApplicationCountOptions
 
 ---Loads Blizzard's AuraContainer UI package when needed.
 ---@return boolean
@@ -297,13 +298,33 @@ function Aura.CanModifyAuraSounds()
     return true
 end
 
+Aura.SOUND_TRIGGER_ADDED = "Added"
+Aura.SOUND_TRIGGER_REMOVED = "Removed"
+
+---@param trigger string|nil
+---@return number
+local function ResolveSoundTrigger(trigger)
+    local enum = Enum and Enum.UnitAuraSoundTrigger
+    if trigger == Aura.SOUND_TRIGGER_REMOVED then
+        if enum and enum.Removed ~= nil then
+            return enum.Removed
+        end
+        return 2
+    end
+    if enum and enum.Added ~= nil then
+        return enum.Added
+    end
+    return 0
+end
+
 ---Registers an engine-managed aura sound when C_UnitAuras.AddAuraSound is available.
 ---In WoW 12.1+, `sound` is a FileDataID (number) or sound file path (string), not a SoundKitID.
 ---@param spellId integer
 ---@param sound string|integer
 ---@param unitToken string|nil  Defaults to "player".
+---@param trigger string|nil  `Aura.SOUND_TRIGGER_ADDED` (default) or `Aura.SOUND_TRIGGER_REMOVED`.
 ---@return integer|nil auraSoundID
-function Aura.AddAuraSound(spellId, sound, unitToken)
+function Aura.AddAuraSound(spellId, sound, unitToken, trigger)
     if type(spellId) ~= "number" or (type(sound) ~= "string" and type(sound) ~= "number") then
         return nil
     end
@@ -313,7 +334,6 @@ function Aura.AddAuraSound(spellId, sound, unitToken)
     if not Aura.CanModifyAuraSounds() then
         return nil
     end
-    local trigger = Enum and Enum.UnitAuraSoundTrigger and Enum.UnitAuraSoundTrigger.Added or 0
     local soundInfo = {
         unitToken = unitToken or Aura.UNIT_PLAYER,
         spellID = spellId,
@@ -325,7 +345,7 @@ function Aura.AddAuraSound(spellId, sound, unitToken)
     else
         soundInfo.soundFileName = sound
     end
-    local ok, auraSoundID = pcall(C_UnitAuras.AddAuraSound, trigger, soundInfo)
+    local ok, auraSoundID = pcall(C_UnitAuras.AddAuraSound, ResolveSoundTrigger(trigger), soundInfo)
     if not ok or type(auraSoundID) ~= "number" then
         return nil
     end
@@ -368,14 +388,15 @@ end
 ---Always-show integer formatter so stack count 1 is visible (native default hides ≤1).
 ---`auraData.applications` is 0 for a single stack (and for non-stacking auras). An unclamped
 ---`%d` formatter therefore prints "0"; `min` raises that to 1 without changing 2+.
+---@param format string
 ---@return table|nil
-local function BuildApplicationCountFormatter()
+local function BuildApplicationCountFormatter(format)
     if not (C_StringUtil and C_StringUtil.CreateNumericRuleFormatter) then
         return nil
     end
     local formatter = C_StringUtil.CreateNumericRuleFormatter()
     local ok = pcall(formatter.SetBreakpoints, formatter, {
-        { threshold = 0, format = "%d", step = 1, min = 1 },
+        { threshold = 0, format = format, step = 1, min = 1 },
     })
     if not ok then
         return nil
@@ -387,8 +408,18 @@ end
 ---@return table
 function Aura.GetApplicationCountOptions()
     if applicationCountOptions == nil then
-        local formatter = BuildApplicationCountFormatter()
+        local formatter = BuildApplicationCountFormatter("%d")
         applicationCountOptions = formatter and { formatter = formatter } or {}
     end
     return applicationCountOptions
+end
+
+---Options for CalloutMessage AuraButton:SetApplicationCount (`×3`, always-show min 1).
+---@return table
+function Aura.GetCalloutApplicationCountOptions()
+    if calloutApplicationCountOptions == nil then
+        local formatter = BuildApplicationCountFormatter("×%d")
+        calloutApplicationCountOptions = formatter and { formatter = formatter } or {}
+    end
+    return calloutApplicationCountOptions
 end

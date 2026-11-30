@@ -12,21 +12,28 @@ local PULSE_DURATION = Internal.PULSE_DURATION
 local PULSE_PEAK_SCALE = Internal.PULSE_PEAK_SCALE
 local ResolveAppearance = Internal.ResolveAppearance
 local SetHorizontalBlackGradient = Internal.SetHorizontalBlackGradient
+local GetStackCountColor = Internal.GetStackCountColor
 
 local PREVIEW_SAMPLE_TIMER = "8.0"
+-- Matches Aura.GetCalloutApplicationCountOptions (`×%d`, min 1).
+local PREVIEW_SAMPLE_STACKS = "×3"
+local STACK_FONT_SCALE = 0.95
 -- Wide enough that callout text is never clipped horizontally while height clips
 -- any second stacked AuraGroup cleanly above the single visible aura row.
 local CLIP_WIDTH = 1600
 
 ---@class CalloutMessageAuraSlot
 ---@field key string
----@field spellID number
----@field filter "HARMFUL"|"HELPFUL"|nil
+---@field filter "HARMFUL"|"HELPFUL"|nil -- Defaults to "HARMFUL"
+---@field candidateFilters table|nil -- Heuristic filter table passed through to AddAuraSlot (takes priority over spellID)
+---@field spellID number|nil -- Optional sugar; without candidateFilters becomes { includeSpellIDs = { [spellID] = true } }. Sounds still require a numeric spellID
 ---@field message string
 ---@field color RgbColor|nil
 ---@field appendTimer boolean|nil
 ---@field showIcon boolean|nil
----@field sound string|number|nil
+---@field showStacks boolean|nil -- Defaults to false; when true, shows the engine-managed stack count to the left of the message
+---@field sound string|number|nil -- Played when the aura is applied (engine-managed; requires a numeric spellID)
+---@field removeSound string|number|nil -- Played when the aura drops (engine-managed; requires a numeric spellID)
 
 ---@class CalloutMessageAuraTrackOptions
 ---@field parent Frame|nil
@@ -84,6 +91,24 @@ local function GetDurationTextOptions()
     return {}
 end
 
+---@return table
+local function GetApplicationCountOptions()
+    local aura = AuraApi()
+    if aura and type(aura.GetCalloutApplicationCountOptions) == "function" then
+        return aura.GetCalloutApplicationCountOptions() or {}
+    end
+    if aura and type(aura.GetApplicationCountOptions) == "function" then
+        return aura.GetApplicationCountOptions() or {}
+    end
+    return {}
+end
+
+---@param messageFontSize number
+---@return number
+local function StackFontSize(messageFontSize)
+    return math.max(12, math.floor(messageFontSize * STACK_FONT_SCALE + 0.5))
+end
+
 ---@param spellID number
 ---@return table
 local function BuildCandidateFilters(spellID)
@@ -94,6 +119,37 @@ local function BuildCandidateFilters(spellID)
     return {
         includeSpellIDs = { [spellID] = true },
     }
+end
+
+---Pass through explicit filters; otherwise wrap spellID as includeSpellIDs sugar.
+---@param slot CalloutMessageAuraSlot
+---@return table
+local function SlotCandidateFilters(slot)
+    if type(slot.candidateFilters) == "table" then
+        return slot.candidateFilters
+    end
+    return BuildCandidateFilters(slot.spellID)
+end
+
+---@param applied { spellID: number|nil, candidateFilters: table|nil }
+---@param slot CalloutMessageAuraSlot
+---@return boolean
+local function CandidateFiltersChanged(applied, slot)
+    if type(slot.candidateFilters) == "table" then
+        return applied.candidateFilters ~= slot.candidateFilters
+    end
+    -- spellID sugar rebuilds a new table each time; only a spellID change (or leaving
+    -- an explicit-filters slot) should push a new map to the container.
+    return applied.spellID ~= slot.spellID or type(applied.candidateFilters) == "table"
+end
+
+---@param slot CalloutMessageAuraSlot
+---@return table|nil
+local function AppliedCandidateFilters(slot)
+    if type(slot.candidateFilters) == "table" then
+        return slot.candidateFilters
+    end
+    return nil
 end
 
 ---@return unknown|nil sortMethod
@@ -126,17 +182,23 @@ end
 local function NormalizeSlot(slot)
     assert(type(slot) == "table", "CalloutMessage aura slot must be a table")
     assert(type(slot.key) == "string" and slot.key ~= "", "CalloutMessage aura slot requires a non-empty key")
-    assert(type(slot.spellID) == "number", "CalloutMessage aura slot requires a numeric spellID")
+    assert(
+        type(slot.candidateFilters) == "table" or type(slot.spellID) == "number",
+        "CalloutMessage aura slot requires candidateFilters or a numeric spellID"
+    )
     assert(type(slot.message) == "string", "CalloutMessage aura slot requires a string message")
     return {
         key = slot.key,
         spellID = slot.spellID,
+        candidateFilters = AppliedCandidateFilters(slot),
         filter = slot.filter or "HARMFUL",
         message = slot.message,
         color = slot.color,
         appendTimer = slot.appendTimer ~= false,
         showIcon = slot.showIcon == true,
+        showStacks = slot.showStacks == true,
         sound = slot.sound,
+        removeSound = slot.removeSound,
     }
 end
 
@@ -228,11 +290,11 @@ local function CreateAuraTrack(hostFrame, options)
     local slotsByKey = {}
     ---@type string[]
     local slotOrder = {}
-    ---@type table<string, { spellID: number, filter: string, enabled: boolean, isGroup: boolean }>
+    ---@type table<string, { spellID: number|nil, candidateFilters: table|nil, filter: string, enabled: boolean, isGroup: boolean }>
     local appliedSlots = {}
     ---@type table<string, table>
     local buttonsByKey = {}
-    ---@type table<number, integer>
+    ---@type table<number, table<string, { id: integer, sound: string|number }>>
     local registeredSounds = {}
 
     local pendingSync = false
@@ -263,6 +325,39 @@ local function CreateAuraTrack(hostFrame, options)
     end
 
     ---@param visual table
+    ---@return FontString
+    local function EnsureStackLabel(visual)
+        if visual.stackLabel then
+            return visual.stackLabel
+        end
+        local stackLabel = Widgets.CreateLabel(visual.frame, font)
+        stackLabel:SetJustifyH("RIGHT")
+        stackLabel:SetJustifyV("MIDDLE")
+        stackLabel:SetWordWrap(false)
+        visual.stackLabel = stackLabel
+        return stackLabel
+    end
+
+    ---@param visual table
+    ---@param slot CalloutMessageAuraSlot
+    local function BindApplicationCount(visual, slot)
+        if slot.showStacks ~= true or visual.stacksTextBound then
+            return
+        end
+        local button = visual.frame
+        if type(button.SetApplicationCount) ~= "function" or not visual.stackLabel then
+            return
+        end
+        if not CanAccessObject(button) then
+            return
+        end
+        local ok = pcall(button.SetApplicationCount, button, visual.stackLabel, GetApplicationCountOptions())
+        if ok then
+            visual.stacksTextBound = true
+        end
+    end
+
+    ---@param visual table
     ---@param slot CalloutMessageAuraSlot
     ---@param fontPath string
     ---@param messageFontSize number
@@ -273,6 +368,8 @@ local function CreateAuraTrack(hostFrame, options)
     local function LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor, isPreview)
         local showTimer = slot.appendTimer ~= false
         local showIcon = slot.showIcon == true and visual.icon ~= nil
+        local showStacks = slot.showStacks == true
+        local overlayStacks = showStacks and showIcon
         local color = slot.color or fontColor
 
         visual.messageLabel:SetFont(fontPath, messageFontSize, flags)
@@ -298,11 +395,15 @@ local function CreateAuraTrack(hostFrame, options)
         local iconGap = showIcon and math.max(6, math.floor(layoutSize * 0.16 + 0.5)) or 0
         local iconBlock = showIcon and (iconSize + iconGap) or 0
         local timerBlock = showTimer and (gap + timerSlotWidth) or 0
-        local totalContentWidth = iconBlock + msgWidth + timerBlock
+        local stackFontSize = StackFontSize(messageFontSize)
+        local stackGap = math.max(6, math.floor(layoutSize * 0.16 + 0.5))
+        local stackSlotWidth = math.floor(stackFontSize * 2.2 + 0.5)
+        local stackBlock = (showStacks and not overlayStacks) and (stackSlotWidth + stackGap) or 0
+        local totalContentWidth = stackBlock + iconBlock + msgWidth + timerBlock
         local bgHalfWidth = math.max(120, math.floor(totalContentWidth * 0.5 + layoutSize * 1.2))
         local bgHeight = math.max(32, math.floor(layoutSize * 1.35 + 0.5))
 
-        local msgCenterOffsetX = math.floor((iconBlock - timerBlock) * 0.5 + 0.5)
+        local msgCenterOffsetX = math.floor((stackBlock + iconBlock - timerBlock) * 0.5 + 0.5)
         visual.messageLabel:ClearAllPoints()
         visual.messageLabel:SetPoint("CENTER", visual.frame, "CENTER", msgCenterOffsetX, 0)
 
@@ -327,6 +428,27 @@ local function CreateAuraTrack(hostFrame, options)
                     visual.icon:SetAlpha(0)
                 end
             end
+        end
+
+        if showStacks then
+            local stackLabel = EnsureStackLabel(visual)
+            stackLabel:SetFont(timerFontPath, stackFontSize, flags)
+            stackLabel:SetTextColor(GetStackCountColor(color))
+            stackLabel:SetShadowColor(0, 0, 0, 0.85)
+            stackLabel:SetShadowOffset(2, -2)
+            stackLabel:ClearAllPoints()
+            if overlayStacks then
+                stackLabel:SetPoint("BOTTOMRIGHT", visual.icon, "BOTTOMRIGHT", 0, 0)
+            else
+                stackLabel:SetWidth(stackSlotWidth)
+                stackLabel:SetPoint("RIGHT", visual.messageLabel, "LEFT", -stackGap, 0)
+            end
+            if isPreview then
+                stackLabel:SetText(PREVIEW_SAMPLE_STACKS)
+            end
+            stackLabel:Show()
+        elseif visual.stackLabel then
+            visual.stackLabel:Hide()
         end
 
         if showTimer then
@@ -404,6 +526,7 @@ local function CreateAuraTrack(hostFrame, options)
             timerLabel = timerLabel,
             icon = button.Icon or button.icon,
             durationTextBound = false,
+            stacksTextBound = false,
         }
         buttonsByKey[key] = visual
 
@@ -417,6 +540,7 @@ local function CreateAuraTrack(hostFrame, options)
                     visual.durationTextBound = true
                 end
             end
+            BindApplicationCount(visual, slot)
             AttachPandemicPulse(button, timerLabel)
         end
     end
@@ -494,6 +618,33 @@ local function CreateAuraTrack(hostFrame, options)
         end
     end
 
+    local SOUND_TRIGGER_ADDED = "Added"
+    local SOUND_TRIGGER_REMOVED = "Removed"
+    local SOUND_TRIGGERS = { SOUND_TRIGGER_ADDED, SOUND_TRIGGER_REMOVED }
+
+    ---@return table<number, table<string, string|number>>
+    local function DesiredSounds()
+        local desired = {}
+        for i = 1, #slotOrder do
+            local slot = slotsByKey[slotOrder[i]]
+            -- C_UnitAuras.AddAuraSound requires a numeric spellID; heuristic-only slots skip.
+            if slot and type(slot.spellID) == "number" then
+                local entry = desired[slot.spellID]
+                if not entry then
+                    entry = {}
+                    desired[slot.spellID] = entry
+                end
+                if slot.sound ~= nil and entry[SOUND_TRIGGER_ADDED] == nil then
+                    entry[SOUND_TRIGGER_ADDED] = slot.sound
+                end
+                if slot.removeSound ~= nil and entry[SOUND_TRIGGER_REMOVED] == nil then
+                    entry[SOUND_TRIGGER_REMOVED] = slot.removeSound
+                end
+            end
+        end
+        return desired
+    end
+
     SyncSounds = function()
         pendingSoundSync = false
         local aura = AuraApi()
@@ -502,41 +653,62 @@ local function CreateAuraTrack(hostFrame, options)
             return
         end
         local canModify = type(aura.CanModifyAuraSounds) ~= "function" or aura.CanModifyAuraSounds()
-        local activeSpells = {}
-        for i = 1, #slotOrder do
-            local slot = slotsByKey[slotOrder[i]]
-            if slot and slot.sound ~= nil then
-                activeSpells[slot.spellID] = slot
-            end
-        end
+        local desired = DesiredSounds()
+        local triggerAdded = aura.SOUND_TRIGGER_ADDED or SOUND_TRIGGER_ADDED
+        local triggerRemoved = aura.SOUND_TRIGGER_REMOVED or SOUND_TRIGGER_REMOVED
+        local triggerNames = {
+            [SOUND_TRIGGER_ADDED] = triggerAdded,
+            [SOUND_TRIGGER_REMOVED] = triggerRemoved,
+        }
 
         local deferred = false
-        for spellID, soundID in pairs(registeredSounds) do
-            if not activeSpells[spellID] then
+        for spellID, byTrigger in pairs(registeredSounds) do
+            local wanted = desired[spellID]
+            local stale = {}
+            for trigger, rec in pairs(byTrigger) do
+                local nextSound = wanted and wanted[trigger]
+                if nextSound == nil or nextSound ~= rec.sound then
+                    stale[#stale + 1] = trigger
+                end
+            end
+            for i = 1, #stale do
+                local trigger = stale[i]
+                local rec = byTrigger[trigger]
                 if not canModify then
                     deferred = true
                 elseif type(aura.RemoveAuraSound) == "function" then
-                    if aura.RemoveAuraSound(soundID) then
-                        registeredSounds[spellID] = nil
+                    if aura.RemoveAuraSound(rec.id) then
+                        byTrigger[trigger] = nil
                     else
                         deferred = true
                     end
                 else
-                    registeredSounds[spellID] = nil
+                    byTrigger[trigger] = nil
                 end
+            end
+            if next(byTrigger) == nil then
+                registeredSounds[spellID] = nil
             end
         end
 
-        for spellID, slot in pairs(activeSpells) do
-            if registeredSounds[spellID] == nil then
-                if not canModify then
-                    deferred = true
-                elseif type(aura.AddAuraSound) == "function" then
-                    local soundID = aura.AddAuraSound(spellID, slot.sound, "player")
-                    if soundID ~= nil then
-                        registeredSounds[spellID] = soundID
-                    else
-                        deferred = true
+        for i = 1, #SOUND_TRIGGERS do
+            local trigger = SOUND_TRIGGERS[i]
+            for spellID, wanted in pairs(desired) do
+                local sound = wanted[trigger]
+                if sound ~= nil then
+                    local byTrigger = registeredSounds[spellID]
+                    if byTrigger == nil or byTrigger[trigger] == nil then
+                        if not canModify then
+                            deferred = true
+                        elseif type(aura.AddAuraSound) == "function" then
+                            local soundID = aura.AddAuraSound(spellID, sound, "player", triggerNames[trigger])
+                            if soundID ~= nil then
+                                registeredSounds[spellID] = registeredSounds[spellID] or {}
+                                registeredSounds[spellID][trigger] = { id = soundID, sound = sound }
+                            else
+                                deferred = true
+                            end
+                        end
                     end
                 end
             end
@@ -606,7 +778,7 @@ local function CreateAuraTrack(hostFrame, options)
                     local ok = pcall(function()
                         target:AddAuraGroup(slot.key, slot.filter, {
                             maxFrameCount = 1,
-                            candidateFilters = BuildCandidateFilters(slot.spellID),
+                            candidateFilters = SlotCandidateFilters(slot),
                             sortMethod = sortMethod,
                             sortDirection = sortDirection,
                             initializeFrame = function(button)
@@ -617,6 +789,7 @@ local function CreateAuraTrack(hostFrame, options)
                     if ok then
                         appliedSlots[key] = {
                             spellID = slot.spellID,
+                            candidateFilters = AppliedCandidateFilters(slot),
                             filter = slot.filter,
                             enabled = true,
                             isGroup = true,
@@ -626,7 +799,7 @@ local function CreateAuraTrack(hostFrame, options)
                     local auraButton
                     local ok = pcall(function()
                         auraButton = target:AddAuraSlot(slot.key, slot.filter, {
-                            candidateFilters = BuildCandidateFilters(slot.spellID),
+                            candidateFilters = SlotCandidateFilters(slot),
                             sortMethod = sortMethod,
                             sortDirection = sortDirection,
                             initializeFrame = function(button)
@@ -640,6 +813,7 @@ local function CreateAuraTrack(hostFrame, options)
                         end
                         appliedSlots[key] = {
                             spellID = slot.spellID,
+                            candidateFilters = AppliedCandidateFilters(slot),
                             filter = slot.filter,
                             enabled = true,
                             isGroup = false,
@@ -655,13 +829,15 @@ local function CreateAuraTrack(hostFrame, options)
                     end
                     applied.filter = slot.filter
                 end
-                if applied.spellID ~= slot.spellID then
+                if CandidateFiltersChanged(applied, slot) then
+                    local filters = SlotCandidateFilters(slot)
                     if applied.isGroup and target.SetAuraGroupCandidateFilters then
-                        pcall(target.SetAuraGroupCandidateFilters, target, key, BuildCandidateFilters(slot.spellID))
+                        pcall(target.SetAuraGroupCandidateFilters, target, key, filters)
                     elseif not applied.isGroup and target.SetAuraSlotCandidateFilters then
-                        pcall(target.SetAuraSlotCandidateFilters, target, key, BuildCandidateFilters(slot.spellID))
+                        pcall(target.SetAuraSlotCandidateFilters, target, key, filters)
                     end
                     applied.spellID = slot.spellID
+                    applied.candidateFilters = AppliedCandidateFilters(slot)
                 end
                 if not applied.enabled then
                     if applied.isGroup and target.SetAuraGroupEnabled then
@@ -698,6 +874,7 @@ local function CreateAuraTrack(hostFrame, options)
                             visual.durationTextBound = true
                         end
                     end
+                    BindApplicationCount(visual, slot)
                 end
             end
         end

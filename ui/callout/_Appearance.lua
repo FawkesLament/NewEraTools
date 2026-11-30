@@ -140,6 +140,19 @@ local function GetSecondaryMessageColor(fontColor)
     return r, g, b, a
 end
 
+---@param fontColor RgbColor
+---@return number, number, number, number
+local function GetStackCountColor(fontColor)
+    local r = fontColor.r or 1
+    local g = fontColor.g or 1
+    local b = fontColor.b or 1
+    local a = fontColor.a or 1
+
+    -- Mix 55% toward white: keep hue, lift value, drop saturation.
+    local mix = 0.55
+    return r + (1 - r) * mix, g + (1 - g) * mix, b + (1 - b) * mix, a
+end
+
 ---@param size number
 ---@param rowScale number
 ---@return number
@@ -164,5 +177,6 @@ Internal.ResolveAppearance = ResolveAppearance
 Internal.SetHorizontalBlackGradient = SetHorizontalBlackGradient
 Internal.GetStageColor = GetStageColor
 Internal.GetSecondaryMessageColor = GetSecondaryMessageColor
+Internal.GetStackCountColor = GetStackCountColor
 Internal.ScaledFontSize = ScaledFontSize
 Internal.TimerDisplay = TimerDisplay

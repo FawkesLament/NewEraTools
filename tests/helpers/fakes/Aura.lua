@@ -82,7 +82,10 @@ return function()
         return function() end
     end
 
-    function Aura.AddAuraSound(_spellId, _sound, _unitToken)
+    Aura.SOUND_TRIGGER_ADDED = "Added"
+    Aura.SOUND_TRIGGER_REMOVED = "Removed"
+
+    function Aura.AddAuraSound(_spellId, _sound, _unitToken, _trigger)
         nextSoundId = nextSoundId + 1
         return nextSoundId
     end
@@ -97,6 +100,10 @@ return function()
 
     function Aura.GetApplicationCountOptions()
         return { formatter = "fake" }
+    end
+
+    function Aura.GetCalloutApplicationCountOptions()
+        return { formatter = "fake-x" }
     end
 
     return Aura
