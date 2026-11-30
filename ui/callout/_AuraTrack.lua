@@ -109,6 +109,34 @@ local function StackFontSize(messageFontSize)
     return math.max(12, math.floor(messageFontSize * STACK_FONT_SCALE + 0.5))
 end
 
+-- Callout text is addon-owned. Size chrome from that string; do not measure
+-- AuraContainer FontStrings (their geometry is secret during encounters).
+---@param text string
+---@param fontSize number
+---@return number
+local function EstimateStringWidth(text, fontSize)
+    local n = 0
+    local i = 1
+    local len = #text
+    while i <= len do
+        local c = text:byte(i)
+        if c < 192 then
+            i = i + 1
+        elseif c < 224 then
+            i = i + 2
+        elseif c < 240 then
+            i = i + 3
+        else
+            i = i + 4
+        end
+        n = n + 1
+    end
+    if n <= 0 then
+        return 0
+    end
+    return math.floor(n * fontSize + 0.5)
+end
+
 ---@param spellID number
 ---@return table
 local function BuildCandidateFilters(spellID)
@@ -376,7 +404,8 @@ local function CreateAuraTrack(hostFrame, options)
         visual.messageLabel:SetTextColor(color.r or 1, color.g or 1, color.b or 1, color.a or 1)
         visual.messageLabel:SetShadowColor(0, 0, 0, 0.85)
         visual.messageLabel:SetShadowOffset(2, -2)
-        visual.messageLabel:SetText(messageFormat:format(slot.message))
+        local displayed = messageFormat:format(slot.message)
+        visual.messageLabel:SetText(displayed)
 
         local timerFontPath = DAMAGE_TEXT_FONT or STANDARD_TEXT_FONT
         visual.timerLabel:SetFont(timerFontPath, timerFontSize, flags)
@@ -387,7 +416,7 @@ local function CreateAuraTrack(hostFrame, options)
             visual.timerLabel:SetText(PREVIEW_SAMPLE_TIMER)
         end
 
-        local msgWidth = visual.messageLabel:GetStringWidth() or 0
+        local msgWidth = EstimateStringWidth(displayed, messageFontSize)
         local layoutSize = math.max(messageFontSize, timerFontSize)
         local gap = math.max(8, math.floor(layoutSize * 0.22 + 0.5))
         local timerSlotWidth = showTimer and math.floor(timerFontSize * 1.9 + 0.5) or 0

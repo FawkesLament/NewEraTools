@@ -25,6 +25,7 @@ local GHOST_CHASE_SPELL_ID = 1285911
 local VULNERABILITY_SPELL_ID = 1304033
 local ORB_CARRY_SPELL_ID = 1282403
 local SOAK_SPELL_ID = 1283489
+local COLLECT_SOULS_SPELL_ID = 1286837
 -- 20px icon + 8px gap + name; matches the nameplate card's two-column rhythm.
 local SPELL_ICON_SIZE = 20
 local SPELL_ICON_CROP = 0.08
@@ -326,12 +327,17 @@ local function BuildContent(content)
     end, L.COILED_ALTAR_GHOST_CHASE_REMINDER, GHOST_CHASE_SPELL_ID)
 
     local vulnerabilityRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local vulnerabilityCell = Layout.SplitRow(vulnerabilityRow, Spacing.MEDIUM)
+    local vulnerabilityCell, collectSoulsCell = Layout.SplitRow(vulnerabilityRow, Spacing.MEDIUM)
     AddReminderCheckbox(vulnerabilityCell, function()
         return CoiledAltar:IsVulnerabilityReminderEnabled()
     end, function(enabled)
         CoiledAltar:SetVulnerabilityReminderEnabled(enabled)
     end, L.COILED_ALTAR_VULNERABILITY_REMINDER, VULNERABILITY_SPELL_ID)
+    AddReminderCheckbox(collectSoulsCell, function()
+        return CoiledAltar:IsCollectSoulsReminderEnabled()
+    end, function(enabled)
+        CoiledAltar:SetCollectSoulsReminderEnabled(enabled)
+    end, L.COILED_ALTAR_COLLECT_SOULS_REMINDER, COLLECT_SOULS_SPELL_ID)
 
     ---@param cell Frame
     ---@param isEnabled fun(): boolean
@@ -635,6 +641,7 @@ function CoiledAltar:OnEnable()
         build = BuildContent,
     })
     self:ListenForEncounter()
+    self:ListenForCollectSouls()
     self:ListenForInterruptSync()
     ns.Api.Group.OnChanged(function()
         if syncInterruptAssignments then

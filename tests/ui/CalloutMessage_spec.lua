@@ -871,6 +871,36 @@ describe("CalloutMessage", function()
             assert.is_true(container.shown)
         end)
 
+        it("sizes aura chrome from the known callout string, not FontString metrics", function()
+            local innerCreate = ns.Widgets.CreateLabel
+            ns.Widgets.CreateLabel = function()
+                local label = innerCreate()
+                function label:GetStringWidth()
+                    return 50000
+                end
+                return label
+            end
+
+            local ok, err = pcall(function()
+                local frame = NewCallout()
+                frame:RegisterAuraSlot({
+                    key = "souls",
+                    spellID = 1286837,
+                    message = "快去吃魂",
+                    showStacks = true,
+                    appendTimer = true,
+                })
+            end)
+            ns.Widgets.CreateLabel = innerCreate
+            assert.is_true(ok, err)
+
+            local button = createdContainers[1].slots.souls.button
+            assert.is_true(type(button.width) == "number")
+            -- A 50000px FontString measurement would produce a ~50k-wide button.
+            assert.is_true(button.width < 2000)
+            assert.is_true(button.width > 200)
+        end)
+
         it("hides the native icon by default and propagates SetAppearance to aura buttons", function()
             local frame = NewCallout()
             frame:RegisterAuraSlot({

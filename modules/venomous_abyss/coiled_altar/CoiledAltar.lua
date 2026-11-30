@@ -45,6 +45,7 @@ local SIDE_BOTTOM = "bottom"
 ---@field soakP3First boolean
 ---@field soakP3Second boolean
 ---@field soakP3Third boolean
+---@field collectSouls boolean
 
 ---@class CoiledAltarSettings
 ---@field nameplateHint CoiledAltarNameplateHint
@@ -84,6 +85,8 @@ local CoiledAltar = ns.Modules.New("CoiledAltar", {
             soakP3First = false,
             soakP3Second = false,
             soakP3Third = false,
+            -- When true, collect-souls reminders are shown.
+            collectSouls = false,
         },
         nameplateHint = {
             -- When true, interrupt assignments are shown on nameplates.
@@ -197,6 +200,7 @@ local function SanitizeMechanicReminder(settings)
             soakP3First = false,
             soakP3Second = false,
             soakP3Third = false,
+            collectSouls = false,
         }
     end
     settings.enabled = nil
@@ -211,6 +215,7 @@ local function SanitizeMechanicReminder(settings)
     settings.soakP3First = settings.soakP3First == true
     settings.soakP3Second = settings.soakP3Second == true
     settings.soakP3Third = settings.soakP3Third == true
+    settings.collectSouls = settings.collectSouls == true
     return settings
 end
 
@@ -432,6 +437,21 @@ end
 ---@param enabled boolean
 function CoiledAltar:SetSoakP3ThirdReminderEnabled(enabled)
     SetSoakReminderEnabled(self, "soakP3Third", "p3Third", enabled)
+end
+
+---@return boolean
+function CoiledAltar:IsCollectSoulsReminderEnabled()
+    return self.db.mechanicReminder.collectSouls == true
+end
+
+---@param enabled boolean
+function CoiledAltar:SetCollectSoulsReminderEnabled(enabled)
+    enabled = enabled == true
+    if self.db.mechanicReminder.collectSouls == enabled then
+        return
+    end
+    self.db.mechanicReminder.collectSouls = enabled
+    Internals.SyncCollectSoulsCallout()
 end
 
 ---@return InterruptRotationTrackerAnchor

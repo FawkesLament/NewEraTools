@@ -376,15 +376,19 @@ describe("CoiledAltar mechanic reminder layout", function()
         local interruptCell, ghostCell = reminderRow.children[1], reminderRow.children[2]
         local interruptHint = interruptCell.children[2]
         local ghostHint = ghostCell.children[2]
+        local collectHint = reminder.content.children[2].children[2].children[2]
 
         assert.equals(100, interruptHint.width)
         assert.equals(100, ghostHint.width)
+        assert.equals(100, collectHint.width)
         assert.equals(ns.Assets.Sizes.CONTROL_ROW_HEIGHT, interruptHint.height)
 
         local interruptBox = boxes[1]
         local ghostBox = boxes[2]
+        local collectBox = boxes[4]
         local interruptAnchor = LeftAnchor(interruptBox)
         local ghostAnchor = LeftAnchor(ghostBox)
+        local collectAnchor = LeftAnchor(collectBox)
         assert(interruptAnchor, "interrupt checkbox is not LEFT-anchored")
         assert.equals("RIGHT", interruptAnchor.relativePoint)
         assert.equals(0, interruptAnchor.x)
@@ -396,6 +400,10 @@ describe("CoiledAltar mechanic reminder layout", function()
         assert.equals("RIGHT", ghostAnchor.relativePoint)
         assert.equals(0, ghostAnchor.x)
         assert(ghostAnchor.relativeTo == ghostHint, "ghost checkbox should sit to the right of the spell hint")
+        assert(collectAnchor, "collect-souls checkbox is not LEFT-anchored")
+        assert.equals("RIGHT", collectAnchor.relativePoint)
+        assert.equals(0, collectAnchor.x)
+        assert(collectAnchor.relativeTo == collectHint, "collect-souls checkbox should sit to the right of the spell hint")
     end)
 
     it("aligns the first-row second column with the nameplate card split", function()
@@ -458,8 +466,8 @@ describe("CoiledAltar mechanic reminder layout", function()
 
     it("preserves reminder saved-variable toggles from checkbox and spell-hint clicks", function()
         BuildPage()
-        local interruptBox, ghostBox, vulnBox, oddBox = boxes[1], boxes[2], boxes[3], boxes[4]
-        assert.equals(11, #boxes)
+        local interruptBox, ghostBox, vulnBox, collectSoulsBox, oddBox = boxes[1], boxes[2], boxes[3], boxes[4], boxes[5]
+        assert.equals(12, #boxes)
         assert.is_true(Module:IsInterruptReminderEnabled())
         assert.equals("function", type(interruptBox.scripts.OnClick))
         interruptBox:Click()
@@ -472,21 +480,23 @@ describe("CoiledAltar mechanic reminder layout", function()
         assert.is_true(Module:IsGhostChaseReminderEnabled())
         vulnBox:Click()
         assert.is_true(Module:IsVulnerabilityReminderEnabled())
+        collectSoulsBox:Click()
+        assert.is_true(Module:IsCollectSoulsReminderEnabled())
         oddBox:Click()
         assert.is_true(Module:IsOrbCarryOddReminderEnabled())
-        boxes[5]:Click()
-        assert.is_true(Module:IsOrbCarryEvenReminderEnabled())
         boxes[6]:Click()
-        assert.is_true(Module:IsOrbCarryP3ReminderEnabled())
+        assert.is_true(Module:IsOrbCarryEvenReminderEnabled())
         boxes[7]:Click()
-        assert.is_true(Module:IsSoakP1FirstReminderEnabled())
+        assert.is_true(Module:IsOrbCarryP3ReminderEnabled())
         boxes[8]:Click()
-        assert.is_true(Module:IsSoakP1SecondReminderEnabled())
+        assert.is_true(Module:IsSoakP1FirstReminderEnabled())
         boxes[9]:Click()
-        assert.is_true(Module:IsSoakP3FirstReminderEnabled())
+        assert.is_true(Module:IsSoakP1SecondReminderEnabled())
         boxes[10]:Click()
-        assert.is_true(Module:IsSoakP3SecondReminderEnabled())
+        assert.is_true(Module:IsSoakP3FirstReminderEnabled())
         boxes[11]:Click()
+        assert.is_true(Module:IsSoakP3SecondReminderEnabled())
+        boxes[12]:Click()
         assert.is_true(Module:IsSoakP3ThirdReminderEnabled())
     end)
 
