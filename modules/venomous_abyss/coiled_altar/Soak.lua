@@ -2,14 +2,12 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
 local CalloutManager = ns.CalloutManager
-local Timer = ns.Api.Timer
 local L = ns.L
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 
 local CALLOUT_SOURCE = "CoiledAltarSoak"
 local PHASE_P1 = "P1"
-local PHASE_P2 = "P2"
 local PHASE_P3 = "P3"
 
 local CAST_DEADLINE = 3.5
@@ -38,8 +36,6 @@ local PHASE_CASTS = {
 local presented = nil
 ---@type CoiledAltarSoakKind|nil
 local presentedKind = nil
----@type ResourceScope|nil
-local reminderScope = nil
 
 local function HidePresented()
     if presented then
@@ -75,18 +71,6 @@ local function IsKindEnabled(kind)
     return CoiledAltar:IsSoakP3ThirdReminderEnabled()
 end
 
-local function ResetReminderScope()
-    if reminderScope then
-        reminderScope:Dispose()
-    end
-    reminderScope = ns.ResourceScope.New()
-end
-
-local function CancelScheduledReminders()
-    ResetReminderScope()
-    HidePresented()
-end
-
 ---@param kind CoiledAltarSoakKind
 ---@param deadline number
 local function ShowReminder(kind, deadline)
@@ -104,56 +88,33 @@ local function ShowReminder(kind, deadline)
     })
 end
 
----@param phase CoiledAltarPhase
----@param phaseStart number
-local function SchedulePhase(phase, phaseStart)
-    local occurrences = PHASE_CASTS[phase]
-    if not occurrences or not reminderScope then
+---@param phaseCtx EncounterPhase
+local function SchedulePhase(phaseCtx)
+    local occurrences = PHASE_CASTS[phaseCtx.phase]
+    if not occurrences then
         return
     end
-    local now = Timer.GetTime()
+    phaseCtx.scope:Add(HidePresented)
+    local elapsed = phaseCtx:GetElapsed()
     for index = 1, #occurrences do
         local occurrence = occurrences[index]
-        local deadline = phaseStart + occurrence.castAt + CAST_DEADLINE
-        if deadline > now then
-            local delay = deadline - REMINDER_LEAD - now
-            if delay <= 0 then
-                ShowReminder(occurrence.kind, deadline)
-            else
-                local kind = occurrence.kind
-                reminderScope:After(delay, function()
-                    ShowReminder(kind, deadline)
-                end)
-            end
+        local deadlineElapsed = occurrence.castAt + CAST_DEADLINE
+        if deadlineElapsed > elapsed then
+            local kind = occurrence.kind
+            local deadline = phaseCtx:ToWallTime(deadlineElapsed)
+            phaseCtx:At(deadlineElapsed - REMINDER_LEAD, function()
+                ShowReminder(kind, deadline)
+            end)
         end
     end
 end
 
----@param phase CoiledAltarPhase
----@param at number
-local function OnPhaseChanged(phase, at)
-    if phase == PHASE_P2 then
-        CancelScheduledReminders()
-        return
-    end
-    if phase == PHASE_P3 then
-        CancelScheduledReminders()
-        SchedulePhase(PHASE_P3, at)
-    end
-end
-
----Owns this pull's phase-change hook and scheduled soak reminders until `scope` is disposed.
----@param scope ResourceScope
-function Internals.StartSoak(scope)
-    CancelScheduledReminders()
-    scope:Subscribe(Internals.PhaseDetector.OnChanged, OnPhaseChanged)
-    local phase = Internals.PhaseDetector.GetPhase()
-    local phaseStart = Internals.PhaseDetector.GetPhaseStartTime()
-    if phase == PHASE_P1 and phaseStart ~= nil then
-        SchedulePhase(PHASE_P1, phaseStart)
-    end
-    scope:Add(function()
-        CancelScheduledReminders()
-        reminderScope = nil
-    end)
+---Owns this pull's phase-scoped soak reminders until `pull.scope` is disposed.
+---@param pull EncounterPull
+---@param phases PhaseMachine
+function Internals.StartSoak(pull, phases)
+    HidePresented()
+    phases:OnEnter(PHASE_P1, SchedulePhase, { immediate = true })
+    phases:OnEnter(PHASE_P3, SchedulePhase)
+    pull.scope:Add(HidePresented)
 end

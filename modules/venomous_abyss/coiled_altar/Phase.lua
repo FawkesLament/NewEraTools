@@ -1,6 +1,7 @@
--- Encounter-local phase state machine for Coiled Altar. Queryable, with enter notifications; no UI.
+-- Coiled Altar phase transition rules backed by ns.PhaseMachine; no UI.
 local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
+local PhaseMachine = ns.PhaseMachine
 local EncounterTimeline = ns.Api.EncounterTimeline
 local Spell = ns.Api.Spell
 local Timer = ns.Api.Timer
@@ -21,76 +22,66 @@ local I2_CHANNEL_UNIT = "boss2"
 local Detector = {}
 Internals.PhaseDetector = Detector
 
----@type CoiledAltarPhase|nil
-local phase = nil
----@type number|nil
-local phaseStartTime = nil
+---@type PhaseMachine|nil
+local machine = nil
 ---@type number|nil
 local p3BatchStart = nil
 local p3BatchCount = 0
----@type fun(phase: CoiledAltarPhase, at: number)[]
-local changedListeners = {}
 
-local function ClearPhase()
-    phase = nil
-    phaseStartTime = nil
+local function Noop() end
+
+local function ClearState()
+    machine = nil
     p3BatchStart = nil
     p3BatchCount = 0
 end
 
-local function NotifyChanged()
-    for index = 1, #changedListeners do
-        changedListeners[index](phase, phaseStartTime)
-    end
+---@return PhaseMachine|nil
+function Detector.GetMachine()
+    return machine
 end
 
----@param nextPhase CoiledAltarPhase
----@param at number
-local function Enter(nextPhase, at)
-    phase = nextPhase
-    phaseStartTime = at
-    p3BatchStart = nil
-    p3BatchCount = 0
-    NotifyChanged()
-end
-
----Notifies after each phase enter. Does not fire when the pull is cleared.
----@param callback fun(phase: CoiledAltarPhase, at: number)
----@return fun()
-function Detector.OnChanged(callback)
-    assert(type(callback) == "function", "PhaseDetector.OnChanged requires a callback")
-    table.insert(changedListeners, callback)
-    local removed = false
-    return function()
-        if removed then
-            return
-        end
-        removed = true
-        for index, candidate in ipairs(changedListeners) do
-            if candidate == callback then
-                table.remove(changedListeners, index)
-                return
-            end
-        end
-    end
+---@return EncounterPhase|nil
+function Detector.GetCurrent()
+    return machine and machine:GetCurrent() or nil
 end
 
 ---@return CoiledAltarPhase|nil
 function Detector.GetPhase()
-    return phase
+    return machine and machine:GetPhase() or nil
 end
 
 ---@return number|nil
 function Detector.GetPhaseStartTime()
-    return phaseStartTime
+    return machine and machine:GetPhaseStartTime() or nil
 end
 
 ---@return number|nil
 function Detector.GetPhaseElapsed()
-    if phaseStartTime == nil then
-        return nil
+    return machine and machine:GetPhaseElapsed() or nil
+end
+
+---Subscribes to phase transitions on the active pull's PhaseMachine.
+---@param callback fun(current: EncounterPhase, previousPhase: string|nil)
+---@return fun()
+function Detector.OnChanged(callback)
+    assert(type(callback) == "function", "PhaseDetector.OnChanged requires a callback")
+    if not machine then
+        return Noop
     end
-    return Timer.GetTime() - phaseStartTime
+    return machine:OnChanged(callback)
+end
+
+---Subscribes to entering `phaseId` on the active pull's PhaseMachine.
+---@param phaseId CoiledAltarPhase
+---@param callback fun(current: EncounterPhase)
+---@param options PhaseEnterOptions|nil
+---@return fun()
+function Detector.OnEnter(phaseId, callback, options)
+    if not machine then
+        return Noop
+    end
+    return machine:OnEnter(phaseId, callback, options)
 end
 
 ---@return boolean
@@ -112,20 +103,26 @@ end
 
 ---@param eventInfo table|nil
 local function OnTimelineEventAdded(eventInfo)
-    if type(eventInfo) ~= "table" then
+    if not machine or type(eventInfo) ~= "table" then
         return
     end
     if eventInfo.source ~= EncounterTimeline.EVENT_SOURCE_ENCOUNTER then
         return
     end
+    local current = machine:GetCurrent()
+    if not current then
+        return
+    end
     local now = Timer.GetTime()
-    if phase == PHASE_P1 then
-        if eventInfo.duration == P2_DURATION and now - phaseStartTime >= P2_MIN_ELAPSED then
-            Enter(PHASE_P2, now)
+    if current.phase == PHASE_P1 then
+        if eventInfo.duration == P2_DURATION and current:GetElapsed() >= P2_MIN_ELAPSED then
+            p3BatchStart = nil
+            p3BatchCount = 0
+            machine:Enter(PHASE_P2, now)
         end
         return
     end
-    if phase ~= PHASE_I2 then
+    if current.phase ~= PHASE_I2 then
         return
     end
     if p3BatchStart == nil or now - p3BatchStart > P3_BATCH_WINDOW then
@@ -135,25 +132,33 @@ local function OnTimelineEventAdded(eventInfo)
         p3BatchCount = p3BatchCount + 1
     end
     if p3BatchCount >= P3_BATCH_SIZE then
-        Enter(PHASE_P3, now)
+        p3BatchStart = nil
+        p3BatchCount = 0
+        machine:Enter(PHASE_P3, now)
     end
 end
 
 local function OnBoss2ChannelStart()
-    if phase ~= PHASE_P2 then
+    if not machine or machine:GetPhase() ~= PHASE_P2 then
         return
     end
     if HasActiveEncounterEvent() then
         return
     end
-    Enter(PHASE_I2, Timer.GetTime())
+    p3BatchStart = nil
+    p3BatchCount = 0
+    machine:Enter(PHASE_I2, Timer.GetTime())
 end
 
----Owns this pull's phase state until `scope` is disposed.
----@param scope ResourceScope
-function Detector.Start(scope)
-    Enter(PHASE_P1, Timer.GetTime())
-    scope:Subscribe(EncounterTimeline.OnAnyEventAdded, OnTimelineEventAdded)
-    scope:Add(Spell.OnUnitChannelStart(I2_CHANNEL_UNIT, OnBoss2ChannelStart))
-    scope:Add(ClearPhase)
+---Starts Coiled Altar phase detection for `pull` and returns its pull-scoped `PhaseMachine`.
+---@param pull EncounterPull
+---@return PhaseMachine
+function Detector.Start(pull)
+    p3BatchStart = nil
+    p3BatchCount = 0
+    machine = PhaseMachine.New(pull, PHASE_P1)
+    pull.scope:Subscribe(EncounterTimeline.OnAnyEventAdded, OnTimelineEventAdded)
+    pull.scope:Add(Spell.OnUnitChannelStart(I2_CHANNEL_UNIT, OnBoss2ChannelStart))
+    pull.scope:Add(ClearState)
+    return machine
 end

@@ -29,14 +29,13 @@ end
 function CoiledAltar:ListenForEncounter()
     Internals.Encounter:Enable({
         onPullStart = function(pull)
-            local scope = pull.scope
-            Internals.PhaseDetector.Start(scope)
-            Internals.StartGhostChase(scope, pull.difficultyID)
-            Internals.StartOrbCarry(scope)
-            Internals.StartSoak(scope)
-            Internals.StartVulnerability(scope)
+            local phases = Internals.PhaseDetector.Start(pull)
+            Internals.StartGhostChase(pull, phases)
+            Internals.StartOrbCarry(pull, phases)
+            Internals.StartSoak(pull, phases)
+            Internals.StartVulnerability(pull, phases)
             if CoiledAltar:HasInterruptAssignments() then
-                Internals.InterruptStates.Start(scope, Internals.NotifyEncounterState)
+                Internals.InterruptStates.Start(pull.scope, Internals.NotifyEncounterState)
             end
         end,
         onPullEnd = function()

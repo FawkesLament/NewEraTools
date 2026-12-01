@@ -10,7 +10,6 @@ local CoiledAltar = ns.Modules.Get("CoiledAltar")
 
 local CALLOUT_SOURCE = "CoiledAltarOrbCarry"
 local PHASE_P1 = "P1"
-local PHASE_P2 = "P2"
 local PHASE_I2 = "I2"
 local PHASE_P3 = "P3"
 
@@ -36,8 +35,6 @@ local P3_ANCHORS = {
 local presented = nil
 ---@type CoiledAltarOrbCarryKind|nil
 local presentedKind = nil
----@type ResourceScope|nil
-local reminderScope = nil
 ---@type { duration: number, receivedAt: number }[]
 local pendingI2 = {}
 ---@type table<string, number>
@@ -108,18 +105,10 @@ local function IsKindEnabled(kind)
     return CoiledAltar:IsOrbCarryP3ReminderEnabled()
 end
 
-local function ResetReminderScope()
-    if reminderScope then
-        reminderScope:Dispose()
-    end
-    reminderScope = ns.ResourceScope.New()
-end
-
-local function CancelScheduledReminders()
+local function ResetPullState()
     pendingI2 = {}
     lastDeadlineByKey = {}
     p3Used = {}
-    ResetReminderScope()
     HidePresented()
 end
 
@@ -152,12 +141,13 @@ local function ShowReminder(kind, deadline)
     })
 end
 
+---@param phaseCtx EncounterPhase
 ---@param kind CoiledAltarOrbCarryKind
 ---@param duration number
 ---@param occurrenceKey string
 ---@param receivedAt number
-local function ScheduleReminder(kind, duration, occurrenceKey, receivedAt)
-    if not IsKindEnabled(kind) then
+local function ScheduleReminder(phaseCtx, kind, duration, occurrenceKey, receivedAt)
+    if not IsKindEnabled(kind) or phaseCtx.scope:IsDisposed() then
         return
     end
     local now = Timer.GetTime()
@@ -174,51 +164,50 @@ local function ScheduleReminder(kind, duration, occurrenceKey, receivedAt)
         ShowReminder(kind, deadline)
         return
     end
-    if not reminderScope then
-        return
-    end
-    reminderScope:After(delay, function()
+    phaseCtx.scope:After(delay, function()
         ShowReminder(kind, deadline)
     end)
 end
 
+---@param phaseCtx EncounterPhase
 ---@param duration number
-local function TryScheduleP1(duration)
+local function TryScheduleP1(phaseCtx, duration)
     local parity = Internals.MatchOrbCarryP1Wave(duration)
     if not parity then
         return
     end
-    ScheduleReminder(parity, duration, PHASE_P1 .. "-" .. parity, Timer.GetTime())
+    ScheduleReminder(phaseCtx, parity, duration, PHASE_P1 .. "-" .. parity, Timer.GetTime())
 end
 
+---@param phaseCtx EncounterPhase
 ---@param duration number
 ---@param receivedAt number
----@param p3StartTime number
-local function TryScheduleP3(duration, receivedAt, p3StartTime)
+local function TryScheduleP3(phaseCtx, duration, receivedAt)
     if not Internals.IsOrbCarryP3Duration(duration) then
         return
     end
-    local predictedTime = (receivedAt - p3StartTime) + duration
+    local predictedTime = (receivedAt - phaseCtx.startTime) * phaseCtx.rate + duration
     local anchorIndex = Internals.MatchOrbCarryP3Anchor(predictedTime)
     if not anchorIndex or p3Used[anchorIndex] then
         return
     end
     p3Used[anchorIndex] = true
-    ScheduleReminder("p3", duration, PHASE_P3 .. "-" .. tostring(anchorIndex), receivedAt)
+    ScheduleReminder(phaseCtx, "p3", duration, PHASE_P3 .. "-" .. tostring(anchorIndex), receivedAt)
 end
 
----@param p3StartTime number
-local function FlushPendingI2(p3StartTime)
+---@param phaseCtx EncounterPhase
+local function FlushPendingI2(phaseCtx)
     local candidates = pendingI2
     pendingI2 = {}
     for index = 1, #candidates do
         local candidate = candidates[index]
-        TryScheduleP3(candidate.duration, candidate.receivedAt, p3StartTime)
+        TryScheduleP3(phaseCtx, candidate.duration, candidate.receivedAt)
     end
 end
 
 ---@param eventInfo table|nil
-local function OnTimelineEventAdded(eventInfo)
+---@param phases PhaseMachine
+local function OnTimelineEventAdded(eventInfo, phases)
     if type(eventInfo) ~= "table" then
         return
     end
@@ -229,19 +218,19 @@ local function OnTimelineEventAdded(eventInfo)
     if type(duration) ~= "number" then
         return
     end
-    local phase = Internals.PhaseDetector.GetPhase()
-    if phase == PHASE_P1 then
-        TryScheduleP1(duration)
+    local current = phases:GetCurrent()
+    if not current then
         return
     end
-    if phase == PHASE_P3 then
-        local p3StartTime = Internals.PhaseDetector.GetPhaseStartTime()
-        if p3StartTime ~= nil then
-            TryScheduleP3(duration, Timer.GetTime(), p3StartTime)
-        end
+    if current.phase == PHASE_P1 then
+        TryScheduleP1(current, duration)
         return
     end
-    if phase == PHASE_I2 and Internals.IsOrbCarryP3Duration(duration) then
+    if current.phase == PHASE_P3 then
+        TryScheduleP3(current, duration, Timer.GetTime())
+        return
+    end
+    if current.phase == PHASE_I2 and Internals.IsOrbCarryP3Duration(duration) then
         pendingI2[#pendingI2 + 1] = {
             duration = duration,
             receivedAt = Timer.GetTime(),
@@ -249,26 +238,20 @@ local function OnTimelineEventAdded(eventInfo)
     end
 end
 
----@param phase CoiledAltarPhase
----@param at number
-local function OnPhaseChanged(phase, at)
-    if phase == PHASE_P2 then
-        CancelScheduledReminders()
-        return
-    end
-    if phase == PHASE_P3 then
-        FlushPendingI2(at)
-    end
-end
-
----Owns this pull's timeline listener, phase-change hook, and scheduled reminders until `scope` is disposed.
----@param scope ResourceScope
-function Internals.StartOrbCarry(scope)
-    CancelScheduledReminders()
-    scope:Subscribe(EncounterTimeline.OnAnyEventAdded, OnTimelineEventAdded)
-    scope:Subscribe(Internals.PhaseDetector.OnChanged, OnPhaseChanged)
-    scope:Add(function()
-        CancelScheduledReminders()
-        reminderScope = nil
+---Owns this pull's timeline listener and phase-scoped orb carry reminders until `pull.scope` is disposed.
+---@param pull EncounterPull
+---@param phases PhaseMachine
+function Internals.StartOrbCarry(pull, phases)
+    ResetPullState()
+    phases:OnEnter(PHASE_P1, function(phaseCtx)
+        phaseCtx.scope:Add(HidePresented)
+    end, { immediate = true })
+    phases:OnEnter(PHASE_P3, function(phaseCtx)
+        phaseCtx.scope:Add(HidePresented)
+        FlushPendingI2(phaseCtx)
     end)
+    pull.scope:Subscribe(EncounterTimeline.OnAnyEventAdded, function(eventInfo)
+        OnTimelineEventAdded(eventInfo, phases)
+    end)
+    pull.scope:Add(ResetPullState)
 end

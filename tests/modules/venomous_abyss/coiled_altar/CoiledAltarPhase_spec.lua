@@ -146,8 +146,12 @@ describe("CoiledAltar phase detector", function()
         StartEncounter()
         EnterI2()
         local seen = {}
-        local stop = Detector.OnChanged(function(phase, at)
-            seen[#seen + 1] = { phase = phase, at = at }
+        local stop = Detector.OnChanged(function(current, previousPhase)
+            seen[#seen + 1] = {
+                phase = current.phase,
+                at = current.startTime,
+                previousPhase = previousPhase,
+            }
         end)
         FireEncounterAdded(11)
         Timer.Advance(0.003)
@@ -159,6 +163,7 @@ describe("CoiledAltar phase detector", function()
         stop()
         assert.equals(1, #seen)
         assert.equals("P3", seen[1].phase)
+        assert.equals("I2", seen[1].previousPhase)
         assert.equals(Detector.GetPhaseStartTime(), seen[1].at)
     end)
 

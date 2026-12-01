@@ -105,7 +105,8 @@ end
 
 ---@param warningInfo table
 ---@param earlyOpen { p2Window1Start: number|nil, p3Start: number|nil }
-local function OnEncounterWarning(warningInfo, earlyOpen)
+---@param phases PhaseMachine
+local function OnEncounterWarning(warningInfo, earlyOpen, phases)
     if not CoiledAltar:IsGhostChaseReminderEnabled() then
         return
     end
@@ -124,12 +125,13 @@ local function OnEncounterWarning(warningInfo, earlyOpen)
     then
         return
     end
-    local phase = Internals.PhaseDetector.GetPhase()
-    local elapsed = Internals.PhaseDetector.GetPhaseElapsed()
-    if elapsed == nil or (phase ~= PHASE_P2 and phase ~= PHASE_P3) then
+    local current = phases:GetCurrent()
+    if not current or (current.phase ~= PHASE_P2 and current.phase ~= PHASE_P3) then
         return
     end
-    if Internals.IsDreadmarchWindow(phase, elapsed, earlyOpen.p2Window1Start, earlyOpen.p3Start) then
+    if
+        Internals.IsDreadmarchWindow(current.phase, current:GetElapsed(), earlyOpen.p2Window1Start, earlyOpen.p3Start)
+    then
         return
     end
     HidePresented()
@@ -144,47 +146,46 @@ end
 
 ---@param unitTarget string
 ---@param earlyOpen { p2Window1Start: number|nil, p3Start: number|nil }
-local function OnCastStop(unitTarget, earlyOpen)
+---@param phases PhaseMachine
+local function OnCastStop(unitTarget, earlyOpen, phases)
     if unitTarget ~= BOSS2_UNIT then
         return
     end
-    local phase = Internals.PhaseDetector.GetPhase()
-    local elapsed = Internals.PhaseDetector.GetPhaseElapsed()
-    if elapsed == nil then
+    local current = phases:GetCurrent()
+    if not current then
         return
     end
-    if phase == PHASE_P2 then
+    local elapsed = current:GetElapsed()
+    if current.phase == PHASE_P2 then
         if IsP2Window1EarlyEligible(elapsed) then
             earlyOpen.p2Window1Start = elapsed
         end
         return
     end
-    if phase == PHASE_P3 and elapsed >= P3_WINDOW_EARLY_FROM and elapsed <= P3_WINDOW_START then
+    if current.phase == PHASE_P3 and elapsed >= P3_WINDOW_EARLY_FROM and elapsed <= P3_WINDOW_START then
         earlyOpen.p3Start = elapsed
     end
 end
 
----Owns this pull's warning listener and dreadmarch window state until `scope` is disposed.
----@param scope ResourceScope
----@param difficultyID number
-function Internals.StartGhostChase(scope, difficultyID)
-    if difficultyID ~= Instance.DIFFICULTY_MYTHIC_RAID then
+---Owns this pull's warning listener and dreadmarch window state until `pull.scope` is disposed.
+---@param pull EncounterPull
+---@param phases PhaseMachine
+function Internals.StartGhostChase(pull, phases)
+    if pull.difficultyID ~= Instance.DIFFICULTY_MYTHIC_RAID then
         return
     end
     local earlyOpen = {
         p2Window1Start = nil,
         p3Start = nil,
     }
-    scope:Subscribe(Encounter.OnWarning, function(warningInfo)
-        OnEncounterWarning(warningInfo, earlyOpen)
+    pull.scope:Subscribe(Encounter.OnWarning, function(warningInfo)
+        OnEncounterWarning(warningInfo, earlyOpen, phases)
     end)
-    scope:Subscribe(Spell.OnCastStop, function(unitTarget)
-        OnCastStop(unitTarget, earlyOpen)
+    pull.scope:Subscribe(Spell.OnCastStop, function(unitTarget)
+        OnCastStop(unitTarget, earlyOpen, phases)
     end)
-    scope:Add(Internals.PhaseDetector.OnChanged(function(nextPhase)
-        if nextPhase == PHASE_I2 then
-            earlyOpen.p2Window1Start = nil
-        end
-    end))
-    scope:Add(HidePresented)
+    phases:OnEnter(PHASE_I2, function()
+        earlyOpen.p2Window1Start = nil
+    end)
+    pull.scope:Add(HidePresented)
 end
