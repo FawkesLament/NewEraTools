@@ -2,24 +2,29 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("Ulatek")
 local L = ns.L
 local Assets = ns.Assets
+local BossEncounter = ns.BossEncounter
 local CalloutManager = ns.CalloutManager
 local Chat = ns.Api.Chat
-local Encounter = ns.Api.Encounter
 local Instance = ns.Api.Instance
 local Player = ns.Api.Player
 local Timer = ns.Api.Timer
-local ResourceScope = ns.ResourceScope
 
 local Ulatek = ns.Modules.Get("Ulatek")
 local Timeline = Internals.Timeline
 
 -- Ulatek in The Venomous Abyss.
 local ENCOUNTER_ID = 3492
+local INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
 local CALLOUT_SOURCE = "Ulatek"
 -- Inline |T size next to 56pt callout text; source TGA is 128x128.
 local DIRECTION_ICON_SIZE = 28
 
 Ulatek.ENCOUNTER_ID = ENCOUNTER_ID
+
+Internals.Encounter = BossEncounter.New({
+    encounterID = ENCOUNTER_ID,
+    instanceID = INSTANCE_ID,
+})
 
 ---@type { SetCalloutGroupActive: fun(group: UlatekPadGroupId, active: boolean), ResetCalloutGroups: fun() }
 local padCallouts = {
@@ -45,9 +50,6 @@ local padTestUi = {
 function Internals.BindPadTestUi(ui)
     padTestUi = ui
 end
-
----@type ResourceScope|nil
-local padTestScope = nil
 
 ---@type table<UlatekMechanicId, CalloutManagerHandle>
 local handles = {}
@@ -228,64 +230,45 @@ local function RefreshActiveWaveCallout()
     ShowCallout(Timeline.CAUSTIC_WAVES, waveCalloutExpiresAt, currentWaveHitIndex)
 end
 
----Owns this pull's scheduled mechanic callouts until `scope` is disposed.
----@param scope ResourceScope
----@param difficultyID number
----@param rate number|nil  Timeline speed. Defaults to 1. Pad test uses `Timeline.PAD_TEST_RATE`.
-function Internals.StartAlerts(scope, difficultyID, rate)
-    local schedule = Timeline.GetSchedule(difficultyID)
+---Owns this pull's scheduled mechanic callouts until `pull.scope` is disposed.
+---@param pull EncounterPull
+function Internals.StartAlerts(pull)
+    local schedule = Timeline.GetSchedule(pull.difficultyID)
     if not schedule then
         return
     end
-    rate = rate or 1
-    local pullStart = Timer.GetTime()
-    local now = pullStart
-    ---Captures per-hit values so Lua 5.1 closures do not share loop locals.
-    ---@param mechanicId UlatekMechanicId
-    ---@param delay number
-    ---@param expiresAt number
-    ---@param hitIndex integer
-    local function ScheduleShow(mechanicId, delay, expiresAt, hitIndex)
-        if delay <= 0 then
-            ShowCallout(mechanicId, expiresAt, hitIndex)
-            return
-        end
-        scope:After(delay, function()
-            ShowCallout(mechanicId, expiresAt, hitIndex)
-        end)
-    end
+    local now = pull.startTime
     for _, mechanicId in ipairs(Timeline.MECHANICS) do
         local mechanic = schedule[mechanicId]
         for index = 1, #mechanic.hits do
             local hitElapsed = mechanic.hits[index]
             local hold = Timeline.CalloutHoldAfterHit(mechanicId, index)
-            local expiresAt = pullStart + (hitElapsed + hold) / rate
+            local expiresAt = pull:ToWallTime(hitElapsed + hold)
             if expiresAt > now then
-                local showAt = pullStart + (hitElapsed - mechanic.leadTime) / rate
-                ScheduleShow(mechanicId, showAt - now, expiresAt, index)
+                local capturedMechanicId = mechanicId
+                local capturedIndex = index
+                pull:At(hitElapsed - mechanic.leadTime, function()
+                    ShowCallout(capturedMechanicId, expiresAt, capturedIndex)
+                end)
             end
         end
     end
-    scope:Add(ClearCallouts)
+    pull.scope:Add(ClearCallouts)
 end
 
 ---Records the first yell (left) or raid warning (right) during the Mythic boss pad window.
----@param scope ResourceScope
----@param difficultyID number
----@param rate number|nil  Timeline speed. Defaults to 1. Pad test uses `Timeline.PAD_TEST_RATE`.
-function Internals.StartBossSurfaceCapture(scope, difficultyID, rate)
-    local window = Timeline.GetBossPadWindow(difficultyID)
+---@param pull EncounterPull
+function Internals.StartBossSurfaceCapture(pull)
+    local window = Timeline.GetBossPadWindow(pull.difficultyID)
     if not window then
         return
     end
-    rate = rate or 1
     ResetBossSurfaceSide()
-    local pullStart = Timer.GetTime()
     local openAt = window.openAt
     local closeAt = window.closeAt + Timeline.PAD_SIGNAL_GRACE
 
     local function IsCapturing()
-        local elapsed = (Timer.GetTime() - pullStart) * rate
+        local elapsed = pull:GetElapsed()
         return elapsed >= openAt and elapsed <= closeAt
     end
 
@@ -297,32 +280,28 @@ function Internals.StartBossSurfaceCapture(scope, difficultyID, rate)
         bossSurfaceSide = side
     end
 
-    scope:Subscribe(Chat.OnYellMessage, function()
+    pull.scope:Subscribe(Chat.OnYellMessage, function()
         Consider(Ulatek.P2_GROUP_LEFT)
     end)
-    scope:Subscribe(Chat.OnRaidWarningMessage, function()
+    pull.scope:Subscribe(Chat.OnRaidWarningMessage, function()
         Consider(Ulatek.P2_GROUP_RIGHT)
     end)
-    scope:Add(ResetBossSurfaceSide)
+    pull.scope:Add(ResetBossSurfaceSide)
 end
 
 ---Records yell (left) or raid warning (right) during each Mythic wave pad window.
 ---Each window is independent: a side from one round is not reused for the next.
----@param scope ResourceScope
----@param difficultyID number
----@param rate number|nil  Timeline speed. Defaults to 1. Pad test uses `Timeline.PAD_TEST_RATE`.
-function Internals.StartWaveSafeSideCapture(scope, difficultyID, rate)
-    local windows = Timeline.GetWavePadWindows(difficultyID)
+---@param pull EncounterPull
+function Internals.StartWaveSafeSideCapture(pull)
+    local windows = Timeline.GetWavePadWindows(pull.difficultyID)
     if #windows == 0 then
         return
     end
-    local schedule = Timeline.GetSchedule(difficultyID)
+    local schedule = Timeline.GetSchedule(pull.difficultyID)
     if not schedule then
         return
     end
-    rate = rate or 1
     ResetWaveSafeSide()
-    local pullStart = Timer.GetTime()
     local hits = schedule[Timeline.CAUSTIC_WAVES].hits
     ---@type boolean[]
     local captured = {}
@@ -342,7 +321,7 @@ function Internals.StartWaveSafeSideCapture(scope, difficultyID, rate)
     ---@return integer|nil
     ---@return number|nil
     local function ActiveWindow()
-        local elapsed = (Timer.GetTime() - pullStart) * rate
+        local elapsed = pull:GetElapsed()
         for index = 1, #windows do
             local window = windows[index]
             local closeAt = window.closeAt + Timeline.PAD_SIGNAL_GRACE
@@ -358,7 +337,7 @@ function Internals.StartWaveSafeSideCapture(scope, difficultyID, rate)
         if not index or captured[index] or not hitElapsed then
             return
         end
-        if Timer.GetTime() >= pullStart + hitElapsed / rate then
+        if Timer.GetTime() >= pull:ToWallTime(hitElapsed) then
             return
         end
         captured[index] = true
@@ -370,13 +349,13 @@ function Internals.StartWaveSafeSideCapture(scope, difficultyID, rate)
         RefreshActiveWaveCallout()
     end
 
-    scope:Subscribe(Chat.OnYellMessage, function()
+    pull.scope:Subscribe(Chat.OnYellMessage, function()
         Consider(Ulatek.P2_GROUP_LEFT)
     end)
-    scope:Subscribe(Chat.OnRaidWarningMessage, function()
+    pull.scope:Subscribe(Chat.OnRaidWarningMessage, function()
         Consider(Ulatek.P2_GROUP_RIGHT)
     end)
-    scope:Add(ResetWaveSafeSide)
+    pull.scope:Add(ResetWaveSafeSide)
 end
 
 ---@return string
@@ -391,18 +370,13 @@ local function GatewayCalloutText()
 end
 
 ---Shows the P2 gateway reminder at `Timeline.P2_GATEWAY_AT`. Missing yell/rw uses the fallback text.
----@param scope ResourceScope
----@param difficultyID number
----@param rate number|nil  Timeline speed. Defaults to 1. Pad test uses `Timeline.PAD_TEST_RATE`.
-function Internals.StartGatewayAlert(scope, difficultyID, rate)
-    if difficultyID ~= Instance.DIFFICULTY_MYTHIC_RAID then
+---@param pull EncounterPull
+function Internals.StartGatewayAlert(pull)
+    if pull.difficultyID ~= Instance.DIFFICULTY_MYTHIC_RAID then
         return
     end
-    rate = rate or 1
-    local pullStart = Timer.GetTime()
-    local showAt = pullStart + Timeline.P2_GATEWAY_AT / rate
-    local expiresAt = showAt + Timeline.P2_GATEWAY_COUNTDOWN / rate
-    local delay = showAt - pullStart
+    local showAt = pull:ToWallTime(Timeline.P2_GATEWAY_AT)
+    local expiresAt = showAt + pull:ToRealDelay(Timeline.P2_GATEWAY_COUNTDOWN)
     local function ShowGateway()
         if not Ulatek:IsP2GatewayReminderEnabled() then
             return
@@ -415,12 +389,8 @@ function Internals.StartGatewayAlert(scope, difficultyID, rate)
             appendTimer = true,
         })
     end
-    if delay <= 0 then
-        ShowGateway()
-        return
-    end
-    scope:After(delay, ShowGateway)
-    scope:Add(function()
+    pull:At(Timeline.P2_GATEWAY_AT, ShowGateway)
+    pull.scope:Add(function()
         Internals.HideMechanicCallout(Timeline.P2_GATEWAY)
     end)
 end
@@ -476,46 +446,19 @@ local function ShowSoakCallout(isPrepare, fromCorner, toCorner, expiresAt)
 end
 
 ---Listens for the first-hit commander signal, then shows this player's remaining soak callouts.
----@param scope ResourceScope
----@param difficultyID number
----@param rate number|nil  Timeline speed. Defaults to 1. Pad test uses `Timeline.PAD_TEST_RATE`.
-function Internals.StartP25SoakAlert(scope, difficultyID, rate)
-    local window = Timeline.GetMarkersPadWindow(difficultyID)
+---@param pull EncounterPull
+function Internals.StartP25SoakAlert(pull)
+    local window = Timeline.GetMarkersPadWindow(pull.difficultyID)
     if not window then
         return
     end
-    rate = rate or 1
-    local pullStart = Timer.GetTime()
     local openAt = window.openAt
     local closeAt = window.closeAt + Timeline.PAD_SIGNAL_GRACE
     local firstCorner = nil
 
     local function IsCapturing()
-        local elapsed = (Timer.GetTime() - pullStart) * rate
+        local elapsed = pull:GetElapsed()
         return elapsed >= openAt and elapsed <= closeAt
-    end
-
-    ---@param pullElapsed number
-    ---@return number
-    local function WallTime(pullElapsed)
-        return pullStart + pullElapsed / rate
-    end
-
-    ---Captures per-hit values so Lua 5.1 closures do not share loop locals.
-    ---@param delay number
-    ---@param isPrepare boolean
-    ---@param fromCorner integer|nil
-    ---@param toCorner integer
-    ---@param expiresAt number
-    local function ScheduleShow(delay, isPrepare, fromCorner, toCorner, expiresAt)
-        local function Show()
-            ShowSoakCallout(isPrepare, fromCorner, toCorner, expiresAt)
-        end
-        if delay <= 0 then
-            Show()
-            return
-        end
-        scope:After(delay, Show)
     end
 
     ---@param corner integer
@@ -524,15 +467,19 @@ function Internals.StartP25SoakAlert(scope, difficultyID, rate)
         local owned = Timeline.P25_SOAK_GROUP_HITS[Ulatek:GetP25SoakGroup()]
         local hits = Timeline.P25_SOAK_HITS
         local now = Timer.GetTime()
+        local currentElapsed = pull:GetElapsed()
         for index = 1, #owned do
             local hitIndex = owned[index]
-            local expiresAt = WallTime(hits[hitIndex])
+            local expiresAt = pull:ToWallTime(hits[hitIndex])
             if expiresAt > now then
                 local startAt = now
+                local showElapsed = currentElapsed
                 if index > 1 then
-                    local previousAt = WallTime(hits[owned[index - 1]])
+                    local previousElapsed = hits[owned[index - 1]]
+                    local previousAt = pull:ToWallTime(previousElapsed)
                     if previousAt > startAt then
                         startAt = previousAt
+                        showElapsed = previousElapsed
                     end
                 end
                 if startAt < expiresAt then
@@ -540,7 +487,12 @@ function Internals.StartP25SoakAlert(scope, difficultyID, rate)
                     if index > 1 then
                         fromCorner = order[owned[index - 1]]
                     end
-                    ScheduleShow(startAt - now, index == 1, fromCorner, order[hitIndex], expiresAt)
+                    local capturedPrepare = index == 1
+                    local capturedFrom = fromCorner
+                    local capturedTo = order[hitIndex]
+                    pull:At(showElapsed, function()
+                        ShowSoakCallout(capturedPrepare, capturedFrom, capturedTo, expiresAt)
+                    end)
                 end
             end
         end
@@ -555,65 +507,51 @@ function Internals.StartP25SoakAlert(scope, difficultyID, rate)
         ScheduleOwnedHits(corner)
     end
 
-    scope:Subscribe(Chat.OnYellMessage, function()
+    pull.scope:Subscribe(Chat.OnYellMessage, function()
         Consider(Timeline.P25_SOAK_YELL_CORNER)
     end)
-    scope:Subscribe(Chat.OnRaidWarningMessage, function()
+    pull.scope:Subscribe(Chat.OnRaidWarningMessage, function()
         Consider(Timeline.P25_SOAK_RAID_WARNING_CORNER)
     end)
-    scope:Subscribe(Chat.OnRaidLeaderMessage, function()
+    pull.scope:Subscribe(Chat.OnRaidLeaderMessage, function()
         Consider(Timeline.P25_SOAK_RAID_LEADER_CORNER)
     end)
-    scope:Add(function()
+    pull.scope:Add(function()
         Internals.HideMechanicCallout(Timeline.P25_SOAK)
     end)
 end
 
 ---Schedules tactical-pad wave/boss click windows. Map applies combat-safe visuals.
----@param scope ResourceScope
----@param difficultyID number
----@param rate number|nil  Timeline speed. Defaults to 1.
-function Internals.StartPadCallouts(scope, difficultyID, rate)
-    local windows = Timeline.GetPadWindows(difficultyID)
+---@param pull EncounterPull
+function Internals.StartPadCallouts(pull)
+    local windows = Timeline.GetPadWindows(pull.difficultyID)
     if #windows == 0 then
         return
     end
-    rate = rate or 1
-    ---Captures per-window values so Lua 5.1 closures do not share loop locals.
-    ---@param group UlatekPadGroupId
-    ---@param delay number
-    ---@param active boolean
-    local function ScheduleGroup(group, delay, active)
-        local function Apply()
-            padCallouts.SetCalloutGroupActive(group, active)
-        end
-        if delay <= 0 then
-            Apply()
-            return
-        end
-        scope:After(delay, Apply)
-    end
     for _, window in ipairs(windows) do
-        ScheduleGroup(window.group, window.openAt / rate, true)
-        ScheduleGroup(window.group, window.closeAt / rate, false)
+        local group = window.group
+        pull:At(window.openAt, function()
+            padCallouts.SetCalloutGroupActive(group, true)
+        end)
+        pull:At(window.closeAt, function()
+            padCallouts.SetCalloutGroupActive(group, false)
+        end)
     end
-    scope:Add(function()
+    pull.scope:Add(function()
         padCallouts.ResetCalloutGroups()
     end)
 end
 
 ---Pad windows, signal capture, and every mechanic callout for this pull.
 ---Pad test and a live encounter both start here so a new callout is wired once.
----@param scope ResourceScope
----@param difficultyID number
----@param rate number|nil  Timeline speed. Defaults to 1. Pad test uses `Timeline.PAD_TEST_RATE`.
-function Internals.StartPull(scope, difficultyID, rate)
-    Internals.StartPadCallouts(scope, difficultyID, rate)
-    Internals.StartWaveSafeSideCapture(scope, difficultyID, rate)
-    Internals.StartBossSurfaceCapture(scope, difficultyID, rate)
-    Internals.StartAlerts(scope, difficultyID, rate)
-    Internals.StartGatewayAlert(scope, difficultyID, rate)
-    Internals.StartP25SoakAlert(scope, difficultyID, rate)
+---@param pull EncounterPull
+function Internals.StartPull(pull)
+    Internals.StartPadCallouts(pull)
+    Internals.StartWaveSafeSideCapture(pull)
+    Internals.StartBossSurfaceCapture(pull)
+    Internals.StartAlerts(pull)
+    Internals.StartGatewayAlert(pull)
+    Internals.StartP25SoakAlert(pull)
 end
 
 local function NotifyEncounterChanged()
@@ -622,64 +560,11 @@ local function NotifyEncounterChanged()
     end
 end
 
----Ends the 3x pad preview. Safe to call when no test is running.
-function Ulatek:EndPadTest()
-    local scope = padTestScope
-    if not scope then
-        return
-    end
-    padTestScope = nil
-    scope:Dispose()
-end
-
----Whether the pad preview timeline is running.
----@return boolean
-function Ulatek:IsPadTestActive()
-    return padTestScope ~= nil
-end
-
----Starts (or restarts) the Mythic pad click windows at the saved test rate.
-function Ulatek:StartPadTest()
-    self:EndPadTest()
-    local rate = Ulatek:GetTacticalPadTestRate()
-    local duration = Timeline.PAD_TEST_DURATION
-    local scope = ResourceScope.New()
-    padTestScope = scope
-    local startTime = Timer.GetTime()
-    Internals.StartPull(scope, Instance.DIFFICULTY_MYTHIC_RAID, rate)
-    padTestUi.OnTick(0, duration, rate)
-    scope:Ticker(0.05, function()
-        local elapsed = (Timer.GetTime() - startTime) * rate
-        if elapsed > duration then
-            elapsed = duration
-        end
-        padTestUi.OnTick(elapsed, duration, rate)
-    end)
-    scope:After(duration / rate, function()
-        padTestUi.OnFinished()
-    end)
-    scope:Add(function()
-        padTestUi.OnEnded()
-    end)
-end
-
----Starts watching this boss fight. Called from OnEnable.
-function Ulatek:ListenForEncounter()
-    Encounter.WhileIn(ENCOUNTER_ID, function(difficultyID, scope)
-        -- Drop the 3x preview so production windows own the pad from pull-start.
-        Ulatek:EndPadTest()
-        NotifyEncounterChanged()
-        scope:Add(NotifyEncounterChanged)
-        Internals.StartPull(scope, difficultyID)
-    end)
-end
-
--- WhileIn disposes on ENCOUNTER_END, so this delay must live outside that scope.
+-- Pull ends dispose the pull scope, so this delay must live outside that scope.
 local AUTO_RELEASE_DELAY = 0.5
 
 ---@type table|nil
 local autoReleaseTimer = nil
-local autoReleaseListening = false
 
 function Internals.CancelPendingAutoRelease()
     local timer = autoReleaseTimer
@@ -690,15 +575,27 @@ function Internals.CancelPendingAutoRelease()
     timer:Cancel()
 end
 
----Releases spirit shortly after this boss's encounter ends. Called from OnEnable.
-function Ulatek:ListenForAutoRelease()
-    if autoReleaseListening then
-        return
-    end
-    autoReleaseListening = true
-    Encounter.OnEnd(function(encounterID)
+Internals.Encounter:SetHandlers({
+    onPullStart = function(pull)
+        if pull.isTest then
+            pull.scope:Add(function()
+                padTestUi.OnEnded()
+            end)
+            Internals.StartPull(pull)
+            return
+        end
+        NotifyEncounterChanged()
+        Internals.StartPull(pull)
+    end,
+    onPullEnd = function(pull)
+        if pull.isTest then
+            return
+        end
+        NotifyEncounterChanged()
+    end,
+    onEncounterEnd = function()
         Internals.CancelPendingAutoRelease()
-        if encounterID ~= ENCOUNTER_ID or not Ulatek:IsAutoReleaseEnabled() then
+        if not Ulatek:IsAutoReleaseEnabled() then
             return
         end
         autoReleaseTimer = Timer.NewTimer(AUTO_RELEASE_DELAY, function()
@@ -708,5 +605,42 @@ function Ulatek:ListenForAutoRelease()
             end
             Player.ReleaseSpirit()
         end)
-    end)
+    end,
+})
+
+---Ends the 3x pad preview. Safe to call when no test is running.
+function Ulatek:EndPadTest()
+    Internals.Encounter:StopTestPull()
+end
+
+---Whether the pad preview timeline is running.
+---@return boolean
+function Ulatek:IsPadTestActive()
+    return Internals.Encounter:IsTestPullActive()
+end
+
+---Starts (or restarts) the Mythic pad click windows at the saved test rate.
+function Ulatek:StartPadTest()
+    Internals.Encounter:StartTestPull({
+        difficultyID = Instance.DIFFICULTY_MYTHIC_RAID,
+        rate = Ulatek:GetTacticalPadTestRate(),
+        duration = Timeline.PAD_TEST_DURATION,
+        tickInterval = 0.05,
+        onTick = function(elapsed, duration, rate)
+            padTestUi.OnTick(elapsed, duration, rate)
+        end,
+        onFinished = function()
+            padTestUi.OnFinished()
+        end,
+    })
+end
+
+---Starts watching this boss fight. Called from OnEnable.
+function Ulatek:ListenForEncounter()
+    Internals.Encounter:Enable()
+end
+
+---Releases spirit shortly after this boss's encounter ends. Called from OnEnable.
+function Ulatek:ListenForAutoRelease()
+    Internals.Encounter:Enable()
 end

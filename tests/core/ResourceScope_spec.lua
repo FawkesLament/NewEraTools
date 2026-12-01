@@ -35,10 +35,12 @@ describe("ResourceScope", function()
     it("does not run cleanups again after Dispose", function()
         local runs = 0
         local scope = ResourceScope.New()
+        assert.is_false(scope:IsDisposed())
         scope:Add(function()
             runs = runs + 1
         end)
         scope:Dispose()
+        assert.is_true(scope:IsDisposed())
         scope:Dispose()
         assert.equals(1, runs)
     end)

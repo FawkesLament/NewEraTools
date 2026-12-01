@@ -89,6 +89,11 @@ function ResourceScope:After(delay, callback)
     end)
 end
 
+---@return boolean
+function ResourceScope:IsDisposed()
+    return self.disposed
+end
+
 function ResourceScope:Dispose()
     if self.disposed then
         return

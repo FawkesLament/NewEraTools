@@ -41,7 +41,7 @@ local visibilityDirty = false
 local macroClicksDirty = false
 
 -- Venomous Abyss. GetInstanceInfo instanceID.
-local TOMB_INSTANCE_ID = 3004
+local TOMB_INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
 -- Exact GetSubZoneText values for Ulatek's room (enUS / zhCN).
 local TOMB_SUBZONES = {
     ["The Tomb of Ula'tek"] = true,

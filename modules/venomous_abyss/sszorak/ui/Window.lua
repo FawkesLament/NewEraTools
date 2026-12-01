@@ -39,7 +39,7 @@ local macroClicksDirty = false
 local visibilityDirty = false
 
 -- Venomous Abyss. GetInstanceInfo instanceID.
-local ALTAR_INSTANCE_ID = 3004
+local ALTAR_INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
 -- Exact GetSubZoneText values for the Sszorak room (enUS / zhCN).
 local ALTAR_SUBZONES = {
     ["Altar of the Six Winds"] = true,

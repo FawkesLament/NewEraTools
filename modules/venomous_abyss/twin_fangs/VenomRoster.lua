@@ -6,7 +6,7 @@ local Unit = ns.Api.Unit
 
 local MAX_GROUPS = 6
 local MAX_GROUP_SIZE = 5
-local PIT_INSTANCE_ID = 3004
+local PIT_INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
 local PIT_SUBZONES = {
     ["Pit of Fangs"] = true,
     ["毒牙深渊"] = true,

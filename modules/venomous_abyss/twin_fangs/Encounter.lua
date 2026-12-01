@@ -1,8 +1,8 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("TwinFangs")
 local L = ns.L
+local BossEncounter = ns.BossEncounter
 local CalloutManager = ns.CalloutManager
-local Encounter = ns.Api.Encounter
 local EncounterTimeline = ns.Api.EncounterTimeline
 local Instance = ns.Api.Instance
 local Timer = ns.Api.Timer
@@ -13,6 +13,7 @@ local TwinFangs = ns.Modules.Get("TwinFangs")
 
 -- Mythic Twin Fangs in The Venomous Abyss.
 local ENCOUNTER_ID = 3421
+local INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
 -- Timeline bar lengths that round to these values mark Ravenous Feast's begin cast.
 local FEAST_DURATION = 57
 local CYCLE_DURATION = 61
@@ -43,8 +44,11 @@ TwinFangs.HIT3_GAP = HIT3_GAP
 TwinFangs.HIT1_LEAD = HIT1_LEAD
 TwinFangs.PREPARE_LEAD = PREPARE_LEAD
 
----@type EncounterWhileIn|nil
-local fight = nil
+Internals.Encounter = BossEncounter.New({
+    encounterID = ENCOUNTER_ID,
+    instanceID = INSTANCE_ID,
+})
+
 -- The active Mythic pull's scope; owns its listeners and scheduled reminders.
 ---@type ResourceScope|nil
 local mythicScope = nil
@@ -268,7 +272,7 @@ end
 
 ---@return boolean
 function TwinFangs:IsInEncounter()
-    return fight ~= nil and fight:IsInside()
+    return Internals.Encounter:IsInEncounter()
 end
 
 ---Whether this pull is subscribed to encounter timeline events.
@@ -298,27 +302,30 @@ end
 ---Starts watching for this boss fight. Timeline events and nameplate-hint casts are subscribed only on Mythic.
 ---Called from OnEnable.
 function TwinFangs:ListenForEncounter()
-    fight = Encounter.WhileIn(ENCOUNTER_ID, function(difficultyID, scope)
-        -- A real Twin Fangs pull on any difficulty replaces the panel's interrupt-status test.
-        TwinFangs:SetInterruptStatusTestMode(false)
-        TwinFangs:SetVenomRosterEncounterActive(TwinFangs:IsVenomRosterEnabled())
-        scope:Add(function()
-            TwinFangs:SetVenomRosterEncounterActive(false)
-        end)
-        if difficultyID ~= Instance.DIFFICULTY_MYTHIC_RAID then
-            return
-        end
-        mythicScope = scope
-        -- Added first so it runs last on dispose: listeners and timers are gone before state and UI reset.
-        scope:Add(function()
-            -- A reentrant re-activation may already have installed a newer scope.
-            if mythicScope == scope then
-                mythicScope = nil
+    Internals.Encounter:Enable({
+        onPullStart = function(pull)
+            local scope = pull.scope
+            -- A real Twin Fangs pull on any difficulty replaces the panel's interrupt-status test.
+            TwinFangs:SetInterruptStatusTestMode(false)
+            TwinFangs:SetVenomRosterEncounterActive(TwinFangs:IsVenomRosterEnabled())
+            scope:Add(function()
+                TwinFangs:SetVenomRosterEncounterActive(false)
+            end)
+            if pull.difficultyID ~= Instance.DIFFICULTY_MYTHIC_RAID then
+                return
             end
-            ResetPull()
-        end)
-        scope:Subscribe(EncounterTimeline.OnEventAdded, OnTimelineEventAdded)
-        scope:Add(TwinFangs:ListenForNameplateHint())
-        scope:Add(TwinFangs:ListenForInterruptStatus())
-    end)
+            mythicScope = scope
+            -- Added first so it runs last on dispose: listeners and timers are gone before state and UI reset.
+            scope:Add(function()
+                -- A reentrant re-activation may already have installed a newer scope.
+                if mythicScope == scope then
+                    mythicScope = nil
+                end
+                ResetPull()
+            end)
+            scope:Subscribe(EncounterTimeline.OnEventAdded, OnTimelineEventAdded)
+            scope:Add(TwinFangs:ListenForNameplateHint())
+            scope:Add(TwinFangs:ListenForInterruptStatus())
+        end,
+    })
 end

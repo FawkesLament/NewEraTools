@@ -1,13 +1,13 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("Sszorak")
-local Encounter = ns.Api.Encounter
-local Timer = ns.Api.Timer
+local BossEncounter = ns.BossEncounter
 
 local Sszorak = ns.Modules.Get("Sszorak")
 local Timeline = Internals.Timeline
 
 -- Mythic Sszorak in The Venomous Abyss; matches DBM/WCL encounter ID 3420.
 local ENCOUNTER_ID = 3420
+local INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
 -- The boss is tanked on the entrance-exit centerline, near the entrance edge at x = 1.
 local BOSS_X = 0.7
 -- How far each group stands above or below the boss.
@@ -37,6 +37,11 @@ Sszorak.STATION_HOME = STATION_HOME
 Sszorak.STATION_CENTER = STATION_CENTER
 Sszorak.STATION_FAR = STATION_FAR
 
+Internals.Encounter = BossEncounter.New({
+    encounterID = ENCOUNTER_ID,
+    instanceID = INSTANCE_ID,
+})
+
 ---@type SszorakGroup[]
 Sszorak.GROUPS = { "A", "B" }
 
@@ -48,24 +53,20 @@ local function SetActiveSchedule(difficultyID)
     Sszorak.ACTIVE_SCHEDULE = Timeline.GetSchedule(difficultyID)
 end
 
--- Session-only: GetTime() when the current pull/test timeline started.
-local pullStartTime = nil
--- Session-only map animation: which horizontal station the dots occupy, and a token to cancel timers.
+-- Session-only map animation: which horizontal station the dots occupy.
 local positionStation = STATION_HOME
-local animToken = 0
-local animRate = 1
----@type EncounterWhileIn|nil
-local fight = nil
+local mapAnimating = false
+local testWithCapture = false
 
 ---@return boolean
 function Sszorak:IsInEncounter()
-    return fight ~= nil and fight:IsInside()
+    return Internals.Encounter:IsInEncounter()
 end
 
 ---Whether a pull or map-test timeline is running.
 ---@return boolean
 function Sszorak:IsMapAnimating()
-    return pullStartTime ~= nil
+    return mapAnimating
 end
 
 ---Whether the boss/group dots are at the entrance-side home station.
@@ -77,10 +78,11 @@ end
 ---Elapsed timeline seconds since the current pull/test started (scaled by animation rate).
 ---@return number
 function Sszorak:GetTimelineElapsed()
-    if not pullStartTime then
+    local pull = Internals.Encounter:GetActivePull()
+    if not pull or not mapAnimating then
         return 0
     end
-    return (Timer.GetTime() - pullStartTime) * animRate
+    return pull:GetElapsed()
 end
 
 local function NotifyPositionsChanged()
@@ -134,27 +136,89 @@ end
 ---@class MapAnimationOptions
 ---@field rate number|nil  How fast timeline seconds elapse. Defaults to 1.
 
--- Schedules every timeline jump. `token` must still match `animToken` when each fires.
-local function SchedulePositionTimeline(token)
+local function NotifyEncounterChanged()
+    if Sszorak.OnEncounterChanged then
+        Sszorak:OnEncounterChanged()
+    end
+end
+
+---@param pull EncounterPull
+local function BeginAnimation(pull)
+    mapAnimating = true
+    positionStation = STATION_HOME
+    NotifyPositionsChanged()
+    NotifyMapAnimationStarted()
     for _, entry in ipairs(Sszorak.ACTIVE_SCHEDULE.positionTimeline) do
-        Timer.After(entry.time / animRate, function()
-            if token ~= animToken then
-                return
-            end
-            SetPositionStation(entry.station)
+        local station = entry.station
+        pull:At(entry.time, function()
+            SetPositionStation(station)
         end)
     end
 end
 
+local function EndAnimation()
+    if not mapAnimating then
+        return
+    end
+    mapAnimating = false
+    SetPositionStation(STATION_HOME)
+    NotifyMapAnimationStopped()
+end
+
+Internals.Encounter:SetHandlers({
+    onPullStart = function(pull)
+        if pull.isTest then
+            if testWithCapture then
+                testWithCapture = false
+                pull.scope:Add(function()
+                    Sszorak:EndCalloutCapture()
+                end)
+                Sszorak:BeginCalloutCapture()
+            end
+            pull.scope:Add(EndAnimation)
+            BeginAnimation(pull)
+            return
+        end
+        SetActiveSchedule(pull.difficultyID)
+        pull.scope:Add(function()
+            Sszorak:EndCalloutCapture()
+        end)
+        Sszorak:BeginCalloutCapture()
+        pull.scope:Add(EndAnimation)
+        BeginAnimation(pull)
+        NotifyEncounterChanged()
+    end,
+    onPullEnd = function(pull)
+        if pull.isTest then
+            return
+        end
+        NotifyEncounterChanged()
+    end,
+})
+
 ---Starts map test mode: fast timeline plus protocol capture until `EndMapTest`.
 function Sszorak:StartMapTest()
+    if Internals.Encounter:IsInEncounter() then
+        return
+    end
     SetActiveSchedule(nil)
-    self:BeginCalloutCapture()
-    self:StartMapAnimation({ rate = ANIM_PREVIEW_RATE })
+    testWithCapture = true
+    local pull = Internals.Encounter:StartTestPull({ rate = ANIM_PREVIEW_RATE })
+    if not pull then
+        testWithCapture = false
+    end
 end
 
 ---Ends map test mode and stops protocol capture.
 function Sszorak:EndMapTest()
+    if Internals.Encounter:IsInEncounter() then
+        return
+    end
+    testWithCapture = false
+    if Internals.Encounter:IsTestPullActive() then
+        Internals.Encounter:StopTestPull()
+        return
+    end
     self:EndCalloutCapture()
     self:StopMapAnimation()
 end
@@ -162,50 +226,30 @@ end
 ---Starts (or restarts) the map animation from home and follows `ACTIVE_SCHEDULE`.
 ---@param options MapAnimationOptions|nil
 function Sszorak:StartMapAnimation(options)
+    if Internals.Encounter:IsInEncounter() then
+        return
+    end
     options = options or {}
-    animToken = animToken + 1
-    local token = animToken
-    animRate = options.rate or 1
-    pullStartTime = Timer.GetTime()
-    positionStation = STATION_HOME
-    NotifyPositionsChanged()
-    NotifyMapAnimationStarted()
-    SchedulePositionTimeline(token)
+    testWithCapture = false
+    Internals.Encounter:StartTestPull({ rate = options.rate or 1 })
 end
 
 ---Stops the map animation and snaps the dots back home.
 function Sszorak:StopMapAnimation()
-    animToken = animToken + 1
-    animRate = 1
-    pullStartTime = nil
+    if Internals.Encounter:IsInEncounter() then
+        return
+    end
+    if Internals.Encounter:IsTestPullActive() then
+        Internals.Encounter:StopTestPull()
+        return
+    end
     SetPositionStation(STATION_HOME)
     NotifyMapAnimationStopped()
 end
 
-local function NotifyEncounterChanged()
-    if Sszorak.OnEncounterChanged then
-        Sszorak:OnEncounterChanged()
-    end
-end
-
 ---Starts watching for this boss fight. Called from OnEnable.
----Map test mode (`StartMapTest`) is separate and does not use this scope.
 function Sszorak:ListenForEncounter()
-    fight = Encounter.WhileIn(ENCOUNTER_ID, function(difficultyID, scope)
-        -- Always restart from pull, even if preview was already animating.
-        -- Teardown is registered before the matching start so a later setup error still disposes it.
-        scope:Add(NotifyEncounterChanged)
-        SetActiveSchedule(difficultyID)
-        scope:Add(function()
-            Sszorak:EndCalloutCapture()
-        end)
-        Sszorak:BeginCalloutCapture()
-        scope:Add(function()
-            Sszorak:StopMapAnimation()
-        end)
-        Sszorak:StartMapAnimation()
-        NotifyEncounterChanged()
-    end)
+    Internals.Encounter:Enable()
 end
 
 ---@return ArenaPoint  In the same coordinates as GetArenaVertices.

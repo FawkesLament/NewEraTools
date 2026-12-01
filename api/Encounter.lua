@@ -43,14 +43,17 @@ end
 ---xpcall handler: runs before the stack unwinds, so the trace still shows where `setup` failed.
 ---@param err any
 ---@return any
-local function AttachTraceback(err)
+function Encounter.AttachTraceback(err)
     if type(err) ~= "string" then
         return err
     end
     if debugstack then
         return err .. "\n" .. debugstack(2)
     end
-    return debug.traceback(err, 2)
+    if type(debug) == "table" and type(debug.traceback) == "function" then
+        return debug.traceback(err, 2)
+    end
+    return err
 end
 
 ---@class EncounterWhileIn
@@ -92,7 +95,7 @@ function Encounter.WhileIn(encounterID, setup)
 
         local ok, result = xpcall(function()
             return setup(difficultyID, scope)
-        end, AttachTraceback)
+        end, Encounter.AttachTraceback)
         if not ok then
             if activeScope == scope then
                 activeScope = nil
