@@ -17,12 +17,14 @@ describe("CoiledAltar collect souls", function()
         }
     end
 
-    local function EnterRoom(name)
+    local function EnterRoom(name, instanceID)
+        Instance.info.instanceID = instanceID == nil and 3004 or instanceID
         Instance.subZoneText = name
         Instance.FireZoneChangedIndoors()
     end
 
     local function LeaveRoom()
+        Instance.info.instanceID = 3004
         Instance.subZoneText = ""
         Instance.FireZoneChangedIndoors()
     end
@@ -55,6 +57,9 @@ describe("CoiledAltar collect souls", function()
         assert.equals(ns.L.COILED_ALTAR_COLLECT_SOULS_CALLOUT, lastSlots[1].message)
         EnterRoom("The Tomb of Ula'tek")
         assert.is_nil(lastSlots)
+        EnterRoom("The Coiled Altar", 0)
+        assert.is_nil(lastSlots)
+        assert.is_false(Internals.Encounter:IsInRoom())
     end)
 
     it("matches the boss debuff with stacks, timer, and sounds when the locale ships audio", function()

@@ -16,6 +16,7 @@ return function()
         seasonalMythicIds = {},
         seasonalMythicNames = {},
         enteringWorldCallbacks = {},
+        zoneChangedCallbacks = {},
         zoneChangedIndoorsCallbacks = {},
         zoneChangedNewAreaCallbacks = {},
         challengeModeStartCallbacks = {},
@@ -66,6 +67,10 @@ return function()
         table.insert(Instance.enteringWorldCallbacks, callback)
     end
 
+    function Instance.OnZoneChanged(callback)
+        table.insert(Instance.zoneChangedCallbacks, callback)
+    end
+
     function Instance.OnZoneChangedIndoors(callback)
         table.insert(Instance.zoneChangedIndoorsCallbacks, callback)
     end
@@ -88,6 +93,12 @@ return function()
 
     function Instance.FireEnteringWorld()
         for _, callback in ipairs(Instance.enteringWorldCallbacks) do
+            callback()
+        end
+    end
+
+    function Instance.FireZoneChanged()
+        for _, callback in ipairs(Instance.zoneChangedCallbacks) do
             callback()
         end
     end

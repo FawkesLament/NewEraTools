@@ -24,6 +24,7 @@ Ulatek.ENCOUNTER_ID = ENCOUNTER_ID
 Internals.Encounter = BossEncounter.New({
     encounterID = ENCOUNTER_ID,
     instanceID = INSTANCE_ID,
+    subzones = { "The Tomb of Ula'tek", "乌拉特克之墓" },
 })
 
 ---@type { SetCalloutGroupActive: fun(group: UlatekPadGroupId, active: boolean), ResetCalloutGroups: fun() }

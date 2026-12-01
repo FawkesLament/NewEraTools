@@ -233,6 +233,12 @@ function Instance.OnEnteringWorld(callback)
     ns.Api.GameEvents.Listen("PLAYER_ENTERING_WORLD", callback)
 end
 
+---Calls `callback` when the subzone changes (outdoor / open-air areas).
+---@param callback fun()
+function Instance.OnZoneChanged(callback)
+    ns.Api.GameEvents.Listen("ZONE_CHANGED", callback)
+end
+
 ---Calls `callback` when the indoor subzone changes.
 ---@param callback fun()
 function Instance.OnZoneChangedIndoors(callback)

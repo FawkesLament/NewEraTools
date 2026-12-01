@@ -2,25 +2,14 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
 local Assets = ns.Assets
-local Instance = ns.Api.Instance
 local L = ns.L
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 
 local SPELL_ID = 1286837
 local SLOT_KEY = "CoiledAltarCollectSouls"
--- Exact GetSubZoneText values for the boss room (enUS / zhCN).
-local ROOM_SUBZONES = {
-    ["The Coiled Altar"] = true,
-    ["盘卷祭坛"] = true,
-}
 
 CoiledAltar.COLLECT_SOULS_SPELL_ID = SPELL_ID
-
----@return boolean
-function Internals.IsAtCoiledAltarRoom()
-    return ROOM_SUBZONES[Instance.GetSubZoneText()] == true
-end
 
 ---@return string|nil
 ---@return string|nil
@@ -38,7 +27,7 @@ function Internals.CollectSoulsAuraSlots()
     if not CoiledAltar:IsCollectSoulsReminderEnabled() then
         return nil
     end
-    if not Internals.IsAtCoiledAltarRoom() then
+    if not Internals.Encounter:IsInRoom() then
         return nil
     end
     local sound, removeSound = CollectSoulsSounds()
@@ -71,8 +60,8 @@ end
 
 ---Registers the aura callout while the player is in the boss room. Called from OnEnable.
 function CoiledAltar:ListenForCollectSouls()
-    Instance.OnEnteringWorld(Internals.SyncCollectSoulsCallout)
-    Instance.OnZoneChangedIndoors(Internals.SyncCollectSoulsCallout)
-    Instance.OnZoneChangedNewArea(Internals.SyncCollectSoulsCallout)
+    Internals.Encounter:OnRoomChanged(function()
+        Internals.SyncCollectSoulsCallout()
+    end)
     Internals.SyncCollectSoulsCallout()
 end

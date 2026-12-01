@@ -290,16 +290,17 @@ describe("TwinFangs venom roster", function()
 
     it("detects Pit of Fangs in instance 3004 for either locale name", function()
         local Instance = ns.Api.Instance
+        local Encounter = ns.Modules.Internals("TwinFangs").Encounter
         Instance.info.instanceID = 3004
         Instance.subZoneText = "Pit of Fangs"
-        assert.is_true(VenomRoster.IsInPitOfFangs())
+        assert.is_true(Encounter:IsInRoom())
         Instance.subZoneText = "毒牙深渊"
-        assert.is_true(VenomRoster.IsInPitOfFangs())
+        assert.is_true(Encounter:IsInRoom())
         Instance.subZoneText = "Altar of the Six Winds"
-        assert.is_false(VenomRoster.IsInPitOfFangs())
+        assert.is_false(Encounter:IsInRoom())
         Instance.subZoneText = "Pit of Fangs"
         Instance.info.instanceID = 0
-        assert.is_false(VenomRoster.IsInPitOfFangs())
+        assert.is_false(Encounter:IsInRoom())
     end)
 
     it("maps raid roster slots onto raid unit tokens and subgroup order", function()

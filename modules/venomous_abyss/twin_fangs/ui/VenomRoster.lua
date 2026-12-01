@@ -3,7 +3,6 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("TwinFangs")
 local L = ns.L
 local Combat = ns.Api.Combat
-local Instance = ns.Api.Instance
 
 local TwinFangs = ns.Modules.Get("TwinFangs")
 local Schema = Internals.Schema
@@ -165,7 +164,7 @@ local function FlushPendingAuras()
         ApplyLiveRoster(true)
         return
     end
-    if instance and TwinFangs:IsVenomRosterEnabled() and VenomRoster.IsInPitOfFangs() then
+    if instance and TwinFangs:IsVenomRosterEnabled() and Internals.Encounter:IsInRoom() then
         ApplyLiveRoster(false)
         HideRoot()
     end
@@ -263,7 +262,7 @@ function VenomRosterUI.PrepareIfNeeded()
     if not TwinFangs:IsVenomRosterEnabled() then
         return
     end
-    if not VenomRoster.IsInPitOfFangs() then
+    if not Internals.Encounter:IsInRoom() then
         return
     end
     helper:Prepare()
@@ -372,12 +371,9 @@ local function ListenForPitOfFangs()
         return
     end
     zoneListening = true
-    local function EvaluatePrewarm()
+    Internals.Encounter:OnRoomEnter(function()
         VenomRosterUI.PrepareIfNeeded()
-    end
-    Instance.OnEnteringWorld(EvaluatePrewarm)
-    Instance.OnZoneChangedIndoors(EvaluatePrewarm)
-    Instance.OnZoneChangedNewArea(EvaluatePrewarm)
+    end)
 end
 
 local previousEnable = TwinFangs.OnEnable

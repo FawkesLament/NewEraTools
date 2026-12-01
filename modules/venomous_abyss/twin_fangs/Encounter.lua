@@ -47,6 +47,7 @@ TwinFangs.PREPARE_LEAD = PREPARE_LEAD
 Internals.Encounter = BossEncounter.New({
     encounterID = ENCOUNTER_ID,
     instanceID = INSTANCE_ID,
+    subzones = { "Pit of Fangs", "毒牙深渊" },
 })
 
 -- The active Mythic pull's scope; owns its listeners and scheduled reminders.

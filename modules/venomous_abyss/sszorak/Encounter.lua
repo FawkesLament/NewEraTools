@@ -40,6 +40,7 @@ Sszorak.STATION_FAR = STATION_FAR
 Internals.Encounter = BossEncounter.New({
     encounterID = ENCOUNTER_ID,
     instanceID = INSTANCE_ID,
+    subzones = { "Altar of the Six Winds", "六风祭坛" },
 })
 
 ---@type SszorakGroup[]

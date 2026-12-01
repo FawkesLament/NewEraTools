@@ -40,14 +40,6 @@ local visibilityDirty = false
 -- True when role-driven macro click binding couldn't apply during combat lockdown.
 local macroClicksDirty = false
 
--- Venomous Abyss. GetInstanceInfo instanceID.
-local TOMB_INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
--- Exact GetSubZoneText values for Ulatek's room (enUS / zhCN).
-local TOMB_SUBZONES = {
-    ["The Tomb of Ula'tek"] = true,
-    ["乌拉特克之墓"] = true,
-}
-
 local function CanChangeVisibility()
     return not Combat.IsLockedDown()
 end
@@ -55,13 +47,6 @@ end
 ---@param frame Frame|nil
 local function CanConfigure(frame)
     return not Combat.IsLockedDown() or not frame or not frame.IsProtected or not frame:IsProtected()
-end
-
-local function IsAtTomb()
-    local info = Instance.GetInfo()
-    return info.instanceID == TOMB_INSTANCE_ID
-        and info.difficultyID == Instance.DIFFICULTY_MYTHIC_RAID
-        and TOMB_SUBZONES[Instance.GetSubZoneText()] == true
 end
 
 ---@param frame Frame
@@ -90,7 +75,7 @@ local function IsPadVisible()
     if previewVisible then
         return true
     end
-    return IsAtTomb()
+    return Internals.Encounter:IsInRoom(Instance.DIFFICULTY_MYTHIC_RAID)
 end
 
 function Window.IsLayoutEditing()
@@ -292,10 +277,7 @@ function Window.ListenForCombatDeferral()
         end
     end)
     -- Zoning into the raid is out of combat, which is the last chance to Show the protected pad.
-    Instance.OnEnteringWorld(function()
-        Window.Update()
-    end)
-    Instance.OnZoneChangedIndoors(function()
+    Internals.Encounter:OnRoomChanged(function()
         Window.Update()
     end)
 end

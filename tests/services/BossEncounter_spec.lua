@@ -9,12 +9,13 @@ local function AssertNear(expected, actual)
 end
 
 describe("BossEncounter", function()
-    local ns, BossEncounter, Encounter, Timer, GameEvents
+    local ns, BossEncounter, Encounter, Instance, Timer, GameEvents
 
     before_each(function()
         ns = Loader.Load()
         BossEncounter = ns.BossEncounter
         Encounter = ns.Api.Encounter
+        Instance = ns.Api.Instance
         Timer = ns.Api.Timer
         GameEvents = ns.Api.GameEvents
     end)
@@ -23,16 +24,29 @@ describe("BossEncounter", function()
         it("exposes read-only metadata without subscribing to game events", function()
             local startsBefore = #(GameEvents.handlers["ENCOUNTER_START"] or {})
             local endsBefore = #(GameEvents.handlers["ENCOUNTER_END"] or {})
+            local enteringBefore = #Instance.enteringWorldCallbacks
+            local zoneBefore = #Instance.zoneChangedCallbacks
+            local indoorsBefore = #Instance.zoneChangedIndoorsCallbacks
+            local areaBefore = #Instance.zoneChangedNewAreaCallbacks
 
-            local handle = BossEncounter.New({ encounterID = 3420, instanceID = 3004 })
+            local handle = BossEncounter.New({
+                encounterID = 3420,
+                instanceID = 3004,
+                subzones = { "Altar of the Six Winds", "六风祭坛" },
+            })
             assert.equals(3420, handle.encounterID)
             assert.equals(3004, handle.instanceID)
             assert.is_false(handle:IsInEncounter())
             assert.is_false(handle:IsTestPullActive())
             assert.is_false(handle:IsPullActive())
+            assert.is_false(handle:IsInRoom())
             assert.is_nil(handle:GetActivePull())
             assert.equals(startsBefore, #(GameEvents.handlers["ENCOUNTER_START"] or {}))
             assert.equals(endsBefore, #(GameEvents.handlers["ENCOUNTER_END"] or {}))
+            assert.equals(enteringBefore, #Instance.enteringWorldCallbacks)
+            assert.equals(zoneBefore, #Instance.zoneChangedCallbacks)
+            assert.equals(indoorsBefore, #Instance.zoneChangedIndoorsCallbacks)
+            assert.equals(areaBefore, #Instance.zoneChangedNewAreaCallbacks)
 
             local ok = pcall(function()
                 handle.encounterID = 9999
@@ -584,6 +598,233 @@ describe("BossEncounter", function()
             assert.is_false(ok)
             assert.is_true(tostring(err):find("wow trace check", 1, true) ~= nil)
             assert.is_true(tostring(err):find("stubbed-wow-stack", 1, true) ~= nil)
+        end)
+    end)
+
+    describe("room detection and listeners", function()
+        it("validates subzones in BossEncounter.New", function()
+            assert.is_false(pcall(BossEncounter.New, { encounterID = 5040, subzones = "The Coiled Altar" }))
+            assert.is_false(pcall(BossEncounter.New, { encounterID = 5040, subzones = { "" } }))
+            assert.is_false(pcall(BossEncounter.New, { encounterID = 5040, subzones = { 123 } }))
+            assert.is_false(
+                pcall(BossEncounter.New, { encounterID = 5040, subzones = { ["The Coiled Altar"] = true } })
+            )
+            assert.is_false(
+                pcall(BossEncounter.New, { encounterID = 5040, subzones = { [1] = "Room", [3] = "Other" } })
+            )
+
+            local unset = BossEncounter.New({ encounterID = 5041, instanceID = 3004 })
+            local empty = BossEncounter.New({ encounterID = 5042, instanceID = 3004, subzones = {} })
+            Instance.info.instanceID = 3004
+            Instance.subZoneText = "The Coiled Altar"
+            assert.is_false(unset:IsInRoom())
+            assert.is_false(empty:IsInRoom())
+        end)
+
+        it("evaluates IsInRoom against instanceID, subzones, and optional difficultyID", function()
+            local handle = BossEncounter.New({
+                encounterID = 5043,
+                instanceID = 3004,
+                subzones = { "The Tomb of Ula'tek", "乌拉特克之墓" },
+            })
+
+            Instance.info.instanceID = 3004
+            Instance.info.difficultyID = Instance.DIFFICULTY_HEROIC_RAID
+            Instance.subZoneText = "The Tomb of Ula'tek"
+            assert.is_true(handle:IsInRoom())
+            assert.is_true(handle:IsInRoom(Instance.DIFFICULTY_HEROIC_RAID))
+            assert.is_false(handle:IsInRoom(Instance.DIFFICULTY_MYTHIC_RAID))
+
+            Instance.subZoneText = "乌拉特克之墓"
+            Instance.info.difficultyID = Instance.DIFFICULTY_MYTHIC_RAID
+            assert.is_true(handle:IsInRoom())
+            assert.is_true(handle:IsInRoom(Instance.DIFFICULTY_MYTHIC_RAID))
+
+            Instance.subZoneText = "Other Room"
+            assert.is_false(handle:IsInRoom())
+
+            Instance.subZoneText = "The Tomb of Ula'tek"
+            Instance.info.instanceID = 9999
+            assert.is_false(handle:IsInRoom())
+
+            local anyInstance = BossEncounter.New({
+                encounterID = 5044,
+                subzones = { "The Tomb of Ula'tek" },
+            })
+            assert.is_true(anyInstance:IsInRoom())
+            assert.is_false(pcall(function()
+                handle:IsInRoom("mythic")
+            end))
+        end)
+
+        it("lazily subscribes once to all four zone events on first room listener", function()
+            local enteringBefore = #Instance.enteringWorldCallbacks
+            local zoneBefore = #Instance.zoneChangedCallbacks
+            local indoorsBefore = #Instance.zoneChangedIndoorsCallbacks
+            local areaBefore = #Instance.zoneChangedNewAreaCallbacks
+
+            local handle = BossEncounter.New({
+                encounterID = 5045,
+                instanceID = 3004,
+                subzones = { "Pit of Fangs", "毒牙深渊" },
+            })
+            assert.equals(enteringBefore, #Instance.enteringWorldCallbacks)
+            assert.equals(zoneBefore, #Instance.zoneChangedCallbacks)
+            assert.equals(indoorsBefore, #Instance.zoneChangedIndoorsCallbacks)
+            assert.equals(areaBefore, #Instance.zoneChangedNewAreaCallbacks)
+
+            local changedLog = {}
+            local enterCount = 0
+            local leaveCount = 0
+
+            handle:OnRoomChanged(function(inRoom, info)
+                table.insert(changedLog, { inRoom = inRoom, instanceID = info.instanceID })
+            end)
+            assert.equals(enteringBefore + 1, #Instance.enteringWorldCallbacks)
+            assert.equals(zoneBefore + 1, #Instance.zoneChangedCallbacks)
+            assert.equals(indoorsBefore + 1, #Instance.zoneChangedIndoorsCallbacks)
+            assert.equals(areaBefore + 1, #Instance.zoneChangedNewAreaCallbacks)
+
+            handle:OnRoomEnter(function()
+                enterCount = enterCount + 1
+            end)
+            handle:OnRoomLeave(function()
+                leaveCount = leaveCount + 1
+            end)
+            assert.equals(enteringBefore + 1, #Instance.enteringWorldCallbacks)
+            assert.equals(zoneBefore + 1, #Instance.zoneChangedCallbacks)
+            assert.equals(indoorsBefore + 1, #Instance.zoneChangedIndoorsCallbacks)
+            assert.equals(areaBefore + 1, #Instance.zoneChangedNewAreaCallbacks)
+
+            Instance.info.instanceID = 3004
+            Instance.subZoneText = "Pit of Fangs"
+            Instance.FireEnteringWorld()
+            assert.equals(1, enterCount)
+            assert.equals(0, leaveCount)
+
+            Instance.subZoneText = "Hallway"
+            Instance.FireZoneChangedIndoors()
+            assert.equals(1, enterCount)
+            assert.equals(1, leaveCount)
+
+            Instance.subZoneText = "毒牙深渊"
+            Instance.FireZoneChanged()
+            assert.equals(2, enterCount)
+            assert.equals(1, leaveCount)
+
+            Instance.subZoneText = "Hallway"
+            Instance.FireZoneChangedNewArea()
+            assert.equals(2, enterCount)
+            assert.equals(2, leaveCount)
+
+            assert.same({
+                { inRoom = true, instanceID = 3004 },
+                { inRoom = false, instanceID = 3004 },
+                { inRoom = true, instanceID = 3004 },
+                { inRoom = false, instanceID = 3004 },
+            }, changedLog)
+        end)
+
+        it("deduplicates repeated zone events and reacts to difficulty changes only inside the room", function()
+            local handle = BossEncounter.New({
+                encounterID = 5046,
+                instanceID = 3004,
+                subzones = { "The Tomb of Ula'tek" },
+            })
+            local events = {}
+
+            handle:OnRoomChanged(function(inRoom, info)
+                table.insert(events, "changed:" .. tostring(inRoom) .. ":" .. info.difficultyID)
+            end)
+            handle:OnRoomEnter(function(info)
+                table.insert(events, "enter:" .. info.difficultyID)
+            end)
+            handle:OnRoomLeave(function(info)
+                table.insert(events, "leave:" .. info.difficultyID)
+            end)
+
+            -- Starts outside: initial sync fires OnRoomChanged(false), repeated outside events do not.
+            Instance.info.instanceID = 0
+            Instance.info.difficultyID = 0
+            Instance.FireEnteringWorld()
+            Instance.info.difficultyID = Instance.DIFFICULTY_HEROIC_RAID
+            Instance.FireZoneChangedIndoors()
+            Instance.info.instanceID = 3004
+            Instance.subZoneText = "Entrance"
+            Instance.FireZoneChangedNewArea()
+            assert.same({ "changed:false:0" }, events)
+
+            -- Enter on Heroic, then duplicate events while staying inside on Heroic.
+            Instance.subZoneText = "The Tomb of Ula'tek"
+            Instance.FireZoneChangedIndoors()
+            Instance.FireZoneChangedNewArea()
+            Instance.FireEnteringWorld()
+            assert.same({
+                "changed:false:0",
+                "changed:true:15",
+                "enter:15",
+            }, events)
+
+            -- Switch to Mythic while inside: OnRoomChanged fires, OnRoomEnter/OnRoomLeave do not.
+            Instance.info.difficultyID = Instance.DIFFICULTY_MYTHIC_RAID
+            Instance.FireEnteringWorld()
+            Instance.FireZoneChangedIndoors()
+            assert.same({
+                "changed:false:0",
+                "changed:true:15",
+                "enter:15",
+                "changed:true:16",
+            }, events)
+
+            -- Leave and repeat outside.
+            Instance.subZoneText = "Entrance"
+            Instance.FireZoneChangedIndoors()
+            Instance.FireZoneChangedNewArea()
+            assert.same({
+                "changed:false:0",
+                "changed:true:15",
+                "enter:15",
+                "changed:true:16",
+                "changed:false:16",
+                "leave:16",
+            }, events)
+        end)
+
+        it("supports idempotent unsubscribe even during listener dispatch", function()
+            local handle = BossEncounter.New({
+                encounterID = 5047,
+                instanceID = 3004,
+                subzones = { "Altar of the Six Winds" },
+            })
+            local calls = {}
+            local unsubA, unsubB, unsubC
+
+            unsubA = handle:OnRoomChanged(function(inRoom)
+                table.insert(calls, "A:" .. tostring(inRoom))
+                unsubA()
+                unsubA()
+                unsubB()
+            end)
+            unsubB = handle:OnRoomChanged(function(inRoom)
+                table.insert(calls, "B:" .. tostring(inRoom))
+            end)
+            unsubC = handle:OnRoomEnter(function()
+                table.insert(calls, "C")
+            end)
+
+            Instance.info.instanceID = 3004
+            Instance.subZoneText = "Altar of the Six Winds"
+            Instance.FireZoneChangedIndoors()
+            assert.same({ "A:true", "C" }, calls)
+
+            unsubC()
+            unsubC()
+
+            Instance.subZoneText = "Hallway"
+            Instance.FireZoneChangedIndoors()
+            Instance.subZoneText = "Altar of the Six Winds"
+            Instance.FireZoneChangedIndoors()
+            assert.same({ "A:true", "C" }, calls)
         end)
     end)
 end)

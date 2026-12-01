@@ -13,6 +13,7 @@ CoiledAltar.ENCOUNTER_ID = ENCOUNTER_ID
 Internals.Encounter = BossEncounter.New({
     encounterID = ENCOUNTER_ID,
     instanceID = INSTANCE_ID,
+    subzones = { "The Coiled Altar", "盘卷祭坛" },
 })
 
 ---Refreshes interrupt presentation: Callout, nameplate indicators, then encounter HUD consumers.

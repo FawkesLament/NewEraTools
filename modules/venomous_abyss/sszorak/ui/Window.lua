@@ -4,7 +4,6 @@ local L = ns.L
 local Assets = ns.Assets
 local Combat = ns.Api.Combat
 local FloatingWindow = ns.FloatingWindow
-local Instance = ns.Api.Instance
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
 
@@ -38,20 +37,8 @@ local macroClicksDirty = false
 -- True when Show/Hide was skipped because the protected window cannot change during lockdown.
 local visibilityDirty = false
 
--- Venomous Abyss. GetInstanceInfo instanceID.
-local ALTAR_INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
--- Exact GetSubZoneText values for the Sszorak room (enUS / zhCN).
-local ALTAR_SUBZONES = {
-    ["Altar of the Six Winds"] = true,
-    ["六风祭坛"] = true,
-}
-
 local function CanConfigure(frame)
     return not Combat.IsLockedDown() or not frame.IsProtected or not frame:IsProtected()
-end
-
-local function IsAtAltar()
-    return Instance.GetInfo().instanceID == ALTAR_INSTANCE_ID and ALTAR_SUBZONES[Instance.GetSubZoneText()] == true
 end
 
 ---@param frame Frame
@@ -84,7 +71,7 @@ local function IsMapVisible()
     if Sszorak:IsInEncounter() then
         return Sszorak:IsMinimapShownInEncounter()
     end
-    return IsAtAltar()
+    return Internals.Encounter:IsInRoom()
 end
 
 function Window.IsLayoutEditing()
@@ -302,10 +289,7 @@ function Window.ListenForCombatDeferral()
         end
     end)
     -- Zoning into the raid is out of combat, which is the last chance to Show the protected map.
-    Instance.OnEnteringWorld(function()
-        Window.Update()
-    end)
-    Instance.OnZoneChangedIndoors(function()
+    Internals.Encounter:OnRoomChanged(function()
         Window.Update()
     end)
 end

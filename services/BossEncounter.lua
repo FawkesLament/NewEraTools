@@ -1,7 +1,7 @@
--- Shared boss encounter lifecycle, rate-aware pull clock, and synthetic test-pull orchestration.
+-- Shared boss encounter lifecycle, room detection, rate-aware pull clock, and synthetic test-pull orchestration.
 --
 -- Usage:
---   1. At file load, create a handle with `BossEncounter.New({ encounterID = ..., instanceID = ... })`.
+--   1. At file load, create a handle with `BossEncounter.New({ encounterID = ..., instanceID = ..., subzones = ... })`.
 --      Does not subscribe to game events.
 --   2. Register pull callbacks via `handle:SetHandlers(handlers)` (or pass them directly to `Enable`).
 --      `onPullStart(pull)` receives an `EncounterPull` with a pull-scoped `ResourceScope` (`pull.scope`)
@@ -11,9 +11,13 @@
 --   3. In `OnEnable`, call `handle:Enable()` (idempotent) to subscribe to live `ENCOUNTER_START`/`END`.
 --   4. Outside live encounters, `handle:StartTestPull(options)` / `StopTestPull()` run synthetic pulls
 --      through the same `onPullStart`/`onPullEnd` handlers (preempted automatically by `ENCOUNTER_START`).
+--   5. When `subzones` is provided, `handle:IsInRoom(difficultyID?)` checks instance, subzone, and optional
+--      difficulty. `handle:OnRoomChanged(cb)`, `OnRoomEnter(cb)`, and `OnRoomLeave(cb)` lazily subscribe once
+--      to zone events on first registration and fire on room/difficulty transitions (returning unsubscribe).
 local _, ns = ...
 local ResourceScope = ns.ResourceScope
 local Encounter = ns.Api.Encounter
+local Instance = ns.Api.Instance
 local Timer = ns.Api.Timer
 
 local DEFAULT_TICK_INTERVAL = 0.05
@@ -24,6 +28,7 @@ ns.BossEncounter = BossEncounter
 ---@class BossEncounterSpec
 ---@field encounterID number
 ---@field instanceID number|nil
+---@field subzones string[]|nil  Localized GetSubZoneText() names for this boss's room.
 
 ---@class EncounterEndInfo
 ---@field encounterID number
@@ -63,6 +68,10 @@ ns.BossEncounter = BossEncounter
 ---@field IsTestPullActive fun(self: BossEncounter): boolean
 ---@field IsPullActive fun(self: BossEncounter): boolean
 ---@field GetActivePull fun(self: BossEncounter): EncounterPull|nil
+---@field IsInRoom fun(self: BossEncounter, difficultyID: number|nil): boolean
+---@field OnRoomChanged fun(self: BossEncounter, callback: fun(inRoom: boolean, info: InstanceInfo)): fun()
+---@field OnRoomEnter fun(self: BossEncounter, callback: fun(info: InstanceInfo)): fun()
+---@field OnRoomLeave fun(self: BossEncounter, callback: fun(info: InstanceInfo)): fun()
 ---@field SetHandlers fun(self: BossEncounter, handlers: BossEncounterHandlers)
 ---@field Enable fun(self: BossEncounter, handlers: BossEncounterHandlers|nil)
 ---@field StartTestPull fun(self: BossEncounter, options: TestPullOptions|nil): EncounterPull|nil
@@ -137,6 +146,26 @@ function BossEncounter.New(spec)
 
     local encounterID = spec.encounterID
     local instanceID = spec.instanceID
+    local subzoneSet = nil
+    if spec.subzones ~= nil then
+        assert(type(spec.subzones) == "table", "BossEncounter.New subzones must be a table or nil")
+        subzoneSet = {}
+        local count = 0
+        for _, name in ipairs(spec.subzones) do
+            assert(
+                type(name) == "string" and name ~= "",
+                "BossEncounter.New subzones entries must be non-empty strings"
+            )
+            subzoneSet[name] = true
+            count = count + 1
+        end
+        for _ in pairs(spec.subzones) do
+            count = count - 1
+        end
+        assert(count == 0, "BossEncounter.New subzones must be a contiguous array")
+    end
+    local hasSubzones = subzoneSet ~= nil and next(subzoneSet) ~= nil
+
     local enabled = false
     ---@type BossEncounterHandlers|nil
     local handlers = nil
@@ -144,6 +173,101 @@ function BossEncounter.New(spec)
     local livePull = nil
     ---@type EncounterPull|nil
     local testPull = nil
+
+    local zoneSubscribed = false
+    ---@type boolean|nil
+    local lastInRoom = nil
+    ---@type number|nil
+    local lastDifficultyID = nil
+    ---@type { kind: "changed"|"enter"|"leave", callback: function, active: boolean }[]
+    local roomListeners = {}
+
+    ---@param info InstanceInfo
+    ---@param difficultyID number|nil
+    ---@return boolean
+    local function CheckInRoom(info, difficultyID)
+        if not hasSubzones then
+            return false
+        end
+        if instanceID ~= nil and info.instanceID ~= instanceID then
+            return false
+        end
+        if difficultyID ~= nil and info.difficultyID ~= difficultyID then
+            return false
+        end
+        return subzoneSet[Instance.GetSubZoneText()] == true
+    end
+
+    local function EvaluateRoom()
+        local info = Instance.GetInfo()
+        local inRoom = CheckInRoom(info, nil)
+        local difficultyID = info.difficultyID
+        local wasUninitialized = lastInRoom == nil
+        local wasInRoom = lastInRoom == true
+        local entered = not wasInRoom and inRoom
+        local left = wasInRoom and not inRoom
+        local changed = wasUninitialized or (inRoom ~= wasInRoom) or (inRoom and difficultyID ~= lastDifficultyID)
+
+        lastInRoom = inRoom
+        lastDifficultyID = difficultyID
+
+        if not changed and not entered and not left then
+            return
+        end
+
+        local snapshot = {}
+        for index = 1, #roomListeners do
+            snapshot[index] = roomListeners[index]
+        end
+        for index = 1, #snapshot do
+            local entry = snapshot[index]
+            if entry.active then
+                if entry.kind == "changed" and changed then
+                    entry.callback(inRoom, info)
+                elseif entry.kind == "enter" and entered then
+                    entry.callback(info)
+                elseif entry.kind == "leave" and left then
+                    entry.callback(info)
+                end
+            end
+        end
+    end
+
+    local function EnsureZoneSubscription()
+        if zoneSubscribed then
+            return
+        end
+        zoneSubscribed = true
+        Instance.OnEnteringWorld(EvaluateRoom)
+        Instance.OnZoneChanged(EvaluateRoom)
+        Instance.OnZoneChangedIndoors(EvaluateRoom)
+        Instance.OnZoneChangedNewArea(EvaluateRoom)
+    end
+
+    ---@param kind "changed"|"enter"|"leave"
+    ---@param callback function
+    ---@return fun()
+    local function AddRoomListener(kind, callback)
+        EnsureZoneSubscription()
+        local entry = {
+            kind = kind,
+            callback = callback,
+            active = true,
+        }
+        roomListeners[#roomListeners + 1] = entry
+        return function()
+            if not entry.active then
+                return
+            end
+            entry.active = false
+            for index, candidate in ipairs(roomListeners) do
+                if candidate == entry then
+                    table.remove(roomListeners, index)
+                    break
+                end
+            end
+        end
+    end
 
     local function DisposeTestPull()
         local pull = testPull
@@ -209,6 +333,44 @@ function BossEncounter.New(spec)
     ---@return EncounterPull|nil
     function methods:GetActivePull()
         return livePull or testPull
+    end
+
+    ---True when the player is in the configured boss room (matching instance, subzone, and optional difficulty).
+    ---@param difficultyID number|nil
+    ---@return boolean
+    function methods:IsInRoom(difficultyID)
+        assert(
+            difficultyID == nil or type(difficultyID) == "number",
+            "BossEncounter:IsInRoom difficultyID must be a number or nil"
+        )
+        if not hasSubzones then
+            return false
+        end
+        return CheckInRoom(Instance.GetInfo(), difficultyID)
+    end
+
+    ---Subscribes to room state transitions (`inRoom` changes or `difficultyID` changes while inside).
+    ---@param callback fun(inRoom: boolean, info: InstanceInfo)
+    ---@return fun() unsubscribe
+    function methods:OnRoomChanged(callback)
+        assert(type(callback) == "function", "BossEncounter:OnRoomChanged requires a callback")
+        return AddRoomListener("changed", callback)
+    end
+
+    ---Subscribes to transitions into the boss room.
+    ---@param callback fun(info: InstanceInfo)
+    ---@return fun() unsubscribe
+    function methods:OnRoomEnter(callback)
+        assert(type(callback) == "function", "BossEncounter:OnRoomEnter requires a callback")
+        return AddRoomListener("enter", callback)
+    end
+
+    ---Subscribes to transitions out of the boss room.
+    ---@param callback fun(info: InstanceInfo)
+    ---@return fun() unsubscribe
+    function methods:OnRoomLeave(callback)
+        assert(type(callback) == "function", "BossEncounter:OnRoomLeave requires a callback")
+        return AddRoomListener("leave", callback)
     end
 
     ---Registers pull lifecycle callbacks without subscribing to live encounter events.
