@@ -32,25 +32,15 @@ local PHASE_CASTS = {
     },
 }
 
----@type CalloutManagerHandle|nil
-local presented = nil
----@type CoiledAltarSoakKind|nil
-local presentedKind = nil
-
-local function HidePresented()
-    if presented then
-        presented:Dismiss()
-        presented = nil
-    end
-    presentedKind = nil
-end
+local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 
 ---@param kind CoiledAltarSoakKind|nil
 function Internals.HideSoakCallout(kind)
-    if kind ~= nil and presentedKind ~= kind then
+    if kind ~= nil then
+        callouts:DismissTag(kind)
         return
     end
-    HidePresented()
+    callouts:Clear()
 end
 
 ---@param kind CoiledAltarSoakKind
@@ -77,11 +67,8 @@ local function ShowReminder(kind, deadline)
     if not IsKindEnabled(kind) then
         return
     end
-    HidePresented()
-    presentedKind = kind
-    presented = CalloutManager.Show({
-        source = CALLOUT_SOURCE,
-        key = CALLOUT_SOURCE,
+    callouts:Show({
+        tag = kind,
         text = L.COILED_ALTAR_SOAK_CALLOUT,
         expiresAt = deadline,
         appendTimer = true,
@@ -94,7 +81,7 @@ local function SchedulePhase(phaseCtx)
     if not occurrences then
         return
     end
-    phaseCtx.scope:Add(HidePresented)
+    callouts:Bind(phaseCtx.scope)
     local elapsed = phaseCtx:GetElapsed()
     for index = 1, #occurrences do
         local occurrence = occurrences[index]
@@ -113,8 +100,8 @@ end
 ---@param pull EncounterPull
 ---@param phases PhaseMachine
 function Internals.StartSoak(pull, phases)
-    HidePresented()
+    callouts:Clear()
     phases:OnEnter(PHASE_P1, SchedulePhase, { immediate = true })
     phases:OnEnter(PHASE_P3, SchedulePhase)
-    pull.scope:Add(HidePresented)
+    callouts:Bind(pull.scope)
 end

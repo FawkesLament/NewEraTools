@@ -941,7 +941,7 @@ describe("Ulatek alerts", function()
             Chat.FireYell(".")
             AdvanceTo(pullStart + Timeline.P2_GATEWAY_AT / rate)
             assert.equals(L.ULATEK_P2_GATEWAY_SAME_CALLOUT, CalloutManager.GetDisplayed())
-            local expiresAt = pullStart + Timeline.P2_GATEWAY_AT / rate + Timeline.P2_GATEWAY_COUNTDOWN / rate
+            local expiresAt = pullStart + (Timeline.P2_GATEWAY_AT + Timeline.P2_GATEWAY_COUNTDOWN) / rate
             assert.equals(expiresAt, CalloutManager.GetExpiresAt())
             Module:EndPadTest()
             assert.is_nil(CalloutManager.GetDisplayed())

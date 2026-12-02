@@ -55,6 +55,7 @@ External addons register optional feature extensions through `NewEraToolsAPI`. T
 3. Register UI sections through `ns.MainPanel:RegisterSection` from `OnEnable`, using the feature's `PanelGroups` group.
 4. Add localization keys. New Blizzard APIs belong in `api/`, with corresponding test fakes, `.luacheckrc` entries, and manifest updates.
 5. Add or update tests only when warranted by the Testing rules.
+6. Boss-specific encounter modules should build on `BossEncounter`, `PhaseMachine`, and `CalloutManager.NewChannel`. See [docs/boss_encounters.md](docs/boss_encounters.md).
 
 ## Floating UI
 

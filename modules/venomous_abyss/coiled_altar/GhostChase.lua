@@ -34,18 +34,10 @@ CoiledAltar.GHOST_CHASE_WARNING_SEVERITY = WARNING_SEVERITY
 CoiledAltar.GHOST_CHASE_WARNING_DURATION = WARNING_DURATION
 CoiledAltar.GHOST_CHASE_WARNING_DURATION_TOLERANCE = WARNING_DURATION_TOLERANCE
 
----@type CalloutManagerHandle|nil
-local presented = nil
-
-local function HidePresented()
-    if presented then
-        presented:Dismiss()
-        presented = nil
-    end
-end
+local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 
 function Internals.HideGhostChaseCallout()
-    HidePresented()
+    callouts:Clear()
 end
 
 ---@param elapsed number
@@ -134,10 +126,7 @@ local function OnEncounterWarning(warningInfo, earlyOpen, phases)
     then
         return
     end
-    HidePresented()
-    presented = CalloutManager.Show({
-        source = CALLOUT_SOURCE,
-        key = CALLOUT_SOURCE,
+    callouts:Show({
         text = L.COILED_ALTAR_GHOST_CHASE_CALLOUT,
         duration = CALLOUT_DURATION,
         appendTimer = true,
@@ -187,5 +176,5 @@ function Internals.StartGhostChase(pull, phases)
     phases:OnEnter(PHASE_I2, function()
         earlyOpen.p2Window1Start = nil
     end)
-    pull.scope:Add(HidePresented)
+    callouts:Bind(pull.scope)
 end

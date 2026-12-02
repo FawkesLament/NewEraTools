@@ -1,4 +1,5 @@
 local _, ns = ...
+local Internals = ns.Modules.Internals("Sszorak")
 local L = ns.L
 local CalloutManager = ns.CalloutManager
 local Chat = ns.Api.Chat
@@ -262,16 +263,11 @@ local function NotifyCalloutChanged()
     end
 end
 
-local function CurrentCallout()
-    local current = CalloutManager.GetCurrent()
-    if current and current.source == CALLOUT_SOURCE then
-        return current
-    end
-    return nil
-end
+local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 
 local function SyncResolveWithManager()
-    if CurrentCallout() == nil then
+    local current = CalloutManager.GetCurrent()
+    if not current or current.source ~= CALLOUT_SOURCE then
         displayedResolve = nil
     end
     NotifyCalloutChanged()
@@ -282,8 +278,8 @@ CalloutManager.OnChanged(SyncResolveWithManager)
 ---Clears the on-screen callout (modes call this when capture ends or messages reset).
 function Sszorak.ClearDisplayedCallout()
     displayedResolve = nil
-    if CurrentCallout() then
-        CalloutManager.ClearSource(CALLOUT_SOURCE)
+    if callouts:GetCurrent() then
+        callouts:Clear()
         return
     end
     NotifyCalloutChanged()
@@ -300,8 +296,7 @@ function Sszorak.ShowResolvedCallout(resolve, duration, appendTimer)
     end
     local message = assert(resolve.hudMessage, "CystGuidance requires hudMessage")
     displayedResolve = resolve
-    CalloutManager.Show({
-        source = CALLOUT_SOURCE,
+    callouts:Show({
         text = message,
         duration = duration,
         appendTimer = appendTimer == true,
@@ -444,7 +439,7 @@ end
 ---The on-screen callout text (opaque; may be secret), or nil when nothing is shown.
 ---@return any|nil
 function Sszorak:GetDisplayedCallout()
-    local current = CurrentCallout()
+    local current = callouts:GetCurrent()
     return current and current.text
 end
 
@@ -457,14 +452,14 @@ end
 ---Absolute Timer.GetTime() when the current callout hides, or nil when nothing is shown.
 ---@return number|nil
 function Sszorak:GetCalloutExpiresAt()
-    local current = CurrentCallout()
+    local current = callouts:GetCurrent()
     return current and current.expiresAt
 end
 
 ---Whether the HUD should append a whole-second countdown to the current callout.
 ---@return boolean
 function Sszorak:GetCalloutAppendTimer()
-    local current = CurrentCallout()
+    local current = callouts:GetCurrent()
     return current ~= nil and current.appendTimer == true
 end
 

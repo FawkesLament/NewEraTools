@@ -26,6 +26,24 @@ ns.CalloutManager = CalloutManager
 ---@class CalloutManagerHandle
 ---@field Dismiss fun(self: CalloutManagerHandle)
 
+---@class CalloutChannelShowOptions
+---@field key string|nil  Optional slot suffix (`source .. ":" .. key`); defaults to `source`.
+---@field tag string|nil  Optional logical owner tag for `DismissTag`.
+---@field text any  Opaque message body.
+---@field expiresAt number|nil  Absolute Timer.GetTime() when the message hides. Preferred over duration.
+---@field duration number|nil  Seconds from now; used when expiresAt is omitted.
+---@field appendTimer boolean|nil  When true, the HUD appends a countdown.
+---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body.
+
+---@class CalloutChannel
+---@field Show fun(self: CalloutChannel, options: CalloutChannelShowOptions): CalloutManagerHandle
+---@field Dismiss fun(self: CalloutChannel, key: string|nil)
+---@field DismissKeys fun(self: CalloutChannel, keys: string[])
+---@field DismissTag fun(self: CalloutChannel, tag: string)
+---@field Clear fun(self: CalloutChannel)
+---@field Bind fun(self: CalloutChannel, scope: ResourceScope)
+---@field GetCurrent fun(self: CalloutChannel): CalloutManagerMessage|nil
+
 local nextId = 0
 local nextOrder = 0
 ---@type { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil }[]
@@ -268,4 +286,118 @@ function CalloutManager.OnChanged(callback)
             end
         end
     end
+end
+
+---Creates a read-only channel handle scoped to a single callout `source`.
+---@param source string
+---@return CalloutChannel
+function CalloutManager.NewChannel(source)
+    assert(type(source) == "string" and source ~= "", "CalloutManager.NewChannel requires source")
+
+    ---@type table<string, { handle: CalloutManagerHandle, tag: string|nil }>
+    local slots = {}
+
+    ---@param key string|nil
+    ---@return string
+    local function FullKey(key)
+        if key == nil then
+            return source
+        end
+        assert(type(key) == "string" and key ~= "", "CalloutChannel key must be a non-empty string")
+        return source .. ":" .. key
+    end
+
+    local methods = {}
+
+    ---@param options CalloutChannelShowOptions
+    ---@return CalloutManagerHandle
+    function methods:Show(options)
+        assert(type(options) == "table", "CalloutChannel:Show requires options")
+        if options.tag ~= nil then
+            assert(
+                type(options.tag) == "string" and options.tag ~= "",
+                "CalloutChannel:Show tag must be a non-empty string"
+            )
+        end
+        local fullKey = FullKey(options.key)
+        local handle = CalloutManager.Show({
+            source = source,
+            key = fullKey,
+            text = options.text,
+            expiresAt = options.expiresAt,
+            duration = options.duration,
+            appendTimer = options.appendTimer,
+            wrap = options.wrap,
+        })
+        slots[fullKey] = {
+            handle = handle,
+            tag = options.tag,
+        }
+        return handle
+    end
+
+    ---@param key string|nil
+    function methods:Dismiss(key)
+        local fullKey = FullKey(key)
+        local slot = slots[fullKey]
+        slots[fullKey] = nil
+        if slot then
+            slot.handle:Dismiss()
+        end
+    end
+
+    ---@param keys string[]
+    function methods:DismissKeys(keys)
+        assert(type(keys) == "table", "CalloutChannel:DismissKeys requires a keys table")
+        for index = 1, #keys do
+            self:Dismiss(keys[index])
+        end
+    end
+
+    ---@param tag string
+    function methods:DismissTag(tag)
+        assert(type(tag) == "string" and tag ~= "", "CalloutChannel:DismissTag requires a non-empty tag")
+        local toDismiss = {}
+        for fullKey, slot in pairs(slots) do
+            if slot.tag == tag then
+                slots[fullKey] = nil
+                toDismiss[#toDismiss + 1] = slot.handle
+            end
+        end
+        for index = 1, #toDismiss do
+            toDismiss[index]:Dismiss()
+        end
+    end
+
+    function methods:Clear()
+        slots = {}
+        CalloutManager.ClearSource(source)
+    end
+
+    ---@param scope ResourceScope
+    function methods:Bind(scope)
+        assert(type(scope) == "table" and type(scope.Add) == "function", "CalloutChannel:Bind requires a ResourceScope")
+        scope:Add(function()
+            self:Clear()
+        end)
+    end
+
+    ---@return CalloutManagerMessage|nil
+    function methods:GetCurrent()
+        local active = CalloutManager.GetActive()
+        for index = 1, #active do
+            local entry = active[index]
+            if entry.source == source then
+                return entry
+            end
+        end
+        return nil
+    end
+
+    return setmetatable({}, {
+        __index = methods,
+        __newindex = function()
+            error("CalloutChannel handle is read-only", 2)
+        end,
+    })
 end

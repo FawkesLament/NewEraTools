@@ -168,4 +168,109 @@ describe("CalloutManager", function()
         assert.equals("Go %s drop", current.wrap)
         assert.is_true(CalloutManager.GetAppendTimer())
     end)
+
+    describe("NewChannel", function()
+        it("validates source and returns a read-only handle", function()
+            assert.is_false(pcall(CalloutManager.NewChannel, nil))
+            assert.is_false(pcall(CalloutManager.NewChannel, ""))
+            assert.is_false(pcall(CalloutManager.NewChannel, 123))
+
+            local channel = CalloutManager.NewChannel("boss")
+            local ok = pcall(function()
+                channel.extra = true
+            end)
+            assert.is_false(ok)
+        end)
+
+        it("prefixes named keys with source and defaults omitted key to source", function()
+            local channel = CalloutManager.NewChannel("boss")
+            channel:Show({ text = "Default", duration = 5 })
+            assert.equals("boss", CalloutManager.GetCurrent().key)
+
+            channel:Show({ key = "soak", text = "Soak", duration = 3, appendTimer = true, wrap = "[%s]" })
+            local current = CalloutManager.GetCurrent()
+            assert.equals("boss:soak", current.key)
+            assert.equals("Soak", current.text)
+            assert.is_true(current.appendTimer)
+            assert.equals("[%s]", current.wrap)
+            assert.equals(2, #CalloutManager.GetActive())
+        end)
+
+        it("dismisses default slot, named slot, and key lists", function()
+            local channel = CalloutManager.NewChannel("boss")
+            channel:Show({ text = "Default", duration = 10 })
+            channel:Show({ key = "a", text = "A", duration = 2 })
+            channel:Show({ key = "b", text = "B", duration = 4 })
+            channel:Show({ key = "c", text = "C", duration = 6 })
+
+            channel:Dismiss()
+            assert.equals(3, #CalloutManager.GetActive())
+
+            channel:Dismiss("a")
+            assert.equals("B", CalloutManager.GetDisplayed())
+
+            channel:DismissKeys({ "b", "c", "missing" })
+            assert.is_nil(CalloutManager.GetDisplayed())
+            assert.equals(0, #CalloutManager.GetActive())
+        end)
+
+        it("dismisses tracked slots matching tag without affecting other tags", function()
+            local channel = CalloutManager.NewChannel("boss")
+            channel:Show({ key = "k1", tag = "groupA", text = "A1", duration = 3 })
+            channel:Show({ key = "k2", tag = "groupA", text = "A2", duration = 4 })
+            channel:Show({ key = "k3", tag = "groupB", text = "B1", duration = 5 })
+            channel:Show({ text = "Untagged", duration = 6 })
+
+            -- Replacing k2 with a different tag updates its tracked tag.
+            channel:Show({ key = "k2", tag = "groupB", text = "A2->B", duration = 4 })
+
+            channel:DismissTag("groupA")
+            local active = CalloutManager.GetActive()
+            assert.equals(3, #active)
+            assert.equals("A2->B", active[1].text)
+            assert.equals("B1", active[2].text)
+            assert.equals("Untagged", active[3].text)
+
+            channel:DismissTag("groupB")
+            assert.equals("Untagged", CalloutManager.GetDisplayed())
+            assert.equals(1, #CalloutManager.GetActive())
+        end)
+
+        it("clears only its own source and supports Bind(scope)", function()
+            local alpha = CalloutManager.NewChannel("alpha")
+            local beta = CalloutManager.NewChannel("beta")
+            local scope = ns.ResourceScope.New()
+
+            alpha:Bind(scope)
+            alpha:Show({ key = "one", text = "A1", duration = 5 })
+            alpha:Show({ key = "two", text = "A2", duration = 6 })
+            beta:Show({ text = "B1", duration = 8 })
+
+            scope:Dispose()
+            assert.equals("B1", CalloutManager.GetDisplayed())
+            assert.equals(1, #CalloutManager.GetActive())
+
+            beta:Clear()
+            assert.is_nil(CalloutManager.GetDisplayed())
+        end)
+
+        it("isolates GetCurrent from sooner callouts belonging to other sources", function()
+            local alpha = CalloutManager.NewChannel("alpha")
+            local beta = CalloutManager.NewChannel("beta")
+
+            alpha:Show({ key = "sooner", text = "AlphaSoon", duration = 2 })
+            beta:Show({ key = "later", text = "BetaLater", duration = 8 })
+            beta:Show({ key = "sooner", text = "BetaSoon", duration = 5 })
+
+            assert.equals("AlphaSoon", CalloutManager.GetDisplayed())
+            local betaCurrent = beta:GetCurrent()
+            assert.is_true(betaCurrent ~= nil)
+            assert.equals("BetaSoon", betaCurrent.text)
+            assert.equals("beta:sooner", betaCurrent.key)
+
+            beta:Clear()
+            assert.is_nil(beta:GetCurrent())
+            assert.equals("AlphaSoon", alpha:GetCurrent().text)
+        end)
+    end)
 end)

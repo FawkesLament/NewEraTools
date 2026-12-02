@@ -31,10 +31,7 @@ local P3_ANCHORS = {
 
 ---@alias CoiledAltarOrbCarryKind "odd"|"even"|"p3"
 
----@type CalloutManagerHandle|nil
-local presented = nil
----@type CoiledAltarOrbCarryKind|nil
-local presentedKind = nil
+local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 ---@type { duration: number, receivedAt: number }[]
 local pendingI2 = {}
 ---@type table<string, number>
@@ -42,20 +39,13 @@ local lastDeadlineByKey = {}
 ---@type table<integer, boolean>
 local p3Used = {}
 
-local function HidePresented()
-    if presented then
-        presented:Dismiss()
-        presented = nil
-    end
-    presentedKind = nil
-end
-
 ---@param kind CoiledAltarOrbCarryKind|nil
 function Internals.HideOrbCarryCallout(kind)
-    if kind ~= nil and presentedKind ~= kind then
+    if kind ~= nil then
+        callouts:DismissTag(kind)
         return
     end
-    HidePresented()
+    callouts:Clear()
 end
 
 ---@param duration number
@@ -109,7 +99,7 @@ local function ResetPullState()
     pendingI2 = {}
     lastDeadlineByKey = {}
     p3Used = {}
-    HidePresented()
+    callouts:Clear()
 end
 
 ---@param occurrenceKey string
@@ -130,11 +120,8 @@ local function ShowReminder(kind, deadline)
     if not IsKindEnabled(kind) then
         return
     end
-    HidePresented()
-    presentedKind = kind
-    presented = CalloutManager.Show({
-        source = CALLOUT_SOURCE,
-        key = CALLOUT_SOURCE,
+    callouts:Show({
+        tag = kind,
         text = L.COILED_ALTAR_ORB_CARRY_CALLOUT,
         expiresAt = deadline,
         appendTimer = true,
@@ -244,10 +231,10 @@ end
 function Internals.StartOrbCarry(pull, phases)
     ResetPullState()
     phases:OnEnter(PHASE_P1, function(phaseCtx)
-        phaseCtx.scope:Add(HidePresented)
+        callouts:Bind(phaseCtx.scope)
     end, { immediate = true })
     phases:OnEnter(PHASE_P3, function(phaseCtx)
-        phaseCtx.scope:Add(HidePresented)
+        callouts:Bind(phaseCtx.scope)
         FlushPendingI2(phaseCtx)
     end)
     pull.scope:Subscribe(EncounterTimeline.OnAnyEventAdded, function(eventInfo)

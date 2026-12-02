@@ -61,19 +61,7 @@ local cycleCount = 0
 local broodDurationCount = 0
 local soakScheduleToken = 0
 local broodToken = 0
----@type table<string, CalloutManagerHandle>
-local calloutByKind = {}
-
-local function CurrentCallout()
-    local active = CalloutManager.GetActive()
-    for index = 1, #active do
-        local current = active[index]
-        if current.source == CALLOUT_SOURCE then
-            return current
-        end
-    end
-    return nil
-end
+local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 
 ---@class TwinFangsCalloutOptions
 ---@field kind string|nil
@@ -85,34 +73,21 @@ end
 ---@param options TwinFangsCalloutOptions|nil
 function TwinFangs:ShowCallout(text, expiresAt, options)
     options = options or {}
-    local key = CALLOUT_SOURCE
-    if options.kind then
-        key = CALLOUT_SOURCE .. ":" .. options.kind
-    end
-    local handle = CalloutManager.Show({
-        source = CALLOUT_SOURCE,
-        key = key,
+    callouts:Show({
+        key = options.kind,
         text = text,
         expiresAt = expiresAt,
         appendTimer = options.appendTimer == true,
     })
-    if options.kind then
-        calloutByKind[options.kind] = handle
-    end
 end
 
 ---@param kind string|nil  When set, only clears a callout of that kind.
 function TwinFangs:CancelCallout(kind)
     if kind ~= nil then
-        local handle = calloutByKind[kind]
-        calloutByKind[kind] = nil
-        if handle then
-            handle:Dismiss()
-        end
+        callouts:Dismiss(kind)
         return
     end
-    calloutByKind = {}
-    CalloutManager.ClearSource(CALLOUT_SOURCE)
+    callouts:Clear()
 end
 
 function TwinFangs:CancelSoakCallout()
@@ -123,7 +98,7 @@ end
 
 ---@return boolean
 function TwinFangs:GetCalloutAppendTimer()
-    local current = CurrentCallout()
+    local current = callouts:GetCurrent()
     return current ~= nil and current.appendTimer == true
 end
 
@@ -246,17 +221,19 @@ local function ScheduleFeast(duration)
     end)
 end
 
+---@param _eventInfo table
 ---@param eventInfo table
 local function OnTimelineEventAdded(eventInfo)
-    local rounded = RoundedDuration(eventInfo.duration)
+    local duration = eventInfo.duration
+    local rounded = RoundedDuration(duration)
     if rounded == FEAST_DURATION then
-        ScheduleFeast(eventInfo.duration)
+        ScheduleFeast(duration)
         return
     end
     if rounded == BROOD_DURATION then
         broodDurationCount = broodDurationCount + 1
         if broodDurationCount == BROOD_DURATION_INDEX then
-            ScheduleBrood(eventInfo.duration)
+            ScheduleBrood(duration)
         end
         return
     end
@@ -265,9 +242,9 @@ local function OnTimelineEventAdded(eventInfo)
     end
     cycleCount = cycleCount + 1
     if cycleCount % CYCLE_LENGTH == 0 then
-        ScheduleFeast(eventInfo.duration)
+        ScheduleFeast(duration)
     elseif cycleCount % CYCLE_LENGTH == BROOD_SLOT then
-        ScheduleBrood(eventInfo.duration)
+        ScheduleBrood(duration)
     end
 end
 
@@ -290,13 +267,13 @@ end
 
 ---@return string|nil
 function TwinFangs:GetDisplayedCallout()
-    local current = CurrentCallout()
+    local current = callouts:GetCurrent()
     return current and current.text
 end
 
 ---@return number|nil
 function TwinFangs:GetCalloutExpiresAt()
-    local current = CurrentCallout()
+    local current = callouts:GetCurrent()
     return current and current.expiresAt
 end
 

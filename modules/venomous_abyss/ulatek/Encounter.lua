@@ -52,8 +52,13 @@ function Internals.BindPadTestUi(ui)
     padTestUi = ui
 end
 
----@type table<UlatekMechanicId, CalloutManagerHandle>
-local handles = {}
+local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
+
+local VULNERABILITY_KEYS = {
+    Timeline.VULNERABILITY_PREPARE,
+    Timeline.VULNERABILITY,
+    Timeline.POTION_PREPARE,
+}
 
 -- Commander's boss-surface click for this pull: yell is left, raid warning is right.
 ---@type "left"|"right"|nil
@@ -127,12 +132,13 @@ local function SecondWaveCustomText()
     return Ulatek:GetCausticWaveCustomText(firstWaveSide .. "_" .. bossSurfaceSide)
 end
 
+---@param hitIndex integer|nil
 ---@return string
-local function WaveCalloutText()
+local function WaveCalloutText(hitIndex)
     if not waveSafeSide then
         return L.ULATEK_CAUSTIC_WAVES_CALLOUT
     end
-    if currentWaveHitIndex == SECOND_CAUSTIC_WAVE_HIT then
+    if hitIndex == SECOND_CAUSTIC_WAVE_HIT then
         local custom = SecondWaveCustomText()
         if custom then
             return custom
@@ -149,7 +155,7 @@ end
 ---@return string
 local function CalloutText(mechanicId, hitIndex)
     if mechanicId == Timeline.CAUSTIC_WAVES then
-        return WaveCalloutText()
+        return WaveCalloutText(hitIndex)
     end
     if mechanicId == Timeline.P2_PULL_LINE then
         return L.ULATEK_P2_PULL_LINE_CALLOUT
@@ -175,29 +181,17 @@ end
 ---@param mechanicId UlatekMechanicId
 function Internals.HideMechanicCallout(mechanicId)
     -- One checkbox owns prepare, vulnerability, and potion-prepare callouts.
-    local ids = { mechanicId }
     if mechanicId == Timeline.VULNERABILITY then
-        ids = {
-            Timeline.VULNERABILITY_PREPARE,
-            Timeline.VULNERABILITY,
-            Timeline.POTION_PREPARE,
-        }
+        callouts:DismissKeys(VULNERABILITY_KEYS)
+        return
     end
-    for index = 1, #ids do
-        local id = ids[index]
-        local handle = handles[id]
-        handles[id] = nil
-        if handle then
-            handle:Dismiss()
-        end
-    end
+    callouts:Dismiss(mechanicId)
 end
 
 local function ClearCallouts()
-    handles = {}
     waveCalloutExpiresAt = nil
     currentWaveHitIndex = nil
-    CalloutManager.ClearSource(CALLOUT_SOURCE)
+    callouts:Clear()
 end
 
 ---@param mechanicId UlatekMechanicId
@@ -207,17 +201,17 @@ local function ShowCallout(mechanicId, expiresAt, hitIndex)
     if not IsMechanicEnabled(mechanicId) then
         return
     end
-    if mechanicId == Timeline.CAUSTIC_WAVES and hitIndex then
+    local isWave = mechanicId == Timeline.CAUSTIC_WAVES
+    if isWave and hitIndex then
         currentWaveHitIndex = hitIndex
     end
-    handles[mechanicId] = CalloutManager.Show({
-        source = CALLOUT_SOURCE,
-        key = CALLOUT_SOURCE .. ":" .. mechanicId,
-        text = CalloutText(mechanicId, hitIndex),
+    callouts:Show({
+        key = mechanicId,
+        text = isWave and WaveCalloutText(currentWaveHitIndex) or CalloutText(mechanicId, hitIndex),
         expiresAt = expiresAt,
         appendTimer = true,
     })
-    if mechanicId == Timeline.CAUSTIC_WAVES then
+    if isWave then
         waveCalloutExpiresAt = expiresAt
         -- Consume this round's side so the next wave starts from the default text.
         waveSafeSide = nil
@@ -376,15 +370,13 @@ function Internals.StartGatewayAlert(pull)
     if pull.difficultyID ~= Instance.DIFFICULTY_MYTHIC_RAID then
         return
     end
-    local showAt = pull:ToWallTime(Timeline.P2_GATEWAY_AT)
-    local expiresAt = showAt + pull:ToRealDelay(Timeline.P2_GATEWAY_COUNTDOWN)
+    local expiresAt = pull:ToWallTime(Timeline.P2_GATEWAY_AT + Timeline.P2_GATEWAY_COUNTDOWN)
     local function ShowGateway()
         if not Ulatek:IsP2GatewayReminderEnabled() then
             return
         end
-        handles[Timeline.P2_GATEWAY] = CalloutManager.Show({
-            source = CALLOUT_SOURCE,
-            key = CALLOUT_SOURCE .. ":" .. Timeline.P2_GATEWAY,
+        callouts:Show({
+            key = Timeline.P2_GATEWAY,
             text = GatewayCalloutText(),
             expiresAt = expiresAt,
             appendTimer = true,
@@ -437,9 +429,8 @@ local function ShowSoakCallout(isPrepare, fromCorner, toCorner, expiresAt)
     if not Ulatek:IsP25SoakReminderEnabled() then
         return
     end
-    handles[Timeline.P25_SOAK] = CalloutManager.Show({
-        source = CALLOUT_SOURCE,
-        key = CALLOUT_SOURCE .. ":" .. Timeline.P25_SOAK,
+    callouts:Show({
+        key = Timeline.P25_SOAK,
         text = SoakCalloutText(isPrepare, fromCorner, toCorner),
         expiresAt = expiresAt,
         appendTimer = true,
