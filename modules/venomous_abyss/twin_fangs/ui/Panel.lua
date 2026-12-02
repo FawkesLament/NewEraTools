@@ -501,85 +501,8 @@ local function BuildContent(content)
         end,
     })
     local venomBody = Layout.Stack(venom.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
-    local venomRowHeightRow = venomBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local rowHeightCell, rowGapCell = Layout.SplitRow(venomRowHeightRow, Spacing.MEDIUM)
-    local rowHeightLabel = Widgets.CreateLabel(rowHeightCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_ROW_HEIGHT)
-    rowHeightLabel:SetJustifyH("LEFT")
-    local rowHeightSlider = Slider.Create(
-        rowHeightCell,
-        Schema.VENOM_ROSTER_ROW_HEIGHT_MIN,
-        Schema.VENOM_ROSTER_ROW_HEIGHT_MAX,
-        Schema.VENOM_ROSTER_ROW_HEIGHT_STEP
-    )
-    rowHeightSlider:SetValue(TwinFangs:GetVenomRosterRowHeight())
-    rowHeightSlider:SetScript("OnValueChanged", function(_, rawValue)
-        if not TwinFangs:IsVenomRosterEnabled() then
-            return
-        end
-        TwinFangs:SetVenomRosterRowHeight(rawValue)
-        rowHeightSlider:SetValue(TwinFangs:GetVenomRosterRowHeight())
-    end)
-    Layout.PlaceSlider(rowHeightCell, rowHeightLabel, rowHeightSlider)
-
-    local rowGapLabel = Widgets.CreateLabel(rowGapCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_ROW_GAP)
-    rowGapLabel:SetJustifyH("LEFT")
-    local rowGapSlider = Slider.Create(
-        rowGapCell,
-        Schema.VENOM_ROSTER_ROW_GAP_MIN,
-        Schema.VENOM_ROSTER_ROW_GAP_MAX,
-        Schema.VENOM_ROSTER_ROW_GAP_STEP
-    )
-    rowGapSlider:SetValue(TwinFangs:GetVenomRosterRowGap())
-    rowGapSlider:SetScript("OnValueChanged", function(_, rawValue)
-        if not TwinFangs:IsVenomRosterEnabled() then
-            return
-        end
-        TwinFangs:SetVenomRosterRowGap(rawValue)
-        rowGapSlider:SetValue(TwinFangs:GetVenomRosterRowGap())
-    end)
-    Layout.PlaceSlider(rowGapCell, rowGapLabel, rowGapSlider)
-
-    local venomColumnRow = venomBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local nameColumnWidthCell, columnGapCell = Layout.SplitRow(venomColumnRow, Spacing.MEDIUM)
-    local nameColumnWidthLabel =
-        Widgets.CreateLabel(nameColumnWidthCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_NAME_COLUMN_WIDTH)
-    nameColumnWidthLabel:SetJustifyH("LEFT")
-    local nameColumnWidthSlider = Slider.Create(
-        nameColumnWidthCell,
-        Schema.VENOM_ROSTER_NAME_COLUMN_WIDTH_MIN,
-        Schema.VENOM_ROSTER_NAME_COLUMN_WIDTH_MAX,
-        Schema.VENOM_ROSTER_NAME_COLUMN_WIDTH_STEP
-    )
-    nameColumnWidthSlider:SetValue(TwinFangs:GetVenomRosterNameColumnWidth())
-    nameColumnWidthSlider:SetScript("OnValueChanged", function(_, rawValue)
-        if not TwinFangs:IsVenomRosterEnabled() then
-            return
-        end
-        TwinFangs:SetVenomRosterNameColumnWidth(rawValue)
-        nameColumnWidthSlider:SetValue(TwinFangs:GetVenomRosterNameColumnWidth())
-    end)
-    Layout.PlaceSlider(nameColumnWidthCell, nameColumnWidthLabel, nameColumnWidthSlider)
-
-    local columnGapLabel = Widgets.CreateLabel(columnGapCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_COLUMN_GAP)
-    columnGapLabel:SetJustifyH("LEFT")
-    local columnGapSlider = Slider.Create(
-        columnGapCell,
-        Schema.VENOM_ROSTER_COLUMN_GAP_MIN,
-        Schema.VENOM_ROSTER_COLUMN_GAP_MAX,
-        Schema.VENOM_ROSTER_COLUMN_GAP_STEP
-    )
-    columnGapSlider:SetValue(TwinFangs:GetVenomRosterColumnGap())
-    columnGapSlider:SetScript("OnValueChanged", function(_, rawValue)
-        if not TwinFangs:IsVenomRosterEnabled() then
-            return
-        end
-        TwinFangs:SetVenomRosterColumnGap(rawValue)
-        columnGapSlider:SetValue(TwinFangs:GetVenomRosterColumnGap())
-    end)
-    Layout.PlaceSlider(columnGapCell, columnGapLabel, columnGapSlider)
-
-    local venomColumnsNameRow = venomBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local columnsCell, nameFontCell = Layout.SplitRow(venomColumnsNameRow, Spacing.MEDIUM)
+    local venomColumnsRow = venomBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local columnsCell = Layout.SplitRow(venomColumnsRow, Spacing.MEDIUM)
     local columnsLabel = Widgets.CreateLabel(columnsCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_COLUMNS)
     columnsLabel:SetJustifyH("LEFT")
     local columnsStepper
@@ -600,59 +523,8 @@ local function BuildContent(content)
     columnsStepper:SetValue(TwinFangs:GetVenomRosterColumns())
     Layout.Row(columnsCell, { columnsLabel, columnsStepper }, Spacing.LARGE)
 
-    local nameFontLabel = Widgets.CreateLabel(nameFontCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_NAME_FONT_SIZE)
-    nameFontLabel:SetJustifyH("LEFT")
-    local nameFontSlider = Slider.Create(
-        nameFontCell,
-        Schema.VENOM_ROSTER_NAME_FONT_SIZE_MIN,
-        Schema.VENOM_ROSTER_NAME_FONT_SIZE_MAX,
-        Schema.VENOM_ROSTER_NAME_FONT_SIZE_STEP
-    )
-    nameFontSlider:SetValue(TwinFangs:GetVenomRosterNameFontSize())
-    nameFontSlider:SetScript("OnValueChanged", function(_, rawValue)
-        if not TwinFangs:IsVenomRosterEnabled() then
-            return
-        end
-        TwinFangs:SetVenomRosterNameFontSize(rawValue)
-        nameFontSlider:SetValue(TwinFangs:GetVenomRosterNameFontSize())
-    end)
-    Layout.PlaceSlider(nameFontCell, nameFontLabel, nameFontSlider)
-
-    local venomNumberRow = venomBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local numberColorCell, stackFontCell = Layout.SplitRow(venomNumberRow, Spacing.MEDIUM)
-    local numberColorLabel = Widgets.CreateLabel(numberColorCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_NUMBER_COLOR)
-    numberColorLabel:SetJustifyH("LEFT")
-    local numberColorSwatch
-    numberColorSwatch = ColorSwatch.Create(numberColorCell, TwinFangs:GetVenomRosterNumberColor(), function(color)
-        if not TwinFangs:IsVenomRosterEnabled() then
-            numberColorSwatch:SetColor(TwinFangs:GetVenomRosterNumberColor())
-            return
-        end
-        TwinFangs:SetVenomRosterNumberColor(color)
-        numberColorSwatch:SetColor(TwinFangs:GetVenomRosterNumberColor())
-    end)
-    Layout.Row(numberColorCell, { numberColorLabel, numberColorSwatch }, Spacing.LARGE)
-
-    local stackFontLabel = Widgets.CreateLabel(stackFontCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_STACK_FONT_SIZE)
-    stackFontLabel:SetJustifyH("LEFT")
-    local stackFontSlider = Slider.Create(
-        stackFontCell,
-        Schema.VENOM_ROSTER_STACK_FONT_SIZE_MIN,
-        Schema.VENOM_ROSTER_STACK_FONT_SIZE_MAX,
-        Schema.VENOM_ROSTER_STACK_FONT_SIZE_STEP
-    )
-    stackFontSlider:SetValue(TwinFangs:GetVenomRosterStackFontSize())
-    stackFontSlider:SetScript("OnValueChanged", function(_, rawValue)
-        if not TwinFangs:IsVenomRosterEnabled() then
-            return
-        end
-        TwinFangs:SetVenomRosterStackFontSize(rawValue)
-        stackFontSlider:SetValue(TwinFangs:GetVenomRosterStackFontSize())
-    end)
-    Layout.PlaceSlider(stackFontCell, stackFontLabel, stackFontSlider)
-
-    local barRow = venomBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local colorCell, textureCell = Layout.SplitRow(barRow, Spacing.MEDIUM)
+    local venomColorRow = venomBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local colorCell, numberColorCell = Layout.SplitRow(venomColorRow, Spacing.MEDIUM)
     local barColorLabel = Widgets.CreateLabel(colorCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_BAR_COLOR)
     barColorLabel:SetJustifyH("LEFT")
     local barColorSwatch
@@ -666,59 +538,18 @@ local function BuildContent(content)
     end)
     Layout.Row(colorCell, { barColorLabel, barColorSwatch }, Spacing.LARGE)
 
-    local textureDropdown
-    textureDropdown = Dropdown.CreateStatusBarTexture(
-        textureCell,
-        L.TWIN_FANGS_VENOM_ROSTER_BAR_TEXTURE,
-        function(textureId)
-            if not TwinFangs:IsVenomRosterEnabled() then
-                return
-            end
-            TwinFangs:SetVenomRosterBarTexture(textureId)
-            textureDropdown:SetSelected(TwinFangs:GetVenomRosterBarTexture())
-        end
-    )
-    textureDropdown:SetSelected(TwinFangs:GetVenomRosterBarTexture())
-
-    local opacityRow = venomBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local backgroundCell, barOpacityCell = Layout.SplitRow(opacityRow, Spacing.MEDIUM)
-    local opacityLabel = Widgets.CreateLabel(backgroundCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_BACKGROUND_OPACITY)
-    opacityLabel:SetJustifyH("LEFT")
-    local opacitySlider = Slider.Create(
-        backgroundCell,
-        Schema.VENOM_ROSTER_BACKGROUND_OPACITY_MIN,
-        Schema.VENOM_ROSTER_BACKGROUND_OPACITY_MAX,
-        Schema.VENOM_ROSTER_BACKGROUND_OPACITY_STEP,
-        { percentage = true }
-    )
-    opacitySlider:SetValue(TwinFangs:GetVenomRosterBackgroundOpacity())
-    opacitySlider:SetScript("OnValueChanged", function(_, rawValue)
+    local numberColorLabel = Widgets.CreateLabel(numberColorCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_NUMBER_COLOR)
+    numberColorLabel:SetJustifyH("LEFT")
+    local numberColorSwatch
+    numberColorSwatch = ColorSwatch.Create(numberColorCell, TwinFangs:GetVenomRosterNumberColor(), function(color)
         if not TwinFangs:IsVenomRosterEnabled() then
+            numberColorSwatch:SetColor(TwinFangs:GetVenomRosterNumberColor())
             return
         end
-        TwinFangs:SetVenomRosterBackgroundOpacity(rawValue)
-        opacitySlider:SetValue(TwinFangs:GetVenomRosterBackgroundOpacity())
+        TwinFangs:SetVenomRosterNumberColor(color)
+        numberColorSwatch:SetColor(TwinFangs:GetVenomRosterNumberColor())
     end)
-    Layout.PlaceSlider(backgroundCell, opacityLabel, opacitySlider)
-
-    local barOpacityLabel = Widgets.CreateLabel(barOpacityCell, Fonts.BODY, L.TWIN_FANGS_VENOM_ROSTER_BAR_OPACITY)
-    barOpacityLabel:SetJustifyH("LEFT")
-    local barOpacitySlider = Slider.Create(
-        barOpacityCell,
-        Schema.VENOM_ROSTER_BAR_OPACITY_MIN,
-        Schema.VENOM_ROSTER_BAR_OPACITY_MAX,
-        Schema.VENOM_ROSTER_BAR_OPACITY_STEP,
-        { percentage = true }
-    )
-    barOpacitySlider:SetValue(TwinFangs:GetVenomRosterBarOpacity())
-    barOpacitySlider:SetScript("OnValueChanged", function(_, rawValue)
-        if not TwinFangs:IsVenomRosterEnabled() then
-            return
-        end
-        TwinFangs:SetVenomRosterBarOpacity(rawValue)
-        barOpacitySlider:SetValue(TwinFangs:GetVenomRosterBarOpacity())
-    end)
-    Layout.PlaceSlider(barOpacityCell, barOpacityLabel, barOpacitySlider)
+    Layout.Row(numberColorCell, { numberColorLabel, numberColorSwatch }, Spacing.LARGE)
 
     local venomHeaderActions = CreateFrame("Frame", nil, venom)
     venomHeaderActions:SetHeight(Sizes.CONTROL_HEIGHT)
@@ -728,21 +559,19 @@ local function BuildContent(content)
         end
         TwinFangs:ResetVenomRosterAppearance()
         columnsStepper:SetValue(TwinFangs:GetVenomRosterColumns())
-        rowHeightSlider:SetValue(TwinFangs:GetVenomRosterRowHeight())
-        rowGapSlider:SetValue(TwinFangs:GetVenomRosterRowGap())
-        nameColumnWidthSlider:SetValue(TwinFangs:GetVenomRosterNameColumnWidth())
-        columnGapSlider:SetValue(TwinFangs:GetVenomRosterColumnGap())
-        nameFontSlider:SetValue(TwinFangs:GetVenomRosterNameFontSize())
-        numberColorSwatch:SetColor(TwinFangs:GetVenomRosterNumberColor())
-        stackFontSlider:SetValue(TwinFangs:GetVenomRosterStackFontSize())
         barColorSwatch:SetColor(TwinFangs:GetVenomRosterBarColor())
-        textureDropdown:RefreshItems()
-        textureDropdown:SetSelected(TwinFangs:GetVenomRosterBarTexture())
-        opacitySlider:SetValue(TwinFangs:GetVenomRosterBackgroundOpacity())
-        barOpacitySlider:SetValue(TwinFangs:GetVenomRosterBarOpacity())
+        numberColorSwatch:SetColor(TwinFangs:GetVenomRosterNumberColor())
+    end)
+    local globalStyleButton =
+        Widgets.CreateTextButton(venomHeaderActions, L.TWIN_FANGS_VENOM_ROSTER_GLOBAL_STYLE, function()
+            ns.MainPanel:SelectSection("boss_alert")
+        end)
+    Widgets.AttachTooltip(globalStyleButton, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.TWIN_FANGS_VENOM_ROSTER_GLOBAL_STYLE_TOOLTIP)
     end)
     venomResetButton:SetPoint("RIGHT", venomHeaderActions, "RIGHT")
-    venomHeaderActions:SetWidth(venomResetButton:GetWidth())
+    globalStyleButton:SetPoint("RIGHT", venomResetButton, "LEFT", -Spacing.MEDIUM, 0)
+    venomHeaderActions:SetWidth(globalStyleButton:GetWidth() + Spacing.MEDIUM + venomResetButton:GetWidth())
     function venomHeaderActions:SetEnabled(enabled)
         venomResetButton:SetEnabled(enabled)
     end

@@ -123,6 +123,21 @@ function LayoutEditor.IsEditing()
     return activeScopeId ~= nil
 end
 
+local editingListeners = {}
+
+---@param editing boolean
+local function NotifyEditingChanged(editing)
+    for _, handler in ipairs(editingListeners) do
+        handler(editing)
+    end
+end
+
+---@param handler fun(editing: boolean)
+function LayoutEditor.OnEditingChanged(handler)
+    assert(type(handler) == "function", "Bad LayoutEditor listener")
+    editingListeners[#editingListeners + 1] = handler
+end
+
 ---@return string|nil
 function LayoutEditor.GetActiveScopeId()
     return activeScopeId
@@ -628,6 +643,7 @@ function LayoutEditor.BeginScope(scopeId)
     -- Panel above the dimmer first; editable frames are raised last so they sit in front.
     RaiseMainPanel()
     PresentScope(scopeId, elements)
+    NotifyEditingChanged(true)
     return true
 end
 
@@ -691,4 +707,5 @@ function LayoutEditor.End()
     if toolbar then
         toolbar:Hide()
     end
+    NotifyEditingChanged(false)
 end

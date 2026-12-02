@@ -887,4 +887,16 @@ describe("LayoutEditor", function()
         assert.equals(0.6, overlay.label.scale)
         LayoutEditor.End()
     end)
+
+    it("notifies editing listeners on session enter and exit", function()
+        RegisterElement("CombatTimer:1", { global = true })
+        local seen = {}
+        LayoutEditor.OnEditingChanged(function(editing)
+            seen[#seen + 1] = editing
+        end)
+        assert.is_true(LayoutEditor.BeginGlobal())
+        LayoutEditor.End()
+        LayoutEditor.End()
+        assert.same({ true, false }, seen)
+    end)
 end)

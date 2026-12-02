@@ -32,18 +32,9 @@ local function Appearance()
     local barColor = TwinFangs:GetVenomRosterBarColor()
     local numberColor = TwinFangs:GetVenomRosterNumberColor()
     return {
-        rowHeight = TwinFangs:GetVenomRosterRowHeight(),
-        rowGap = TwinFangs:GetVenomRosterRowGap(),
-        columnGap = TwinFangs:GetVenomRosterColumnGap(),
-        nameColumnWidth = TwinFangs:GetVenomRosterNameColumnWidth(),
-        nameFontSize = TwinFangs:GetVenomRosterNameFontSize(),
-        valueFontSize = TwinFangs:GetVenomRosterStackFontSize(),
-        barTexture = TwinFangs:GetVenomRosterBarTexturePath(),
         barColor = { r = barColor.r, g = barColor.g, b = barColor.b },
         valueColor = { r = numberColor.r, g = numberColor.g, b = numberColor.b },
         spark = true,
-        backgroundOpacity = TwinFangs:GetVenomRosterBackgroundOpacity(),
-        barOpacity = TwinFangs:GetVenomRosterBarOpacity(),
         maxStacks = 10,
     }
 end

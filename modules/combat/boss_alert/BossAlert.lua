@@ -13,6 +13,40 @@ local CALLOUT_COUNTDOWN_FONT_SIZE_MIN = 24
 local CALLOUT_COUNTDOWN_FONT_SIZE_MAX = 80
 local CALLOUT_COUNTDOWN_FONT_SIZE_STEP = 1
 
+local DEBUFF_MONITOR_ROW_HEIGHT_DEFAULT = 20
+local DEBUFF_MONITOR_ROW_HEIGHT_MIN = 16
+local DEBUFF_MONITOR_ROW_HEIGHT_MAX = 32
+local DEBUFF_MONITOR_ROW_HEIGHT_STEP = 1
+local DEBUFF_MONITOR_ROW_GAP_DEFAULT = 2
+local DEBUFF_MONITOR_ROW_GAP_MIN = 0
+local DEBUFF_MONITOR_ROW_GAP_MAX = 5
+local DEBUFF_MONITOR_ROW_GAP_STEP = 1
+local DEBUFF_MONITOR_COLUMN_GAP_DEFAULT = 4
+local DEBUFF_MONITOR_COLUMN_GAP_MIN = 0
+local DEBUFF_MONITOR_COLUMN_GAP_MAX = 24
+local DEBUFF_MONITOR_COLUMN_GAP_STEP = 1
+local DEBUFF_MONITOR_NAME_COLUMN_WIDTH_DEFAULT = 140
+local DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MIN = 64
+local DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MAX = 200
+local DEBUFF_MONITOR_NAME_COLUMN_WIDTH_STEP = 1
+local DEBUFF_MONITOR_NAME_FONT_SIZE_DEFAULT = 15
+local DEBUFF_MONITOR_NAME_FONT_SIZE_MIN = 8
+local DEBUFF_MONITOR_NAME_FONT_SIZE_MAX = 20
+local DEBUFF_MONITOR_NAME_FONT_SIZE_STEP = 1
+local DEBUFF_MONITOR_VALUE_FONT_SIZE_DEFAULT = 15
+local DEBUFF_MONITOR_VALUE_FONT_SIZE_MIN = 10
+local DEBUFF_MONITOR_VALUE_FONT_SIZE_MAX = 28
+local DEBUFF_MONITOR_VALUE_FONT_SIZE_STEP = 1
+local DEBUFF_MONITOR_BAR_TEXTURE_DEFAULT = Assets.STATUS_BAR_TEXTURE_DEFAULT
+local DEBUFF_MONITOR_BACKGROUND_OPACITY_DEFAULT = 0.03
+local DEBUFF_MONITOR_BACKGROUND_OPACITY_MIN = 0
+local DEBUFF_MONITOR_BACKGROUND_OPACITY_MAX = 1
+local DEBUFF_MONITOR_BACKGROUND_OPACITY_STEP = 0.01
+local DEBUFF_MONITOR_BAR_OPACITY_DEFAULT = 0.24
+local DEBUFF_MONITOR_BAR_OPACITY_MIN = 0
+local DEBUFF_MONITOR_BAR_OPACITY_MAX = 1
+local DEBUFF_MONITOR_BAR_OPACITY_STEP = 0.01
+
 local function CalloutStyle()
     return Assets.FontStyles[Assets.Fonts.CALLOUT]
 end
@@ -49,11 +83,41 @@ local function NewCalloutSettings()
     }
 end
 
+---@class BossAlertDebuffMonitor
+---@field rowHeight number
+---@field rowGap number
+---@field columnGap number
+---@field nameColumnWidth number
+---@field nameFontSize number
+---@field valueFontSize number
+---@field barTexture string
+---@field backgroundOpacity number
+---@field barOpacity number
+
+---A fresh debuff-monitor appearance record on every call.
+---@return BossAlertDebuffMonitor
+local function NewDebuffMonitorSettings()
+    return {
+        rowHeight = DEBUFF_MONITOR_ROW_HEIGHT_DEFAULT,
+        rowGap = DEBUFF_MONITOR_ROW_GAP_DEFAULT,
+        columnGap = DEBUFF_MONITOR_COLUMN_GAP_DEFAULT,
+        nameColumnWidth = DEBUFF_MONITOR_NAME_COLUMN_WIDTH_DEFAULT,
+        nameFontSize = DEBUFF_MONITOR_NAME_FONT_SIZE_DEFAULT,
+        valueFontSize = DEBUFF_MONITOR_VALUE_FONT_SIZE_DEFAULT,
+        barTexture = DEBUFF_MONITOR_BAR_TEXTURE_DEFAULT,
+        backgroundOpacity = DEBUFF_MONITOR_BACKGROUND_OPACITY_DEFAULT,
+        barOpacity = DEBUFF_MONITOR_BAR_OPACITY_DEFAULT,
+    }
+end
+
 ---@class BossAlert: Module
 ---@field OnCalloutAppearanceChanged fun(self: BossAlert)|nil  Defined by the UI file; called when callout look settings change.
+---@field OnDebuffMonitorAppearanceChanged fun(self: BossAlert)|nil  Defined by the UI file; called when global DebuffMonitor settings change.
+---@field OnDebuffMonitorPreviewChanged fun(self: BossAlert)|nil  Defined by the UI file; called when DebuffMonitor preview toggles.
 local BossAlert = ns.Modules.New("BossAlert", {
     defaults = {
         callout = NewCalloutSettings(),
+        debuffMonitor = NewDebuffMonitorSettings(),
     },
 })
 
@@ -65,10 +129,83 @@ BossAlert.CALLOUT_COUNTDOWN_FONT_SIZE_MAX = CALLOUT_COUNTDOWN_FONT_SIZE_MAX
 BossAlert.CALLOUT_COUNTDOWN_FONT_SIZE_STEP = CALLOUT_COUNTDOWN_FONT_SIZE_STEP
 BossAlert.CALLOUT_ALERT_FONT_DEFAULT = SharedMedia.FONT_DEFAULT
 
+BossAlert.DEBUFF_MONITOR_ROW_HEIGHT_DEFAULT = DEBUFF_MONITOR_ROW_HEIGHT_DEFAULT
+BossAlert.DEBUFF_MONITOR_ROW_HEIGHT_MIN = DEBUFF_MONITOR_ROW_HEIGHT_MIN
+BossAlert.DEBUFF_MONITOR_ROW_HEIGHT_MAX = DEBUFF_MONITOR_ROW_HEIGHT_MAX
+BossAlert.DEBUFF_MONITOR_ROW_HEIGHT_STEP = DEBUFF_MONITOR_ROW_HEIGHT_STEP
+BossAlert.DEBUFF_MONITOR_ROW_GAP_DEFAULT = DEBUFF_MONITOR_ROW_GAP_DEFAULT
+BossAlert.DEBUFF_MONITOR_ROW_GAP_MIN = DEBUFF_MONITOR_ROW_GAP_MIN
+BossAlert.DEBUFF_MONITOR_ROW_GAP_MAX = DEBUFF_MONITOR_ROW_GAP_MAX
+BossAlert.DEBUFF_MONITOR_ROW_GAP_STEP = DEBUFF_MONITOR_ROW_GAP_STEP
+BossAlert.DEBUFF_MONITOR_COLUMN_GAP_DEFAULT = DEBUFF_MONITOR_COLUMN_GAP_DEFAULT
+BossAlert.DEBUFF_MONITOR_COLUMN_GAP_MIN = DEBUFF_MONITOR_COLUMN_GAP_MIN
+BossAlert.DEBUFF_MONITOR_COLUMN_GAP_MAX = DEBUFF_MONITOR_COLUMN_GAP_MAX
+BossAlert.DEBUFF_MONITOR_COLUMN_GAP_STEP = DEBUFF_MONITOR_COLUMN_GAP_STEP
+BossAlert.DEBUFF_MONITOR_NAME_COLUMN_WIDTH_DEFAULT = DEBUFF_MONITOR_NAME_COLUMN_WIDTH_DEFAULT
+BossAlert.DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MIN = DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MIN
+BossAlert.DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MAX = DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MAX
+BossAlert.DEBUFF_MONITOR_NAME_COLUMN_WIDTH_STEP = DEBUFF_MONITOR_NAME_COLUMN_WIDTH_STEP
+BossAlert.DEBUFF_MONITOR_NAME_FONT_SIZE_DEFAULT = DEBUFF_MONITOR_NAME_FONT_SIZE_DEFAULT
+BossAlert.DEBUFF_MONITOR_NAME_FONT_SIZE_MIN = DEBUFF_MONITOR_NAME_FONT_SIZE_MIN
+BossAlert.DEBUFF_MONITOR_NAME_FONT_SIZE_MAX = DEBUFF_MONITOR_NAME_FONT_SIZE_MAX
+BossAlert.DEBUFF_MONITOR_NAME_FONT_SIZE_STEP = DEBUFF_MONITOR_NAME_FONT_SIZE_STEP
+BossAlert.DEBUFF_MONITOR_VALUE_FONT_SIZE_DEFAULT = DEBUFF_MONITOR_VALUE_FONT_SIZE_DEFAULT
+BossAlert.DEBUFF_MONITOR_VALUE_FONT_SIZE_MIN = DEBUFF_MONITOR_VALUE_FONT_SIZE_MIN
+BossAlert.DEBUFF_MONITOR_VALUE_FONT_SIZE_MAX = DEBUFF_MONITOR_VALUE_FONT_SIZE_MAX
+BossAlert.DEBUFF_MONITOR_VALUE_FONT_SIZE_STEP = DEBUFF_MONITOR_VALUE_FONT_SIZE_STEP
+BossAlert.DEBUFF_MONITOR_BAR_TEXTURE_DEFAULT = DEBUFF_MONITOR_BAR_TEXTURE_DEFAULT
+BossAlert.DEBUFF_MONITOR_BACKGROUND_OPACITY_DEFAULT = DEBUFF_MONITOR_BACKGROUND_OPACITY_DEFAULT
+BossAlert.DEBUFF_MONITOR_BACKGROUND_OPACITY_MIN = DEBUFF_MONITOR_BACKGROUND_OPACITY_MIN
+BossAlert.DEBUFF_MONITOR_BACKGROUND_OPACITY_MAX = DEBUFF_MONITOR_BACKGROUND_OPACITY_MAX
+BossAlert.DEBUFF_MONITOR_BACKGROUND_OPACITY_STEP = DEBUFF_MONITOR_BACKGROUND_OPACITY_STEP
+BossAlert.DEBUFF_MONITOR_BAR_OPACITY_DEFAULT = DEBUFF_MONITOR_BAR_OPACITY_DEFAULT
+BossAlert.DEBUFF_MONITOR_BAR_OPACITY_MIN = DEBUFF_MONITOR_BAR_OPACITY_MIN
+BossAlert.DEBUFF_MONITOR_BAR_OPACITY_MAX = DEBUFF_MONITOR_BAR_OPACITY_MAX
+BossAlert.DEBUFF_MONITOR_BAR_OPACITY_STEP = DEBUFF_MONITOR_BAR_OPACITY_STEP
+
 local function NotifyCalloutAppearanceChanged()
     if BossAlert.OnCalloutAppearanceChanged then
         BossAlert:OnCalloutAppearanceChanged()
     end
+end
+
+local function NotifyDebuffMonitorAppearanceChanged()
+    if BossAlert.OnDebuffMonitorAppearanceChanged then
+        BossAlert:OnDebuffMonitorAppearanceChanged()
+    end
+end
+
+local debuffMonitorPreviewing = false
+
+local function NotifyDebuffMonitorPreviewChanged()
+    if BossAlert.OnDebuffMonitorPreviewChanged then
+        BossAlert:OnDebuffMonitorPreviewChanged()
+    end
+end
+
+---@return boolean
+function BossAlert:IsDebuffMonitorPreviewing()
+    return debuffMonitorPreviewing == true
+end
+
+---@param enabled boolean
+function BossAlert:SetDebuffMonitorPreviewing(enabled)
+    enabled = enabled == true
+    if debuffMonitorPreviewing == enabled then
+        return
+    end
+    debuffMonitorPreviewing = enabled
+    NotifyDebuffMonitorPreviewChanged()
+end
+
+---@return BossAlertDebuffMonitor
+local function DebuffMonitorSettings(self)
+    local settings = self.db.debuffMonitor
+    if type(settings) ~= "table" then
+        settings = NewDebuffMonitorSettings()
+        self.db.debuffMonitor = settings
+    end
+    return settings
 end
 
 ---@return BossAlertCallout
@@ -276,6 +413,328 @@ function BossAlert:GetCalloutAppearance()
     }
 end
 
+---@return number
+function BossAlert:GetDebuffMonitorRowHeight()
+    return Util.Snap(
+        DebuffMonitorSettings(self).rowHeight,
+        DEBUFF_MONITOR_ROW_HEIGHT_MIN,
+        DEBUFF_MONITOR_ROW_HEIGHT_MAX,
+        DEBUFF_MONITOR_ROW_HEIGHT_STEP
+    )
+end
+
+---@param height number
+function BossAlert:SetDebuffMonitorRowHeight(height)
+    assert(type(height) == "number", "Bad debuff monitor row height")
+    height = Util.Snap(
+        height,
+        DEBUFF_MONITOR_ROW_HEIGHT_MIN,
+        DEBUFF_MONITOR_ROW_HEIGHT_MAX,
+        DEBUFF_MONITOR_ROW_HEIGHT_STEP
+    )
+    local settings = DebuffMonitorSettings(self)
+    if settings.rowHeight == height then
+        return
+    end
+    settings.rowHeight = height
+    NotifyDebuffMonitorAppearanceChanged()
+end
+
+---@return number
+function BossAlert:GetDebuffMonitorRowGap()
+    return Util.Snap(
+        DebuffMonitorSettings(self).rowGap,
+        DEBUFF_MONITOR_ROW_GAP_MIN,
+        DEBUFF_MONITOR_ROW_GAP_MAX,
+        DEBUFF_MONITOR_ROW_GAP_STEP
+    )
+end
+
+---@param gap number
+function BossAlert:SetDebuffMonitorRowGap(gap)
+    assert(type(gap) == "number", "Bad debuff monitor row gap")
+    gap = Util.Snap(gap, DEBUFF_MONITOR_ROW_GAP_MIN, DEBUFF_MONITOR_ROW_GAP_MAX, DEBUFF_MONITOR_ROW_GAP_STEP)
+    local settings = DebuffMonitorSettings(self)
+    if settings.rowGap == gap then
+        return
+    end
+    settings.rowGap = gap
+    NotifyDebuffMonitorAppearanceChanged()
+end
+
+---@return number
+function BossAlert:GetDebuffMonitorColumnGap()
+    return Util.Snap(
+        DebuffMonitorSettings(self).columnGap,
+        DEBUFF_MONITOR_COLUMN_GAP_MIN,
+        DEBUFF_MONITOR_COLUMN_GAP_MAX,
+        DEBUFF_MONITOR_COLUMN_GAP_STEP
+    )
+end
+
+---@param gap number
+function BossAlert:SetDebuffMonitorColumnGap(gap)
+    assert(type(gap) == "number", "Bad debuff monitor column gap")
+    gap = Util.Snap(
+        gap,
+        DEBUFF_MONITOR_COLUMN_GAP_MIN,
+        DEBUFF_MONITOR_COLUMN_GAP_MAX,
+        DEBUFF_MONITOR_COLUMN_GAP_STEP
+    )
+    local settings = DebuffMonitorSettings(self)
+    if settings.columnGap == gap then
+        return
+    end
+    settings.columnGap = gap
+    NotifyDebuffMonitorAppearanceChanged()
+end
+
+---@return number
+function BossAlert:GetDebuffMonitorNameColumnWidth()
+    return Util.Snap(
+        DebuffMonitorSettings(self).nameColumnWidth,
+        DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MIN,
+        DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MAX,
+        DEBUFF_MONITOR_NAME_COLUMN_WIDTH_STEP
+    )
+end
+
+---@param width number
+function BossAlert:SetDebuffMonitorNameColumnWidth(width)
+    assert(type(width) == "number", "Bad debuff monitor name column width")
+    width = Util.Snap(
+        width,
+        DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MIN,
+        DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MAX,
+        DEBUFF_MONITOR_NAME_COLUMN_WIDTH_STEP
+    )
+    local settings = DebuffMonitorSettings(self)
+    if settings.nameColumnWidth == width then
+        return
+    end
+    settings.nameColumnWidth = width
+    NotifyDebuffMonitorAppearanceChanged()
+end
+
+---@return number
+function BossAlert:GetDebuffMonitorNameFontSize()
+    return Util.Snap(
+        DebuffMonitorSettings(self).nameFontSize,
+        DEBUFF_MONITOR_NAME_FONT_SIZE_MIN,
+        DEBUFF_MONITOR_NAME_FONT_SIZE_MAX,
+        DEBUFF_MONITOR_NAME_FONT_SIZE_STEP
+    )
+end
+
+---@param size number
+function BossAlert:SetDebuffMonitorNameFontSize(size)
+    assert(type(size) == "number", "Bad debuff monitor name font size")
+    size = Util.Snap(
+        size,
+        DEBUFF_MONITOR_NAME_FONT_SIZE_MIN,
+        DEBUFF_MONITOR_NAME_FONT_SIZE_MAX,
+        DEBUFF_MONITOR_NAME_FONT_SIZE_STEP
+    )
+    local settings = DebuffMonitorSettings(self)
+    if settings.nameFontSize == size then
+        return
+    end
+    settings.nameFontSize = size
+    NotifyDebuffMonitorAppearanceChanged()
+end
+
+---@return number
+function BossAlert:GetDebuffMonitorValueFontSize()
+    return Util.Snap(
+        DebuffMonitorSettings(self).valueFontSize,
+        DEBUFF_MONITOR_VALUE_FONT_SIZE_MIN,
+        DEBUFF_MONITOR_VALUE_FONT_SIZE_MAX,
+        DEBUFF_MONITOR_VALUE_FONT_SIZE_STEP
+    )
+end
+
+---@param size number
+function BossAlert:SetDebuffMonitorValueFontSize(size)
+    assert(type(size) == "number", "Bad debuff monitor value font size")
+    size = Util.Snap(
+        size,
+        DEBUFF_MONITOR_VALUE_FONT_SIZE_MIN,
+        DEBUFF_MONITOR_VALUE_FONT_SIZE_MAX,
+        DEBUFF_MONITOR_VALUE_FONT_SIZE_STEP
+    )
+    local settings = DebuffMonitorSettings(self)
+    if settings.valueFontSize == size then
+        return
+    end
+    settings.valueFontSize = size
+    NotifyDebuffMonitorAppearanceChanged()
+end
+
+---@return string
+function BossAlert:GetDebuffMonitorBarTexture()
+    local textureId = DebuffMonitorSettings(self).barTexture
+    if SharedMedia.IsKnownStatusBarTexture(textureId) then
+        return textureId
+    end
+    return DEBUFF_MONITOR_BAR_TEXTURE_DEFAULT
+end
+
+---@return string
+function BossAlert:GetDebuffMonitorBarTexturePath()
+    return SharedMedia.ResolveStatusBarTexturePath(self:GetDebuffMonitorBarTexture())
+end
+
+---@param textureId string
+function BossAlert:SetDebuffMonitorBarTexture(textureId)
+    assert(SharedMedia.IsKnownStatusBarTexture(textureId), "Unknown texture: " .. tostring(textureId))
+    local settings = DebuffMonitorSettings(self)
+    if settings.barTexture == textureId then
+        return
+    end
+    settings.barTexture = textureId
+    NotifyDebuffMonitorAppearanceChanged()
+end
+
+---@return number
+function BossAlert:GetDebuffMonitorBackgroundOpacity()
+    return Util.Snap(
+        DebuffMonitorSettings(self).backgroundOpacity,
+        DEBUFF_MONITOR_BACKGROUND_OPACITY_MIN,
+        DEBUFF_MONITOR_BACKGROUND_OPACITY_MAX,
+        DEBUFF_MONITOR_BACKGROUND_OPACITY_STEP
+    )
+end
+
+---@param opacity number
+function BossAlert:SetDebuffMonitorBackgroundOpacity(opacity)
+    assert(type(opacity) == "number", "Bad debuff monitor background opacity")
+    opacity = Util.Snap(
+        opacity,
+        DEBUFF_MONITOR_BACKGROUND_OPACITY_MIN,
+        DEBUFF_MONITOR_BACKGROUND_OPACITY_MAX,
+        DEBUFF_MONITOR_BACKGROUND_OPACITY_STEP
+    )
+    local settings = DebuffMonitorSettings(self)
+    if settings.backgroundOpacity == opacity then
+        return
+    end
+    settings.backgroundOpacity = opacity
+    NotifyDebuffMonitorAppearanceChanged()
+end
+
+---@return number
+function BossAlert:GetDebuffMonitorBarOpacity()
+    return Util.Snap(
+        DebuffMonitorSettings(self).barOpacity,
+        DEBUFF_MONITOR_BAR_OPACITY_MIN,
+        DEBUFF_MONITOR_BAR_OPACITY_MAX,
+        DEBUFF_MONITOR_BAR_OPACITY_STEP
+    )
+end
+
+---@param opacity number
+function BossAlert:SetDebuffMonitorBarOpacity(opacity)
+    assert(type(opacity) == "number", "Bad debuff monitor bar opacity")
+    opacity = Util.Snap(
+        opacity,
+        DEBUFF_MONITOR_BAR_OPACITY_MIN,
+        DEBUFF_MONITOR_BAR_OPACITY_MAX,
+        DEBUFF_MONITOR_BAR_OPACITY_STEP
+    )
+    local settings = DebuffMonitorSettings(self)
+    if settings.barOpacity == opacity then
+        return
+    end
+    settings.barOpacity = opacity
+    NotifyDebuffMonitorAppearanceChanged()
+end
+
+function BossAlert:ResetDebuffMonitorAppearance()
+    local settings = DebuffMonitorSettings(self)
+    local defaults = NewDebuffMonitorSettings()
+    settings.rowHeight = defaults.rowHeight
+    settings.rowGap = defaults.rowGap
+    settings.columnGap = defaults.columnGap
+    settings.nameColumnWidth = defaults.nameColumnWidth
+    settings.nameFontSize = defaults.nameFontSize
+    settings.valueFontSize = defaults.valueFontSize
+    settings.barTexture = defaults.barTexture
+    settings.backgroundOpacity = defaults.backgroundOpacity
+    settings.barOpacity = defaults.barOpacity
+    NotifyDebuffMonitorAppearanceChanged()
+end
+
+---Resolved shared look for DebuffMonitor. Per-instance fields (barColor, valueColor, layout, displayMode) are omitted.
+---@return DebuffMonitorAppearance
+function BossAlert:GetDebuffMonitorAppearance()
+    return {
+        rowHeight = self:GetDebuffMonitorRowHeight(),
+        rowGap = self:GetDebuffMonitorRowGap(),
+        columnGap = self:GetDebuffMonitorColumnGap(),
+        nameColumnWidth = self:GetDebuffMonitorNameColumnWidth(),
+        nameFontSize = self:GetDebuffMonitorNameFontSize(),
+        valueFontSize = self:GetDebuffMonitorValueFontSize(),
+        barTexture = self:GetDebuffMonitorBarTexturePath(),
+        backgroundOpacity = self:GetDebuffMonitorBackgroundOpacity(),
+        barOpacity = self:GetDebuffMonitorBarOpacity(),
+    }
+end
+
+---@param settings BossAlertDebuffMonitor
+local function SanitizeDebuffMonitor(settings)
+    settings.rowHeight = Util.Snap(
+        tonumber(settings.rowHeight) or DEBUFF_MONITOR_ROW_HEIGHT_DEFAULT,
+        DEBUFF_MONITOR_ROW_HEIGHT_MIN,
+        DEBUFF_MONITOR_ROW_HEIGHT_MAX,
+        DEBUFF_MONITOR_ROW_HEIGHT_STEP
+    )
+    settings.rowGap = Util.Snap(
+        tonumber(settings.rowGap) or DEBUFF_MONITOR_ROW_GAP_DEFAULT,
+        DEBUFF_MONITOR_ROW_GAP_MIN,
+        DEBUFF_MONITOR_ROW_GAP_MAX,
+        DEBUFF_MONITOR_ROW_GAP_STEP
+    )
+    settings.columnGap = Util.Snap(
+        tonumber(settings.columnGap) or DEBUFF_MONITOR_COLUMN_GAP_DEFAULT,
+        DEBUFF_MONITOR_COLUMN_GAP_MIN,
+        DEBUFF_MONITOR_COLUMN_GAP_MAX,
+        DEBUFF_MONITOR_COLUMN_GAP_STEP
+    )
+    settings.nameColumnWidth = Util.Snap(
+        tonumber(settings.nameColumnWidth) or DEBUFF_MONITOR_NAME_COLUMN_WIDTH_DEFAULT,
+        DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MIN,
+        DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MAX,
+        DEBUFF_MONITOR_NAME_COLUMN_WIDTH_STEP
+    )
+    settings.nameFontSize = Util.Snap(
+        tonumber(settings.nameFontSize) or DEBUFF_MONITOR_NAME_FONT_SIZE_DEFAULT,
+        DEBUFF_MONITOR_NAME_FONT_SIZE_MIN,
+        DEBUFF_MONITOR_NAME_FONT_SIZE_MAX,
+        DEBUFF_MONITOR_NAME_FONT_SIZE_STEP
+    )
+    settings.valueFontSize = Util.Snap(
+        tonumber(settings.valueFontSize) or DEBUFF_MONITOR_VALUE_FONT_SIZE_DEFAULT,
+        DEBUFF_MONITOR_VALUE_FONT_SIZE_MIN,
+        DEBUFF_MONITOR_VALUE_FONT_SIZE_MAX,
+        DEBUFF_MONITOR_VALUE_FONT_SIZE_STEP
+    )
+    if not SharedMedia.IsKnownStatusBarTexture(settings.barTexture) then
+        settings.barTexture = DEBUFF_MONITOR_BAR_TEXTURE_DEFAULT
+    end
+    settings.backgroundOpacity = Util.Snap(
+        tonumber(settings.backgroundOpacity) or DEBUFF_MONITOR_BACKGROUND_OPACITY_DEFAULT,
+        DEBUFF_MONITOR_BACKGROUND_OPACITY_MIN,
+        DEBUFF_MONITOR_BACKGROUND_OPACITY_MAX,
+        DEBUFF_MONITOR_BACKGROUND_OPACITY_STEP
+    )
+    settings.barOpacity = Util.Snap(
+        tonumber(settings.barOpacity) or DEBUFF_MONITOR_BAR_OPACITY_DEFAULT,
+        DEBUFF_MONITOR_BAR_OPACITY_MIN,
+        DEBUFF_MONITOR_BAR_OPACITY_MAX,
+        DEBUFF_MONITOR_BAR_OPACITY_STEP
+    )
+end
+
 function BossAlert:OnInit()
     local settings = CalloutSettings(self)
     settings.scale = Util.Snap(tonumber(settings.scale) or 1, CALLOUT_SCALE_MIN, CALLOUT_SCALE_MAX, CALLOUT_SCALE_STEP)
@@ -290,4 +749,5 @@ function BossAlert:OnInit()
     )
     SanitizeCalloutAlertFontColor(settings)
     settings.tts = settings.tts == true
+    SanitizeDebuffMonitor(DebuffMonitorSettings(self))
 end

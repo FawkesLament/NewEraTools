@@ -391,45 +391,6 @@ local function SanitizeVenomRoster(settings)
         Schema.VENOM_ROSTER_COLUMNS_MAX,
         Schema.VENOM_ROSTER_COLUMNS_STEP
     )
-    settings.rowHeight = Util.Snap(
-        tonumber(settings.rowHeight) or Schema.VENOM_ROSTER_ROW_HEIGHT_DEFAULT,
-        Schema.VENOM_ROSTER_ROW_HEIGHT_MIN,
-        Schema.VENOM_ROSTER_ROW_HEIGHT_MAX,
-        Schema.VENOM_ROSTER_ROW_HEIGHT_STEP
-    )
-    settings.rowGap = Util.Snap(
-        tonumber(settings.rowGap) or Schema.VENOM_ROSTER_ROW_GAP_DEFAULT,
-        Schema.VENOM_ROSTER_ROW_GAP_MIN,
-        Schema.VENOM_ROSTER_ROW_GAP_MAX,
-        Schema.VENOM_ROSTER_ROW_GAP_STEP
-    )
-    settings.columnGap = Util.Snap(
-        tonumber(settings.columnGap) or Schema.VENOM_ROSTER_COLUMN_GAP_DEFAULT,
-        Schema.VENOM_ROSTER_COLUMN_GAP_MIN,
-        Schema.VENOM_ROSTER_COLUMN_GAP_MAX,
-        Schema.VENOM_ROSTER_COLUMN_GAP_STEP
-    )
-    settings.nameColumnWidth = Util.Snap(
-        tonumber(settings.nameColumnWidth) or Schema.VENOM_ROSTER_NAME_COLUMN_WIDTH_DEFAULT,
-        Schema.VENOM_ROSTER_NAME_COLUMN_WIDTH_MIN,
-        Schema.VENOM_ROSTER_NAME_COLUMN_WIDTH_MAX,
-        Schema.VENOM_ROSTER_NAME_COLUMN_WIDTH_STEP
-    )
-    settings.nameFontSize = Util.Snap(
-        tonumber(settings.nameFontSize) or Schema.VENOM_ROSTER_NAME_FONT_SIZE_DEFAULT,
-        Schema.VENOM_ROSTER_NAME_FONT_SIZE_MIN,
-        Schema.VENOM_ROSTER_NAME_FONT_SIZE_MAX,
-        Schema.VENOM_ROSTER_NAME_FONT_SIZE_STEP
-    )
-    settings.stackFontSize = Util.Snap(
-        tonumber(settings.stackFontSize) or Schema.VENOM_ROSTER_STACK_FONT_SIZE_DEFAULT,
-        Schema.VENOM_ROSTER_STACK_FONT_SIZE_MIN,
-        Schema.VENOM_ROSTER_STACK_FONT_SIZE_MAX,
-        Schema.VENOM_ROSTER_STACK_FONT_SIZE_STEP
-    )
-    if not ns.SharedMedia.IsKnownStatusBarTexture(settings.barTexture) then
-        settings.barTexture = Schema.VENOM_ROSTER_BAR_TEXTURE_DEFAULT
-    end
     local barColor = Color.Normalize(settings.barColor) or Schema.VENOM_ROSTER_BAR_COLOR_DEFAULT
     if type(settings.barColor) ~= "table" then
         settings.barColor = { r = barColor.r, g = barColor.g, b = barColor.b }
@@ -442,18 +403,6 @@ local function SanitizeVenomRoster(settings)
     else
         Color.Copy(settings.numberColor, numberColor)
     end
-    settings.backgroundOpacity = Util.Snap(
-        tonumber(settings.backgroundOpacity) or Schema.VENOM_ROSTER_BACKGROUND_OPACITY_DEFAULT,
-        Schema.VENOM_ROSTER_BACKGROUND_OPACITY_MIN,
-        Schema.VENOM_ROSTER_BACKGROUND_OPACITY_MAX,
-        Schema.VENOM_ROSTER_BACKGROUND_OPACITY_STEP
-    )
-    settings.barOpacity = Util.Snap(
-        tonumber(settings.barOpacity) or Schema.VENOM_ROSTER_BAR_OPACITY_DEFAULT,
-        Schema.VENOM_ROSTER_BAR_OPACITY_MIN,
-        Schema.VENOM_ROSTER_BAR_OPACITY_MAX,
-        Schema.VENOM_ROSTER_BAR_OPACITY_STEP
-    )
 end
 
 local function NotifyVenomRosterEnabled()
@@ -503,126 +452,6 @@ function TwinFangs:SetVenomRosterColumns(columns)
     NotifyVenomRosterAppearance()
 end
 
----@return number
-function TwinFangs:GetVenomRosterRowHeight()
-    return self.db.venomRoster.rowHeight
-end
-
----@param height number
-function TwinFangs:SetVenomRosterRowHeight(height)
-    height = Util.Snap(
-        height,
-        Schema.VENOM_ROSTER_ROW_HEIGHT_MIN,
-        Schema.VENOM_ROSTER_ROW_HEIGHT_MAX,
-        Schema.VENOM_ROSTER_ROW_HEIGHT_STEP
-    )
-    if self.db.venomRoster.rowHeight == height then
-        return
-    end
-    self.db.venomRoster.rowHeight = height
-    NotifyVenomRosterAppearance()
-end
-
----@return number
-function TwinFangs:GetVenomRosterRowGap()
-    return self.db.venomRoster.rowGap
-end
-
----@param gap number
-function TwinFangs:SetVenomRosterRowGap(gap)
-    gap = Util.Snap(
-        gap,
-        Schema.VENOM_ROSTER_ROW_GAP_MIN,
-        Schema.VENOM_ROSTER_ROW_GAP_MAX,
-        Schema.VENOM_ROSTER_ROW_GAP_STEP
-    )
-    if self.db.venomRoster.rowGap == gap then
-        return
-    end
-    self.db.venomRoster.rowGap = gap
-    NotifyVenomRosterAppearance()
-end
-
----@return number
-function TwinFangs:GetVenomRosterColumnGap()
-    return self.db.venomRoster.columnGap
-end
-
----@param gap number
-function TwinFangs:SetVenomRosterColumnGap(gap)
-    gap = Util.Snap(
-        gap,
-        Schema.VENOM_ROSTER_COLUMN_GAP_MIN,
-        Schema.VENOM_ROSTER_COLUMN_GAP_MAX,
-        Schema.VENOM_ROSTER_COLUMN_GAP_STEP
-    )
-    if self.db.venomRoster.columnGap == gap then
-        return
-    end
-    self.db.venomRoster.columnGap = gap
-    NotifyVenomRosterAppearance()
-end
-
----@return number
-function TwinFangs:GetVenomRosterNameColumnWidth()
-    return self.db.venomRoster.nameColumnWidth
-end
-
----@param width number
-function TwinFangs:SetVenomRosterNameColumnWidth(width)
-    width = Util.Snap(
-        width,
-        Schema.VENOM_ROSTER_NAME_COLUMN_WIDTH_MIN,
-        Schema.VENOM_ROSTER_NAME_COLUMN_WIDTH_MAX,
-        Schema.VENOM_ROSTER_NAME_COLUMN_WIDTH_STEP
-    )
-    if self.db.venomRoster.nameColumnWidth == width then
-        return
-    end
-    self.db.venomRoster.nameColumnWidth = width
-    NotifyVenomRosterAppearance()
-end
-
----@return number
-function TwinFangs:GetVenomRosterNameFontSize()
-    return self.db.venomRoster.nameFontSize
-end
-
----@param size number
-function TwinFangs:SetVenomRosterNameFontSize(size)
-    size = Util.Snap(
-        size,
-        Schema.VENOM_ROSTER_NAME_FONT_SIZE_MIN,
-        Schema.VENOM_ROSTER_NAME_FONT_SIZE_MAX,
-        Schema.VENOM_ROSTER_NAME_FONT_SIZE_STEP
-    )
-    if self.db.venomRoster.nameFontSize == size then
-        return
-    end
-    self.db.venomRoster.nameFontSize = size
-    NotifyVenomRosterAppearance()
-end
-
----@return number
-function TwinFangs:GetVenomRosterStackFontSize()
-    return self.db.venomRoster.stackFontSize
-end
-
----@param size number
-function TwinFangs:SetVenomRosterStackFontSize(size)
-    size = Util.Snap(
-        size,
-        Schema.VENOM_ROSTER_STACK_FONT_SIZE_MIN,
-        Schema.VENOM_ROSTER_STACK_FONT_SIZE_MAX,
-        Schema.VENOM_ROSTER_STACK_FONT_SIZE_STEP
-    )
-    if self.db.venomRoster.stackFontSize == size then
-        return
-    end
-    self.db.venomRoster.stackFontSize = size
-    NotifyVenomRosterAppearance()
-end
-
 ---@return RgbColor
 function TwinFangs:GetVenomRosterNumberColor()
     return Color.Normalize(self.db.venomRoster.numberColor)
@@ -647,30 +476,6 @@ function TwinFangs:SetVenomRosterNumberColor(color)
         return
     end
     Color.Copy(saved, next)
-    NotifyVenomRosterAppearance()
-end
-
----@return string
-function TwinFangs:GetVenomRosterBarTexture()
-    local textureId = self.db.venomRoster.barTexture
-    if ns.SharedMedia.IsKnownStatusBarTexture(textureId) then
-        return textureId
-    end
-    return Schema.VENOM_ROSTER_BAR_TEXTURE_DEFAULT
-end
-
----@return string
-function TwinFangs:GetVenomRosterBarTexturePath()
-    return ns.SharedMedia.ResolveStatusBarTexturePath(self:GetVenomRosterBarTexture())
-end
-
----@param textureId string
-function TwinFangs:SetVenomRosterBarTexture(textureId)
-    assert(ns.SharedMedia.IsKnownStatusBarTexture(textureId), "Unknown texture: " .. tostring(textureId))
-    if self.db.venomRoster.barTexture == textureId then
-        return
-    end
-    self.db.venomRoster.barTexture = textureId
     NotifyVenomRosterAppearance()
 end
 
@@ -701,59 +506,10 @@ function TwinFangs:SetVenomRosterBarColor(color)
     NotifyVenomRosterAppearance()
 end
 
----@return number
-function TwinFangs:GetVenomRosterBackgroundOpacity()
-    return self.db.venomRoster.backgroundOpacity
-end
-
----@param opacity number
-function TwinFangs:SetVenomRosterBackgroundOpacity(opacity)
-    opacity = Util.Snap(
-        opacity,
-        Schema.VENOM_ROSTER_BACKGROUND_OPACITY_MIN,
-        Schema.VENOM_ROSTER_BACKGROUND_OPACITY_MAX,
-        Schema.VENOM_ROSTER_BACKGROUND_OPACITY_STEP
-    )
-    if self.db.venomRoster.backgroundOpacity == opacity then
-        return
-    end
-    self.db.venomRoster.backgroundOpacity = opacity
-    NotifyVenomRosterAppearance()
-end
-
----@return number
-function TwinFangs:GetVenomRosterBarOpacity()
-    return self.db.venomRoster.barOpacity
-end
-
----@param opacity number
-function TwinFangs:SetVenomRosterBarOpacity(opacity)
-    opacity = Util.Snap(
-        opacity,
-        Schema.VENOM_ROSTER_BAR_OPACITY_MIN,
-        Schema.VENOM_ROSTER_BAR_OPACITY_MAX,
-        Schema.VENOM_ROSTER_BAR_OPACITY_STEP
-    )
-    if self.db.venomRoster.barOpacity == opacity then
-        return
-    end
-    self.db.venomRoster.barOpacity = opacity
-    NotifyVenomRosterAppearance()
-end
-
 function TwinFangs:ResetVenomRosterAppearance()
     local defaults = Schema.NewVenomRoster()
     local saved = self.db.venomRoster
     saved.columns = defaults.columns
-    saved.rowHeight = defaults.rowHeight
-    saved.rowGap = defaults.rowGap
-    saved.columnGap = defaults.columnGap
-    saved.nameColumnWidth = defaults.nameColumnWidth
-    saved.nameFontSize = defaults.nameFontSize
-    saved.stackFontSize = defaults.stackFontSize
-    saved.barTexture = defaults.barTexture
-    saved.backgroundOpacity = defaults.backgroundOpacity
-    saved.barOpacity = defaults.barOpacity
     if type(saved.barColor) ~= "table" then
         saved.barColor = defaults.barColor
     else

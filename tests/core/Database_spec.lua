@@ -30,7 +30,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(21, saved.schemaVersion)
+            assert.equals(22, saved.schemaVersion)
             assert.is_true(saved.modules.Sszorak.mapRotated)
             assert.is_false(saved.modules.Sszorak.mapEnabled)
             assert.is_true(saved.modules.CombatTimer.enabled)
@@ -48,7 +48,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(21, saved.schemaVersion)
+            assert.equals(22, saved.schemaVersion)
             assert.is_nil(saved.modules.CoiledAltar.mechanicReminder.enabled)
             assert.is_true(saved.modules.CoiledAltar.mechanicReminder.interrupt)
         end)
@@ -65,7 +65,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(21, saved.schemaVersion)
+            assert.equals(22, saved.schemaVersion)
             assert.equals(48, saved.modules.BossAlert.callout.countdownFontSize)
             assert.is_nil(saved.modules.BossAlert.callout.fontSize)
             assert.equals(1.1, saved.modules.BossAlert.callout.scale)
@@ -129,7 +129,7 @@ describe("Database", function()
             })
 
             local coiled = saved.modules.CoiledAltar
-            assert.equals(21, saved.schemaVersion)
+            assert.equals(22, saved.schemaVersion)
             assert.equals("MELEE", coiled.markedChain)
             assert.same({}, coiled.assignments.MELEE)
             assert.same({ { type = "player", value = "Alice-TestRealm" } }, coiled.assignments.RANGED)
@@ -194,13 +194,18 @@ describe("Database", function()
             })
 
             local roster = saved.modules.TwinFangs.venomRoster
-            assert.equals(21, saved.schemaVersion)
-            assert.equals(24, roster.rowHeight)
-            assert.equals(8, roster.columnGap)
-            assert.equals(2, roster.rowGap)
-            assert.equals(90, roster.nameColumnWidth)
+            local monitor = saved.modules.BossAlert.debuffMonitor
+            assert.equals(22, saved.schemaVersion)
+            assert.equals(24, monitor.rowHeight)
+            assert.equals(8, monitor.columnGap)
+            assert.equals(2, monitor.rowGap)
+            assert.equals(90, monitor.nameColumnWidth)
             assert.is_nil(roster.rowSpacing)
             assert.is_nil(roster.columnSpacing)
+            assert.is_nil(roster.rowHeight)
+            assert.is_nil(roster.columnGap)
+            assert.is_nil(roster.rowGap)
+            assert.is_nil(roster.nameColumnWidth)
         end)
 
         it("keeps already-renamed keys when both old and new names are present", function()
@@ -219,10 +224,13 @@ describe("Database", function()
             })
 
             local roster = saved.modules.TwinFangs.venomRoster
-            assert.equals(26, roster.rowHeight)
-            assert.equals(10, roster.columnGap)
+            local monitor = saved.modules.BossAlert.debuffMonitor
+            assert.equals(26, monitor.rowHeight)
+            assert.equals(10, monitor.columnGap)
             assert.is_nil(roster.rowSpacing)
             assert.is_nil(roster.columnSpacing)
+            assert.is_nil(roster.rowHeight)
+            assert.is_nil(roster.columnGap)
         end)
     end)
 
@@ -241,7 +249,7 @@ describe("Database", function()
             })
 
             local reminder = saved.modules.Ulatek.mechanicReminder
-            assert.equals(21, saved.schemaVersion)
+            assert.equals(22, saved.schemaVersion)
             assert.is_true(reminder.wretchAoe)
             assert.is_nil(reminder.eggDeadline)
             assert.is_nil(reminder.addSoak)
@@ -282,7 +290,7 @@ describe("Database", function()
             })
 
             local reminder = saved.modules.Ulatek.mechanicReminder
-            assert.equals(21, saved.schemaVersion)
+            assert.equals(22, saved.schemaVersion)
             assert.is_nil(reminder.eggDeadline)
             assert.is_true(reminder.causticWaves)
             assert.is_false(reminder.wretchAoe)
@@ -298,7 +306,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(21, saved.schemaVersion)
+            assert.equals(22, saved.schemaVersion)
             assert.is_true(saved.modules.Sszorak.minimapEnabled)
             assert.is_true(saved.modules.Sszorak.mapEnabled)
         end)
@@ -328,7 +336,7 @@ describe("Database", function()
             })
 
             local settings = saved.modules.TheLostExplorers
-            assert.equals(21, saved.schemaVersion)
+            assert.equals(22, saved.schemaVersion)
             assert.is_nil(settings.enabled)
             assert.is_nil(settings.feedOrder)
             assert.is_true(settings.feedFish.enabled)
@@ -355,6 +363,90 @@ describe("Database", function()
             assert.is_nil(settings.feedOrder)
             assert.is_false(settings.feedFish.enabled)
             assert.same({ "scrollage", "trader" }, settings.feedFish.feedOrder)
+        end)
+    end)
+
+    describe("global DebuffMonitor appearance migration", function()
+        it("moves shared appearance keys from TwinFangs.venomRoster to BossAlert.debuffMonitor", function()
+            local saved = Database.Load({
+                schemaVersion = 21,
+                modules = {
+                    TwinFangs = {
+                        venomRoster = {
+                            enabled = true,
+                            columns = 3,
+                            rowHeight = 24,
+                            rowGap = 4,
+                            columnGap = 12,
+                            nameColumnWidth = 110,
+                            nameFontSize = 13,
+                            stackFontSize = 19,
+                            barTexture = "raid",
+                            backgroundOpacity = 0.2,
+                            barOpacity = 0.6,
+                            barColor = { r = 0.1, g = 0.2, b = 0.3 },
+                            numberColor = { r = 0.9, g = 0.8, b = 0.7 },
+                        },
+                    },
+                },
+            })
+
+            local roster = saved.modules.TwinFangs.venomRoster
+            local monitor = saved.modules.BossAlert.debuffMonitor
+            assert.equals(22, saved.schemaVersion)
+            assert.is_true(roster.enabled)
+            assert.equals(3, roster.columns)
+            assert.same({ r = 0.1, g = 0.2, b = 0.3 }, roster.barColor)
+            assert.same({ r = 0.9, g = 0.8, b = 0.7 }, roster.numberColor)
+            assert.is_nil(roster.rowHeight)
+            assert.is_nil(roster.rowGap)
+            assert.is_nil(roster.columnGap)
+            assert.is_nil(roster.nameColumnWidth)
+            assert.is_nil(roster.nameFontSize)
+            assert.is_nil(roster.stackFontSize)
+            assert.is_nil(roster.barTexture)
+            assert.is_nil(roster.backgroundOpacity)
+            assert.is_nil(roster.barOpacity)
+
+            assert.equals(24, monitor.rowHeight)
+            assert.equals(4, monitor.rowGap)
+            assert.equals(12, monitor.columnGap)
+            assert.equals(110, monitor.nameColumnWidth)
+            assert.equals(13, monitor.nameFontSize)
+            assert.equals(19, monitor.valueFontSize)
+            assert.equals("raid", monitor.barTexture)
+            assert.equals(0.2, monitor.backgroundOpacity)
+            assert.equals(0.6, monitor.barOpacity)
+        end)
+
+        it("does not overwrite existing BossAlert.debuffMonitor settings", function()
+            local saved = Database.Load({
+                schemaVersion = 21,
+                modules = {
+                    BossAlert = {
+                        debuffMonitor = {
+                            rowHeight = 30,
+                            valueFontSize = 22,
+                        },
+                    },
+                    TwinFangs = {
+                        venomRoster = {
+                            rowHeight = 18,
+                            stackFontSize = 14,
+                            columnGap = 6,
+                        },
+                    },
+                },
+            })
+
+            local roster = saved.modules.TwinFangs.venomRoster
+            local monitor = saved.modules.BossAlert.debuffMonitor
+            assert.equals(30, monitor.rowHeight)
+            assert.equals(22, monitor.valueFontSize)
+            assert.equals(6, monitor.columnGap)
+            assert.is_nil(roster.rowHeight)
+            assert.is_nil(roster.stackFontSize)
+            assert.is_nil(roster.columnGap)
         end)
     end)
 end)

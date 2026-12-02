@@ -805,6 +805,26 @@ function MainPanel:GetFrame()
     return panel
 end
 
+---Switches the settings panel to a registered section by `id` (or `title`), opening it if hidden.
+---@param key string
+---@return boolean
+function MainPanel:SelectSection(key)
+    if not panel then
+        panel = CreatePanel()
+    end
+    for _, section in ipairs(panel.sections) do
+        if section.def.id == key or section.def.title == key then
+            if not panel:IsShown() then
+                panel:Show()
+            end
+            SelectSection(panel, section)
+            panel:Raise()
+            return true
+        end
+    end
+    return false
+end
+
 function MainPanel:OnEnable()
     ns.Api.Slash.Register("NEWERATOOLS", { "/netools", "/nets" }, function()
         self:Toggle()

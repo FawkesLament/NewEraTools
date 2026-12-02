@@ -6,7 +6,7 @@ local MONITOR_PATH = "ui/DebuffMonitor.lua"
 local UI_PATH = "modules/venomous_abyss/twin_fangs/ui/VenomRoster.lua"
 
 describe("TwinFangs venom roster UI", function()
-    local ns, Module, originalCreateFrame, created, registered, editing, onScaleChanged
+    local ns, Module, BossAlert, originalCreateFrame, created, registered, editing, onScaleChanged
     local auraContainers, savedAuraGlobals
 
     local function FakeLabel(parent)
@@ -236,6 +236,7 @@ describe("TwinFangs venom roster UI", function()
         ns = Loader.Load()
         ns.Modules.Start(ns.Database.Load(nil))
         Module = ns.Modules.Get("TwinFangs")
+        BossAlert = ns.Modules.Get("BossAlert")
         ns.Widgets = {
             UnpackColor = function(color)
                 return color.r, color.g, color.b, color.a
@@ -288,6 +289,10 @@ describe("TwinFangs venom roster UI", function()
         }
         assert(loadfile(COLUMNS_PATH))(Loader.ADDON_NAME, ns)
         assert(loadfile(MONITOR_PATH))(Loader.ADDON_NAME, ns)
+        function BossAlert:OnDebuffMonitorAppearanceChanged()
+            ns.DebuffMonitor.SetGlobalAppearance(BossAlert:GetDebuffMonitorAppearance())
+        end
+        ns.DebuffMonitor.SetGlobalAppearance(BossAlert:GetDebuffMonitorAppearance())
         assert(loadfile(UI_PATH))(Loader.ADDON_NAME, ns)
         Module:SetVenomRosterEnabled(true)
     end)
@@ -307,18 +312,18 @@ describe("TwinFangs venom roster UI", function()
 
     local function ColumnWidth(nameWidth)
         return ns.DebuffMonitor.ColumnWidth({
-            nameColumnWidth = nameWidth or Module:GetVenomRosterNameColumnWidth(),
+            nameColumnWidth = nameWidth or BossAlert:GetDebuffMonitorNameColumnWidth(),
         })
     end
 
     local function RosterWidth(columns, nameWidth)
-        local gap = Module:GetVenomRosterColumnGap()
+        local gap = BossAlert:GetDebuffMonitorColumnGap()
         return ColumnWidth(nameWidth) * columns + gap * math.max(columns - 1, 0)
     end
 
     local function RosterHeight(rows)
-        local height = Module:GetVenomRosterRowHeight()
-        local gap = Module:GetVenomRosterRowGap()
+        local height = BossAlert:GetDebuffMonitorRowHeight()
+        local gap = BossAlert:GetDebuffMonitorRowGap()
         return rows * height + math.max(rows - 1, 0) * gap
     end
 
@@ -470,7 +475,7 @@ describe("TwinFangs venom roster UI", function()
         assert.is_false(def.isEnabled())
     end)
 
-    it("applies scale, spacing, and font sizes in place", function()
+    it("applies scale, global spacing/fonts, and per-instance number color in place", function()
         local ui = UI()
         ui.ShowPreview(20)
         local instance = ui.Ensure()
@@ -479,14 +484,14 @@ describe("TwinFangs venom roster UI", function()
         assert.equals(1, root.scale)
         assert.equals(RosterHeight(10), root.height)
         assert.equals(RosterWidth(2), root.width)
-        assert.equals(Module:GetVenomRosterNameFontSize(), instance.columns[1].rows[1].nameText.fontSize)
-        assert.equals(Module:GetVenomRosterStackFontSize(), instance.columns[1].rows[1].stackText.fontSize)
+        assert.equals(BossAlert:GetDebuffMonitorNameFontSize(), instance.columns[1].rows[1].nameText.fontSize)
+        assert.equals(BossAlert:GetDebuffMonitorValueFontSize(), instance.columns[1].rows[1].stackText.fontSize)
 
         onScaleChanged(1.25)
-        Module:SetVenomRosterRowHeight(24)
-        Module:SetVenomRosterColumnGap(8)
-        Module:SetVenomRosterNameFontSize(14)
-        Module:SetVenomRosterStackFontSize(20)
+        BossAlert:SetDebuffMonitorRowHeight(24)
+        BossAlert:SetDebuffMonitorColumnGap(8)
+        BossAlert:SetDebuffMonitorNameFontSize(14)
+        BossAlert:SetDebuffMonitorValueFontSize(20)
         Module:SetVenomRosterNumberColor({ r = 0.1, g = 0.2, b = 0.3 })
         assert.equals(afterCreate, #created)
         assert.equals(root, instance.root)
@@ -501,21 +506,21 @@ describe("TwinFangs venom roster UI", function()
         assert.equals(0.3, numberColor.b)
     end)
 
-    it("sizes name columns from the name-width setting and truncates overflow", function()
+    it("sizes name columns from the global name-width setting and truncates overflow", function()
         local ui = UI()
         ui.ShowPreview(20)
         local instance = ui.Ensure()
         local afterCreate = #created
-        assert.equals(Module:GetVenomRosterNameColumnWidth(), instance.columns[1].rows[1].nameText.width)
+        assert.equals(BossAlert:GetDebuffMonitorNameColumnWidth(), instance.columns[1].rows[1].nameText.width)
         assert.equals("Player1", instance.columns[1].rows[1].nameText.text)
 
-        Module:SetVenomRosterNameColumnWidth(120)
+        BossAlert:SetDebuffMonitorNameColumnWidth(120)
         assert.equals(afterCreate, #created)
         assert.equals(120, instance.columns[1].rows[1].nameText.width)
         assert.equals(RosterWidth(2, 120), instance.root.width)
         assert.equals("Player1", instance.columns[1].rows[1].nameText.text)
 
-        Module:SetVenomRosterNameColumnWidth(64)
+        BossAlert:SetDebuffMonitorNameColumnWidth(64)
         ui.Apply({
             {
                 name = "VeryLongPlayerNameABCDEF",

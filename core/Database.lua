@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 21
+local SCHEMA_VERSION = 22
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -156,6 +156,45 @@ migrations[21] = function(saved)
         feedFish.feedOrder = settings.feedOrder
     end
     settings.feedOrder = nil
+end
+
+local DEBUFF_MONITOR_MIGRATION_KEYS = {
+    { "rowHeight", "rowHeight" },
+    { "rowGap", "rowGap" },
+    { "columnGap", "columnGap" },
+    { "nameColumnWidth", "nameColumnWidth" },
+    { "nameFontSize", "nameFontSize" },
+    { "stackFontSize", "valueFontSize" },
+    { "barTexture", "barTexture" },
+    { "backgroundOpacity", "backgroundOpacity" },
+    { "barOpacity", "barOpacity" },
+}
+
+-- Shared DebuffMonitor look settings moved from TwinFangs.venomRoster to BossAlert.debuffMonitor.
+migrations[22] = function(saved)
+    local modules = saved.modules
+    local twinFangs = type(modules) == "table" and modules.TwinFangs or nil
+    local roster = type(twinFangs) == "table" and twinFangs.venomRoster or nil
+    if type(roster) ~= "table" then
+        return
+    end
+    local bossAlert = modules.BossAlert
+    if type(bossAlert) ~= "table" then
+        bossAlert = {}
+        modules.BossAlert = bossAlert
+    end
+    local monitor = bossAlert.debuffMonitor
+    if type(monitor) ~= "table" then
+        monitor = {}
+        bossAlert.debuffMonitor = monitor
+    end
+    for _, pair in ipairs(DEBUFF_MONITOR_MIGRATION_KEYS) do
+        local from, to = pair[1], pair[2]
+        if monitor[to] == nil and roster[from] ~= nil then
+            monitor[to] = roster[from]
+        end
+        roster[from] = nil
+    end
 end
 
 ---Upgrades saved variables to the current schema, creating them if missing.

@@ -313,4 +313,115 @@ describe("BossAlert", function()
         assert.equals(0.3, color.b)
         assert.is_false(BossAlert:IsCalloutTtsEnabled())
     end)
+
+    describe("global debuff monitor appearance", function()
+        it("exposes defaults and resolves the shared appearance table", function()
+            assert.equals(BossAlert.DEBUFF_MONITOR_ROW_HEIGHT_DEFAULT, BossAlert:GetDebuffMonitorRowHeight())
+            assert.equals(BossAlert.DEBUFF_MONITOR_ROW_GAP_DEFAULT, BossAlert:GetDebuffMonitorRowGap())
+            assert.equals(BossAlert.DEBUFF_MONITOR_COLUMN_GAP_DEFAULT, BossAlert:GetDebuffMonitorColumnGap())
+            assert.equals(
+                BossAlert.DEBUFF_MONITOR_NAME_COLUMN_WIDTH_DEFAULT,
+                BossAlert:GetDebuffMonitorNameColumnWidth()
+            )
+            assert.equals(BossAlert.DEBUFF_MONITOR_NAME_FONT_SIZE_DEFAULT, BossAlert:GetDebuffMonitorNameFontSize())
+            assert.equals(BossAlert.DEBUFF_MONITOR_VALUE_FONT_SIZE_DEFAULT, BossAlert:GetDebuffMonitorValueFontSize())
+            assert.equals(BossAlert.DEBUFF_MONITOR_BAR_TEXTURE_DEFAULT, BossAlert:GetDebuffMonitorBarTexture())
+            assert.equals(ns.Assets.Textures.WHITE, BossAlert:GetDebuffMonitorBarTexturePath())
+            AssertNear(
+                BossAlert.DEBUFF_MONITOR_BACKGROUND_OPACITY_DEFAULT,
+                BossAlert:GetDebuffMonitorBackgroundOpacity()
+            )
+            AssertNear(BossAlert.DEBUFF_MONITOR_BAR_OPACITY_DEFAULT, BossAlert:GetDebuffMonitorBarOpacity())
+
+            local appearance = BossAlert:GetDebuffMonitorAppearance()
+            assert.equals(BossAlert:GetDebuffMonitorRowHeight(), appearance.rowHeight)
+            assert.equals(BossAlert:GetDebuffMonitorBarTexturePath(), appearance.barTexture)
+            assert.is_nil(appearance.barColor)
+            assert.is_nil(appearance.valueColor)
+        end)
+
+        it("persists changes, clamps ranges, rejects bad inputs, and notifies only on change", function()
+            local seen = 0
+            function BossAlert:OnDebuffMonitorAppearanceChanged()
+                seen = seen + 1
+            end
+
+            BossAlert:SetDebuffMonitorRowHeight(24)
+            BossAlert:SetDebuffMonitorRowHeight(24)
+            BossAlert:SetDebuffMonitorRowGap(4)
+            BossAlert:SetDebuffMonitorColumnGap(12)
+            BossAlert:SetDebuffMonitorNameColumnWidth(110)
+            BossAlert:SetDebuffMonitorNameFontSize(13)
+            BossAlert:SetDebuffMonitorValueFontSize(19)
+            BossAlert:SetDebuffMonitorBarTexture("raid")
+            BossAlert:SetDebuffMonitorBackgroundOpacity(0.5)
+            BossAlert:SetDebuffMonitorBarOpacity(0.75)
+            assert.equals(9, seen)
+
+            assert.is_false(pcall(BossAlert.SetDebuffMonitorRowHeight, BossAlert, "tall"))
+            assert.is_false(pcall(BossAlert.SetDebuffMonitorBarTexture, BossAlert, "missing"))
+
+            assert.equals(24, BossAlert:GetDebuffMonitorRowHeight())
+            assert.equals(4, BossAlert:GetDebuffMonitorRowGap())
+            assert.equals(12, BossAlert:GetDebuffMonitorColumnGap())
+            assert.equals(110, BossAlert:GetDebuffMonitorNameColumnWidth())
+            assert.equals(13, BossAlert:GetDebuffMonitorNameFontSize())
+            assert.equals(19, BossAlert:GetDebuffMonitorValueFontSize())
+            assert.equals("raid", BossAlert:GetDebuffMonitorBarTexture())
+            assert.equals(ns.Assets.Textures.RAID_BAR, BossAlert:GetDebuffMonitorBarTexturePath())
+            AssertNear(0.5, BossAlert:GetDebuffMonitorBackgroundOpacity())
+            AssertNear(0.75, BossAlert:GetDebuffMonitorBarOpacity())
+
+            seen = 0
+            BossAlert:ResetDebuffMonitorAppearance()
+            assert.equals(1, seen)
+            assert.equals(BossAlert.DEBUFF_MONITOR_ROW_HEIGHT_DEFAULT, BossAlert:GetDebuffMonitorRowHeight())
+            assert.equals(BossAlert.DEBUFF_MONITOR_BAR_TEXTURE_DEFAULT, BossAlert:GetDebuffMonitorBarTexture())
+            AssertNear(BossAlert.DEBUFF_MONITOR_BAR_OPACITY_DEFAULT, BossAlert:GetDebuffMonitorBarOpacity())
+        end)
+
+        it("sanitizes invalid saved debuff monitor values on init", function()
+            local fresh = Loader.Load()
+            fresh.Modules.Start(fresh.Database.Load({
+                modules = {
+                    BossAlert = {
+                        debuffMonitor = {
+                            rowHeight = 1,
+                            rowGap = 99,
+                            columnGap = -5,
+                            nameColumnWidth = 1,
+                            nameFontSize = 0,
+                            valueFontSize = 100,
+                            barTexture = "missing",
+                            backgroundOpacity = 2,
+                            barOpacity = -1,
+                        },
+                    },
+                },
+            }))
+            local loaded = fresh.Modules.Get("BossAlert")
+            assert.equals(loaded.DEBUFF_MONITOR_ROW_HEIGHT_MIN, loaded:GetDebuffMonitorRowHeight())
+            assert.equals(loaded.DEBUFF_MONITOR_ROW_GAP_MAX, loaded:GetDebuffMonitorRowGap())
+            assert.equals(loaded.DEBUFF_MONITOR_COLUMN_GAP_MIN, loaded:GetDebuffMonitorColumnGap())
+            assert.equals(loaded.DEBUFF_MONITOR_NAME_COLUMN_WIDTH_MIN, loaded:GetDebuffMonitorNameColumnWidth())
+            assert.equals(loaded.DEBUFF_MONITOR_NAME_FONT_SIZE_MIN, loaded:GetDebuffMonitorNameFontSize())
+            assert.equals(loaded.DEBUFF_MONITOR_VALUE_FONT_SIZE_MAX, loaded:GetDebuffMonitorValueFontSize())
+            assert.equals(loaded.DEBUFF_MONITOR_BAR_TEXTURE_DEFAULT, loaded:GetDebuffMonitorBarTexture())
+            AssertNear(loaded.DEBUFF_MONITOR_BACKGROUND_OPACITY_MAX, loaded:GetDebuffMonitorBackgroundOpacity())
+            AssertNear(loaded.DEBUFF_MONITOR_BAR_OPACITY_MIN, loaded:GetDebuffMonitorBarOpacity())
+        end)
+
+        it("toggles debuff monitor preview as session-only state and notifies on change", function()
+            local seen = {}
+            function BossAlert:OnDebuffMonitorPreviewChanged()
+                seen[#seen + 1] = BossAlert:IsDebuffMonitorPreviewing()
+            end
+            assert.is_false(BossAlert:IsDebuffMonitorPreviewing())
+            BossAlert:SetDebuffMonitorPreviewing(true)
+            BossAlert:SetDebuffMonitorPreviewing(true)
+            BossAlert:SetDebuffMonitorPreviewing(false)
+            BossAlert:SetDebuffMonitorPreviewing(false)
+            assert.same({ true, false }, seen)
+        end)
+    end)
 end)

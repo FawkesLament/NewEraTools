@@ -174,12 +174,56 @@ local NAME_SHADOW_ALPHA = 0.9
 ---@field ApplyScale fun(self: DebuffMonitor)
 ---@field Refresh fun(self: DebuffMonitor)
 
+---@type DebuffMonitorAppearance
+local globalAppearance = {}
+local instances = setmetatable({}, { __mode = "k" })
+
+---@param value number|nil
+---@param fallback number
+---@return number
+local function CoalesceNumber(value, fallback)
+    if type(value) == "number" then
+        return value
+    end
+    return fallback
+end
+
+---Sets the shared default appearance applied to all DebuffMonitor instances.
+---Individual instances may still override any field via config or getAppearance.
+---@param appearance DebuffMonitorAppearance|nil
+function DebuffMonitor.SetGlobalAppearance(appearance)
+    globalAppearance = {}
+    if type(appearance) == "table" then
+        for key, value in pairs(appearance) do
+            globalAppearance[key] = value
+        end
+    end
+    for monitor in pairs(instances) do
+        monitor:Refresh()
+    end
+end
+
+---@return DebuffMonitorAppearance
+function DebuffMonitor.GetGlobalAppearance()
+    local copy = {}
+    for key, value in pairs(globalAppearance) do
+        copy[key] = value
+    end
+    return copy
+end
+
 ---@param appearance DebuffMonitorAppearance|nil
 ---@return number
 function DebuffMonitor.ColumnWidth(appearance)
     appearance = appearance or {}
-    local nameWidth = appearance.nameColumnWidth or DEFAULT_NAME_WIDTH
-    local valueWidth = appearance.valueColumnWidth or DEFAULT_VALUE_WIDTH
+    local nameWidth = CoalesceNumber(
+        appearance.nameColumnWidth,
+        CoalesceNumber(globalAppearance.nameColumnWidth, DEFAULT_NAME_WIDTH)
+    )
+    local valueWidth = CoalesceNumber(
+        appearance.valueColumnWidth,
+        CoalesceNumber(globalAppearance.valueColumnWidth, DEFAULT_VALUE_WIDTH)
+    )
     return ACCENT_WIDTH + NAME_PAD + nameWidth + VALUE_GAP + valueWidth + VALUE_PAD
 end
 
@@ -302,17 +346,8 @@ local function SetTruncatedText(fontString, text)
     fontString:SetText(Utf8Prefix(text, low) .. ELLIPSIS)
 end
 
----@param value number|nil
----@param fallback number
----@return number
-local function CoalesceNumber(value, fallback)
-    if type(value) == "number" then
-        return value
-    end
-    return fallback
-end
-
----@param appearance DebuffMonitorAppearance
+---@param config DebuffMonitorConfig
+---@param appearance DebuffMonitorAppearance|nil
 ---@return DebuffMonitorAppearance
 local function ResolveAppearance(config, appearance)
     appearance = appearance or {}
@@ -321,26 +356,62 @@ local function ResolveAppearance(config, appearance)
         spark = config.spark
     end
     if spark == nil then
+        spark = globalAppearance.spark
+    end
+    if spark == nil then
         spark = true
     end
     return {
-        rowHeight = CoalesceNumber(appearance.rowHeight, DEFAULT_ROW_HEIGHT),
-        rowGap = CoalesceNumber(appearance.rowGap, 0),
-        columnGap = CoalesceNumber(appearance.columnGap, DEFAULT_COLUMN_GAP),
-        nameColumnWidth = CoalesceNumber(appearance.nameColumnWidth, DEFAULT_NAME_WIDTH),
-        valueColumnWidth = CoalesceNumber(appearance.valueColumnWidth, DEFAULT_VALUE_WIDTH),
-        nameFontSize = CoalesceNumber(appearance.nameFontSize, DEFAULT_NAME_FONT),
-        valueFontSize = CoalesceNumber(appearance.valueFontSize, DEFAULT_VALUE_FONT),
-        headerHeight = CoalesceNumber(appearance.headerHeight, DEFAULT_HEADER_HEIGHT),
-        titleHeight = CoalesceNumber(appearance.titleHeight, DEFAULT_TITLE_HEIGHT),
-        barColor = appearance.barColor or config.barColor or BAR_COLOR,
-        valueColor = appearance.valueColor or VALUE_COLOR,
-        barTexture = appearance.barTexture or config.barTexture or Assets.Textures.WHITE,
+        rowHeight = CoalesceNumber(
+            appearance.rowHeight,
+            CoalesceNumber(globalAppearance.rowHeight, DEFAULT_ROW_HEIGHT)
+        ),
+        rowGap = CoalesceNumber(appearance.rowGap, CoalesceNumber(globalAppearance.rowGap, 0)),
+        columnGap = CoalesceNumber(
+            appearance.columnGap,
+            CoalesceNumber(globalAppearance.columnGap, DEFAULT_COLUMN_GAP)
+        ),
+        nameColumnWidth = CoalesceNumber(
+            appearance.nameColumnWidth,
+            CoalesceNumber(globalAppearance.nameColumnWidth, DEFAULT_NAME_WIDTH)
+        ),
+        valueColumnWidth = CoalesceNumber(
+            appearance.valueColumnWidth,
+            CoalesceNumber(globalAppearance.valueColumnWidth, DEFAULT_VALUE_WIDTH)
+        ),
+        nameFontSize = CoalesceNumber(
+            appearance.nameFontSize,
+            CoalesceNumber(globalAppearance.nameFontSize, DEFAULT_NAME_FONT)
+        ),
+        valueFontSize = CoalesceNumber(
+            appearance.valueFontSize,
+            CoalesceNumber(globalAppearance.valueFontSize, DEFAULT_VALUE_FONT)
+        ),
+        headerHeight = CoalesceNumber(
+            appearance.headerHeight,
+            CoalesceNumber(globalAppearance.headerHeight, DEFAULT_HEADER_HEIGHT)
+        ),
+        titleHeight = CoalesceNumber(
+            appearance.titleHeight,
+            CoalesceNumber(globalAppearance.titleHeight, DEFAULT_TITLE_HEIGHT)
+        ),
+        barColor = appearance.barColor or config.barColor or globalAppearance.barColor or BAR_COLOR,
+        valueColor = appearance.valueColor or globalAppearance.valueColor or VALUE_COLOR,
+        barTexture = appearance.barTexture
+            or config.barTexture
+            or globalAppearance.barTexture
+            or Assets.Textures.WHITE,
         spark = spark,
-        backgroundOpacity = CoalesceNumber(appearance.backgroundOpacity, ROW_BG.a),
-        barOpacity = CoalesceNumber(appearance.barOpacity, 1),
-        maxStacks = appearance.maxStacks or config.maxStacks or DEFAULT_MAX_STACKS,
-        maxDuration = appearance.maxDuration or config.maxDuration or DEFAULT_MAX_DURATION,
+        backgroundOpacity = CoalesceNumber(
+            appearance.backgroundOpacity,
+            CoalesceNumber(globalAppearance.backgroundOpacity, ROW_BG.a)
+        ),
+        barOpacity = CoalesceNumber(appearance.barOpacity, CoalesceNumber(globalAppearance.barOpacity, 1)),
+        maxStacks = appearance.maxStacks or config.maxStacks or globalAppearance.maxStacks or DEFAULT_MAX_STACKS,
+        maxDuration = appearance.maxDuration
+            or config.maxDuration
+            or globalAppearance.maxDuration
+            or DEFAULT_MAX_DURATION,
     }
 end
 
@@ -1428,6 +1499,7 @@ function DebuffMonitor.Create(config)
         self:ApplyScale()
     end
 
+    instances[instance] = true
     return instance
 end
 

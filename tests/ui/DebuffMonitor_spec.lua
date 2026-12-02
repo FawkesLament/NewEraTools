@@ -26,7 +26,9 @@ describe("DebuffMonitor", function()
         function label:SetTextColor(r, g, b, a)
             self.color = { r = r, g = g, b = b, a = a }
         end
-        function label:SetFont() end
+        function label:SetFont(_, size)
+            self.fontSize = size
+        end
         function label:SetWidth(width)
             self.width = width
         end
@@ -403,6 +405,81 @@ describe("DebuffMonitor", function()
             end
         end
         assert.is_true(anchored)
+    end)
+
+    it("applies global appearance to existing and new instances while allowing per-instance overrides", function()
+        local base = Create({
+            name = "NewEraToolsDebuffMonitorGlobalBase",
+            splitBy = ns.DebuffMonitor.SPLIT_BY_PLAYER,
+            columns = 2,
+            collapseEmpty = false,
+            displayMode = ns.DebuffMonitor.DISPLAY_STACKS,
+            getAppearance = function()
+                return {
+                    barColor = { r = 0.2, g = 0.6, b = 0.9 },
+                    valueColor = { r = 0.9, g = 0.8, b = 0.1 },
+                }
+            end,
+        })
+        local custom = Create({
+            name = "NewEraToolsDebuffMonitorGlobalOverride",
+            splitBy = ns.DebuffMonitor.SPLIT_BY_PLAYER,
+            columns = 2,
+            collapseEmpty = false,
+            displayMode = ns.DebuffMonitor.DISPLAY_STACKS,
+            getAppearance = function()
+                return {
+                    rowHeight = 28,
+                    nameColumnWidth = 96,
+                    barColor = { r = 0.8, g = 0.2, b = 0.2 },
+                }
+            end,
+        })
+        local members = ns.DebuffMonitor.BuildPreviewMembers(4)
+        base:Apply(members, { values = ns.DebuffMonitor.PreviewValues(members) })
+        custom:Apply(members, { values = ns.DebuffMonitor.PreviewValues(members) })
+
+        ns.DebuffMonitor.SetGlobalAppearance({
+            rowHeight = 24,
+            rowGap = 3,
+            columnGap = 10,
+            nameColumnWidth = 150,
+            nameFontSize = 14,
+            valueFontSize = 19,
+            backgroundOpacity = 0.15,
+            barOpacity = 0.4,
+        })
+
+        -- Existing instance without overrides refreshes live to global values while keeping per-instance colors.
+        assert.equals(2 * 24 + 3, base.root.height)
+        assert.equals(2 * ns.DebuffMonitor.ColumnWidth() + 10, base.root.width)
+        assert.equals(150, base.columns[1].rows[1].nameText.width)
+        assert.equals(14, base.columns[1].rows[1].nameText.fontSize)
+        assert.equals(19, base.columns[1].rows[1].stackText.fontSize)
+        assert.equals(0.2, base.columns[1].rows[1].bar.statusBarColor.r)
+        assert.equals(0.4, base.columns[1].rows[1].bar.statusBarColor.a)
+        assert.equals(0.9, base.columns[1].rows[1].stackText.color.r)
+        assert.equals(0.15, base.columns[1].rows[1].bg.color.a)
+
+        -- Existing instance with overrides keeps its overridden fields and inherits the rest from global.
+        assert.equals(2 * 28 + 3, custom.root.height)
+        assert.equals(96, custom.columns[1].rows[1].nameText.width)
+        assert.equals(2 * ns.DebuffMonitor.ColumnWidth({ nameColumnWidth = 96 }) + 10, custom.root.width)
+        assert.equals(14, custom.columns[1].rows[1].nameText.fontSize)
+        assert.equals(19, custom.columns[1].rows[1].stackText.fontSize)
+        assert.equals(0.8, custom.columns[1].rows[1].bar.statusBarColor.r)
+
+        -- Newly created instances inherit global appearance immediately.
+        local createdLater = Create({
+            name = "NewEraToolsDebuffMonitorGlobalLater",
+            splitBy = ns.DebuffMonitor.SPLIT_BY_PLAYER,
+            columns = 1,
+            collapseEmpty = false,
+            displayMode = ns.DebuffMonitor.DISPLAY_STACKS,
+        })
+        createdLater:Apply(members, { values = ns.DebuffMonitor.PreviewValues(members) })
+        assert.equals(4 * 24 + 3 * 3, createdLater.root.height)
+        assert.equals(150, createdLater.columns[1].rows[1].nameText.width)
     end)
 
     it("does not read secret aura fields from Lua", function()
