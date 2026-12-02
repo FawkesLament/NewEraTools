@@ -3,7 +3,6 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("Ulatek")
 local L = ns.L
 local Assets = ns.Assets
-local Combat = ns.Api.Combat
 local Checkbox = ns.Checkbox
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
@@ -58,8 +57,6 @@ local picker
 local resetButton
 local syncButton
 local markersHeaderActions
-local roleStatus
-local createMacrosButton
 ---@type BossPanelHeader|nil
 local pageHeader
 local panelBody
@@ -288,32 +285,6 @@ local function UpdateResetButton()
     LayoutMarkersHeaderActions()
 end
 
----Macro status beside the create button: green when macros exist, red on create failure, empty otherwise.
----@param message string|nil
----@param color table|nil  Assets color; defaults to ERROR when message is set.
-local function SetRoleStatus(message, color)
-    if not roleStatus then
-        return
-    end
-    roleStatus:SetText(message or "")
-    if message and message ~= "" then
-        roleStatus:SetTextColor(Widgets.UnpackColor(color or Colors.ERROR))
-    end
-end
-
----Restores lasting macro status for the raid leader (drops transient create errors).
-local function UpdateRoleStatus()
-    if not Ulatek:IsRaidCommander() then
-        SetRoleStatus(nil)
-        return
-    end
-    if Ulatek:HasAllSignalMacros() then
-        SetRoleStatus(L.ULATEK_MACROS_READY, Colors.SUCCESS)
-    else
-        SetRoleStatus(L.ULATEK_MACROS_NEEDED, Colors.WARNING)
-    end
-end
-
 local function SyncPanelContentHeight()
     if panelContainer and panelBody then
         panelContainer:SetContentHeight(panelBody:GetHeight())
@@ -339,12 +310,6 @@ local function UpdateCommanderControls()
         pageHeader:Update()
     end
     LayoutMarkersHeaderActions()
-    local isCommander = Ulatek:IsRaidCommander()
-    if createMacrosButton then
-        createMacrosButton:SetEnabled(isCommander)
-        createMacrosButton:SetAlpha(1)
-    end
-    UpdateRoleStatus()
     SyncTacticalPadVisibility()
     Window.Update()
     Window.UpdateMacroClicks()
@@ -623,31 +588,6 @@ local function BuildContent(content)
     padHint:SetPoint("RIGHT", startTest, "LEFT", -Spacing.MEDIUM, 0)
 
     local padBody = Layout.Stack(tacticalPad.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
-    local macrosRow = padBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    createMacrosButton = Widgets.CreateButton(macrosRow, L.ULATEK_CREATE_MACROS, function()
-        if not Ulatek:IsRaidCommander() then
-            return
-        end
-        if Combat.IsInCombat() or Combat.IsLockedDown() then
-            SetRoleStatus(L.ULATEK_RAID_ROLE_IN_COMBAT, Colors.ERROR)
-            return
-        end
-        local ok, createReason = Ulatek:CreateSignalMacros()
-        if not ok then
-            SetRoleStatus(
-                createReason == "combat" and L.ULATEK_RAID_ROLE_IN_COMBAT or L.ULATEK_MACROS_FAILED,
-                Colors.ERROR
-            )
-            return
-        end
-        SetRoleStatus(L.ULATEK_MACROS_READY, Colors.SUCCESS)
-    end, "primary")
-    roleStatus = Widgets.CreateLabel(macrosRow, Fonts.SMALL_MUTED)
-    roleStatus:SetJustifyH("LEFT")
-    createMacrosButton:SetPoint("LEFT", macrosRow, "LEFT")
-    roleStatus:SetPoint("LEFT", createMacrosButton, "RIGHT", Spacing.MEDIUM, 0)
-    roleStatus:SetPoint("RIGHT", macrosRow, "RIGHT")
-
     local sliderRow = padBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local scaleCell, rateCell = Layout.SplitRow(sliderRow, Spacing.MEDIUM)
 
@@ -718,7 +658,6 @@ function Ulatek:OnEnable()
     self:ListenForBroadcasts()
     self:ListenForEncounter()
     self:ListenForAutoRelease()
-    self:ListenForMacroSync()
     -- Secure callout buttons must be created out of combat; OnEnable runs before pulls.
     Window.Ensure()
     Window.ListenForCombatDeferral()
@@ -727,8 +666,4 @@ end
 function Ulatek:OnCornerMarkersChanged()
     Map.RefreshCornerMarkers()
     UpdateResetButton()
-end
-
-function Ulatek:OnMacrosChanged()
-    UpdateRoleStatus()
 end

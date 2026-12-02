@@ -53,17 +53,20 @@ local GROUP_BUTTON_IDS = {
     [GROUP_BOSS] = { BOSS_LEFT, BOSS_RIGHT },
     [GROUP_MARKERS] = { 4, 5, 7 },
 }
--- Named macros stay in sync via EditMacro; the button only needs the stable name.
-local CALLOUT_MACRO_INDEX = {
-    [WAVE_LEFT] = 1,
-    [WAVE_RIGHT] = 2,
-    [BOSS_LEFT] = 1,
-    [BOSS_RIGHT] = 2,
+-- Signal payloads bound directly via macrotext; Encounter listens on matching chat events.
+local SIGNAL_YELL = "/yell ."
+local SIGNAL_RAID_WARNING = "/rw ."
+local SIGNAL_RAID = "/raid ."
+local CALLOUT_MACRO_TEXT = {
+    [WAVE_LEFT] = SIGNAL_YELL,
+    [WAVE_RIGHT] = SIGNAL_RAID_WARNING,
+    [BOSS_LEFT] = SIGNAL_YELL,
+    [BOSS_RIGHT] = SIGNAL_RAID_WARNING,
 }
-local MARKER_MACRO_INDEX = {
-    [4] = 1,
-    [5] = 2,
-    [7] = 3,
+local MARKER_MACRO_TEXT = {
+    [4] = SIGNAL_YELL,
+    [5] = SIGNAL_RAID_WARNING,
+    [7] = SIGNAL_RAID,
 }
 local GROUP_HINTS = {
     [GROUP_WAVE] = L.ULATEK_PAD_HINT_WAVE,
@@ -216,14 +219,14 @@ local function SnapToPixel(region)
 end
 
 ---@param button Button
----@param macroName string|nil
-local function ApplyMacroAttribute(button, macroName)
-    if macroName then
+---@param macroText string|nil
+local function ApplyMacroAttribute(button, macroText)
+    if macroText then
         button:SetAttribute("type", "macro")
-        button:SetAttribute("macro", macroName)
+        button:SetAttribute("macrotext", macroText)
     else
         button:SetAttribute("type", nil)
-        button:SetAttribute("macro", nil)
+        button:SetAttribute("macrotext", nil)
     end
 end
 
@@ -307,7 +310,7 @@ local function CreatePadMarkerButton(canvas, corner, options, x, y)
     button.calloutIcon = icon
     button.lockMask = lockMask
     button:RegisterForClicks("AnyDown", "AnyUp")
-    ApplyMacroAttribute(button, Ulatek:GetSignalMacroName(MARKER_MACRO_INDEX[corner]))
+    ApplyMacroAttribute(button, MARKER_MACRO_TEXT[corner])
     button:HookScript("PostClick", function()
         local group = groupStates[GROUP_MARKERS]
         if not group.active or group.locked then
@@ -623,7 +626,7 @@ local function CreateCalloutButton(canvas, spec)
         PaintCallout(state)
     end)
     button:RegisterForClicks("AnyDown", "AnyUp")
-    ApplyMacroAttribute(button, Ulatek:GetSignalMacroName(CALLOUT_MACRO_INDEX[spec.id]))
+    ApplyMacroAttribute(button, CALLOUT_MACRO_TEXT[spec.id])
     button:HookScript("PostClick", function()
         local group = groupStates[state.group]
         if not group.active or group.locked then
@@ -828,14 +831,13 @@ function Map.SetCalloutMacroClicksEnabled(enabled)
     for _, canvas in ipairs(canvases) do
         for id, button in pairs(canvas.calloutButtons or {}) do
             if button.IsProtected and button:IsProtected() then
-                local index = CALLOUT_MACRO_INDEX[id]
-                ApplyMacroAttribute(button, enabled and Ulatek:GetSignalMacroName(index) or nil)
+                ApplyMacroAttribute(button, enabled and CALLOUT_MACRO_TEXT[id] or nil)
             end
         end
         for corner, button in pairs(canvas.cornerButtons or {}) do
-            local index = MARKER_MACRO_INDEX[corner]
-            if index and button.IsProtected and button:IsProtected() then
-                ApplyMacroAttribute(button, enabled and Ulatek:GetSignalMacroName(index) or nil)
+            local macroText = MARKER_MACRO_TEXT[corner]
+            if macroText and button.IsProtected and button:IsProtected() then
+                ApplyMacroAttribute(button, enabled and macroText or nil)
             end
         end
     end

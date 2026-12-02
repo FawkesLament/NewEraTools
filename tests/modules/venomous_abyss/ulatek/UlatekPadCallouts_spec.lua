@@ -228,21 +228,20 @@ describe("Ulatek tactical pad callout buttons", function()
 
     it("binds signal macros on wave, boss, and soak callouts", function()
         local arena = CreatePad()
-        local Ulatek = ns.Modules.Get("Ulatek")
         local buttons = arena.canvas.calloutButtons
         local expected = {
-            WAVE_LEFT = 1,
-            WAVE_RIGHT = 2,
-            BOSS_LEFT = 1,
-            BOSS_RIGHT = 2,
+            WAVE_LEFT = "/yell .",
+            WAVE_RIGHT = "/rw .",
+            BOSS_LEFT = "/yell .",
+            BOSS_RIGHT = "/rw .",
         }
-        for id, index in pairs(expected) do
+        for id, macroText in pairs(expected) do
             local button = buttons[id]
             assert(button, "missing " .. id)
             assert(button.template:find("SecureActionButtonTemplate", 1, true))
             assert.equals("macro", button.attributes.type)
-            assert.equals(Ulatek:GetSignalMacroName(index), button.attributes.macro)
-            assert.is_nil(button.attributes.macrotext)
+            assert.equals(macroText, button.attributes.macrotext)
+            assert.is_nil(button.attributes.macro)
             assert.equals(1, button.setPointCount)
             assert.is_true(button.snapToPixelGrid)
         end
@@ -275,17 +274,17 @@ describe("Ulatek tactical pad callout buttons", function()
         assert.equals("macro", left.attributes.type)
         assert.is_true(Map.SetCalloutMacroClicksEnabled(false))
         assert.is_nil(left.attributes.type)
-        assert.is_nil(left.attributes.macro)
+        assert.is_nil(left.attributes.macrotext)
         assert.is_nil(soak.attributes.type)
-        assert.is_nil(soak.attributes.macro)
+        assert.is_nil(soak.attributes.macrotext)
 
         Combat.inCombat = true
         assert.is_false(Map.SetCalloutMacroClicksEnabled(true))
-        assert.is_nil(left.attributes.macro)
+        assert.is_nil(left.attributes.macrotext)
         Combat.inCombat = false
         assert.is_true(Map.SetCalloutMacroClicksEnabled(true))
-        assert.equals(ns.Modules.Get("Ulatek"):GetSignalMacroName(1), left.attributes.macro)
-        assert.equals(ns.Modules.Get("Ulatek"):GetSignalMacroName(1), soak.attributes.macro)
+        assert.equals("/yell .", left.attributes.macrotext)
+        assert.equals("/yell .", soak.attributes.macrotext)
     end)
 
     it("leaves the settings editor without callout buttons", function()
@@ -574,12 +573,13 @@ describe("Ulatek tactical pad callout buttons", function()
             assert.equals(0, arena.canvas.cornerIcons[corner].alpha)
         end
         local Ulatek = ns.Modules.Get("Ulatek")
-        local markerMacros = { [4] = 1, [5] = 2, [7] = 3 }
+        local markerMacros = { [4] = "/yell .", [5] = "/rw .", [7] = "/raid ." }
         for _, corner in ipairs({ 4, 5, 7 }) do
             local button = buttons[corner]
             assert(button.template:find("SecureActionButtonTemplate", 1, true))
             assert.equals("macro", button.attributes.type)
-            assert.equals(Ulatek:GetSignalMacroName(markerMacros[corner]), button.attributes.macro)
+            assert.equals(markerMacros[corner], button.attributes.macrotext)
+            assert.is_nil(button.attributes.macro)
             assert.is_true(button.lockMask.shown)
             assert.equals(1, button.setPointCount)
         end
