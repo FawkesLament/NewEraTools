@@ -227,7 +227,6 @@ function CalloutMessage.Create(options)
         previewExpireTime = nil
         previewTotalDuration = nil
         previewAppendTimer = false
-        auraTrack:HidePreview()
     end
 
     function frame:ApplyAppearance()
@@ -317,7 +316,6 @@ function CalloutMessage.Create(options)
         }, now)
         rows[1].frame:Show()
         auraTrack:SetStackedAboveRegular(true)
-        auraTrack:ShowPreview()
         frame:Show()
         frame:Raise()
     end
@@ -333,7 +331,6 @@ function CalloutMessage.Create(options)
         rows[1].shownRemaining = nil
         HideSecondaryRows()
         auraTrack:SetStackedAboveRegular(true)
-        auraTrack:ShowPreview()
         ApplySampler()
     end
 

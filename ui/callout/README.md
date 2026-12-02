@@ -74,4 +74,4 @@ local binding = ns.CalloutMessage.Bind({
 5. **Positioning & Edit Mode**:
    - When no queued callout is active, the aura row centers on the primary callout position.
    - When a queued callout is active or Edit Mode is open, the aura row automatically shifts above the primary row.
-   - Edit Mode shows an extra aura preview row above the primary row only when at least one aura slot is registered.
+   - Edit Mode does not display synthetic aura preview rows, even when aura slots are registered.

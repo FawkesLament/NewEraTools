@@ -14,9 +14,6 @@ local ResolveAppearance = Internal.ResolveAppearance
 local SetHorizontalBlackGradient = Internal.SetHorizontalBlackGradient
 local GetStackCountColor = Internal.GetStackCountColor
 
-local PREVIEW_SAMPLE_TIMER = "8.0"
--- Matches Aura.GetCalloutApplicationCountOptions (`×%d`, min 1).
-local PREVIEW_SAMPLE_STACKS = "×3"
 local STACK_FONT_SCALE = 0.95
 -- Wide enough that callout text is never clipped horizontally while height clips
 -- any second stacked AuraGroup cleanly above the single visible aura row.
@@ -48,8 +45,6 @@ local CLIP_WIDTH = 1600
 ---@field SetSlots fun(self: CalloutMessageAuraTrack, slots: CalloutMessageAuraSlot[]|nil)
 ---@field SetStackedAboveRegular fun(self: CalloutMessageAuraTrack, stacked: boolean)
 ---@field ApplyAppearance fun(self: CalloutMessageAuraTrack, scale: number, fontPath: string, messageFontSize: number, timerFontSize: number, flags: string, fontColor: RgbColor)
----@field ShowPreview fun(self: CalloutMessageAuraTrack)
----@field HidePreview fun(self: CalloutMessageAuraTrack)
 ---@field HasSlots fun(self: CalloutMessageAuraTrack): boolean
 
 local function AuraApi()
@@ -332,10 +327,6 @@ local function CreateAuraTrack(hostFrame, options)
     ---@type fun()|nil
     local restrictionUnsub = nil
 
-    ---@type table|nil
-    local previewState = nil
-    local previewVisible = false
-
     local function UnsubscribeCombatLeave()
         if leaveCombatUnsub then
             local unsub = leaveCombatUnsub
@@ -392,8 +383,7 @@ local function CreateAuraTrack(hostFrame, options)
     ---@param timerFontSize number
     ---@param flags string
     ---@param fontColor RgbColor
-    ---@param isPreview boolean
-    local function LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor, isPreview)
+    local function LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor)
         local showTimer = slot.appendTimer ~= false
         local showIcon = slot.showIcon == true and visual.icon ~= nil
         local showStacks = slot.showStacks == true
@@ -412,9 +402,6 @@ local function CreateAuraTrack(hostFrame, options)
         visual.timerLabel:SetTextColor(1, 1, 1, 1)
         visual.timerLabel:SetShadowColor(0, 0, 0, 0.85)
         visual.timerLabel:SetShadowOffset(2, -2)
-        if isPreview and showTimer then
-            visual.timerLabel:SetText(PREVIEW_SAMPLE_TIMER)
-        end
 
         local msgWidth = EstimateStringWidth(displayed, messageFontSize)
         local layoutSize = math.max(messageFontSize, timerFontSize)
@@ -472,9 +459,6 @@ local function CreateAuraTrack(hostFrame, options)
                 stackLabel:SetWidth(stackSlotWidth)
                 stackLabel:SetPoint("RIGHT", visual.messageLabel, "LEFT", -stackGap, 0)
             end
-            if isPreview then
-                stackLabel:SetText(PREVIEW_SAMPLE_STACKS)
-            end
             stackLabel:Show()
         elseif visual.stackLabel then
             visual.stackLabel:Hide()
@@ -498,7 +482,7 @@ local function CreateAuraTrack(hostFrame, options)
         visual.bgRight:SetSize(bgHalfWidth, bgHeight)
         visual.bgRight:Show()
 
-        if isPreview or CanAccessObject(visual.frame) then
+        if CanAccessObject(visual.frame) then
             pcall(visual.frame.SetSize, visual.frame, bgHalfWidth * 2, bgHeight)
         end
 
@@ -562,7 +546,7 @@ local function CreateAuraTrack(hostFrame, options)
         local slot = slotsByKey[key]
         if slot then
             local _, fontPath, messageFontSize, timerFontSize, flags, fontColor = ResolveAppearance()
-            LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor, false)
+            LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor)
             if slot.appendTimer ~= false and type(button.SetDurationText) == "function" then
                 local ok = pcall(button.SetDurationText, button, timerLabel, GetDurationTextOptions())
                 if ok then
@@ -750,21 +734,6 @@ local function CreateAuraTrack(hostFrame, options)
         end
     end
 
-    local function UpdatePreviewVisual()
-        if not previewState or not previewVisible then
-            return
-        end
-        local firstKey = slotOrder[1]
-        local slot = firstKey and slotsByKey[firstKey] or nil
-        if not slot then
-            previewState.frame:Hide()
-            return
-        end
-        local _, fontPath, messageFontSize, timerFontSize, flags, fontColor = ResolveAppearance()
-        LayoutVisual(previewState, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor, true)
-        previewState.frame:Show()
-    end
-
     local function SyncSlots()
         pendingSync = false
         UnsubscribeCombatLeave()
@@ -880,7 +849,7 @@ local function CreateAuraTrack(hostFrame, options)
                 local visual = buttonsByKey[key]
                 if visual then
                     local width, height =
-                        LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor, false)
+                        LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor)
                     if width > maxWidth then
                         maxWidth = width
                     end
@@ -942,8 +911,6 @@ local function CreateAuraTrack(hostFrame, options)
             end
             target:Hide()
         end
-
-        UpdatePreviewVisual()
     end
 
     local function DeferSyncUntilCombatEnd()
@@ -960,43 +927,6 @@ local function CreateAuraTrack(hostFrame, options)
                 end
             end)
         end
-    end
-
-    ---@return table
-    local function EnsurePreview()
-        if previewState then
-            return previewState
-        end
-        local previewFrame = CreateFrame("Frame", nil, auraAnchor)
-        previewFrame:ClearAllPoints()
-        previewFrame:SetPoint("BOTTOM", auraAnchor, "BOTTOM", 0, 0)
-        previewFrame:Hide()
-
-        local bgLeft = previewFrame:CreateTexture(nil, "BACKGROUND")
-        SetHorizontalBlackGradient(bgLeft, 0, PRIMARY_BG_ALPHA)
-
-        local bgRight = previewFrame:CreateTexture(nil, "BACKGROUND")
-        SetHorizontalBlackGradient(bgRight, PRIMARY_BG_ALPHA, 0)
-
-        local messageLabel = Widgets.CreateLabel(previewFrame, font)
-        messageLabel:SetJustifyH("RIGHT")
-        messageLabel:SetJustifyV("MIDDLE")
-        messageLabel:SetWordWrap(false)
-
-        local timerLabel = Widgets.CreateLabel(previewFrame, font)
-        timerLabel:SetJustifyH("LEFT")
-        timerLabel:SetJustifyV("MIDDLE")
-        timerLabel:SetWordWrap(false)
-
-        previewState = {
-            frame = previewFrame,
-            bgLeft = bgLeft,
-            bgRight = bgRight,
-            messageLabel = messageLabel,
-            timerLabel = timerLabel,
-            icon = nil,
-        }
-        return previewState
     end
 
     ---@type CalloutMessageAuraTrack
@@ -1080,31 +1010,8 @@ local function CreateAuraTrack(hostFrame, options)
         for key, visual in pairs(buttonsByKey) do
             local slot = slotsByKey[key]
             if slot then
-                LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor, false)
+                LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor)
             end
-        end
-        if previewState and previewVisible then
-            UpdatePreviewVisual()
-        end
-    end
-
-    function track:ShowPreview()
-        if #slotOrder == 0 then
-            previewVisible = false
-            if previewState then
-                previewState.frame:Hide()
-            end
-            return
-        end
-        previewVisible = true
-        EnsurePreview()
-        UpdatePreviewVisual()
-    end
-
-    function track:HidePreview()
-        previewVisible = false
-        if previewState then
-            previewState.frame:Hide()
         end
     end
 

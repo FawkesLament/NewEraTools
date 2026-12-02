@@ -1103,20 +1103,22 @@ describe("CalloutMessage", function()
             assert.is_true(auraAnchor.anchor.relativeTo == frame)
         end)
 
-        it("shows an aura preview row above hostFrame in Edit Mode only when slots exist", function()
+        it("does not show an aura preview row in Edit Mode even when aura slots are registered", function()
             local frame = NewCallout()
-            local labelCountBefore = #labels
-            frame:ShowPreview("Main", 5, true)
-            assert.equals(labelCountBefore, #labels)
-
-            frame:RegisterAuraSlot({ key = "aura1", spellID = 555, message = "Spread" })
+            frame:RegisterAuraSlot({
+                key = "aura1",
+                spellID = 555,
+                message = "Spread",
+                showStacks = true,
+            })
             local labelCountAfterReg = #labels
             frame:ShowPreview("Main", 5, true)
-            assert.equals(labelCountAfterReg + 2, #labels)
-            local previewMsg = labels[labelCountAfterReg + 1]
-            local previewTimer = labels[labelCountAfterReg + 2]
-            assert.equals("Spread", previewMsg.text)
-            assert.equals("8.0", previewTimer.text)
+            assert.equals(labelCountAfterReg, #labels)
+
+            frame:ShowSampledPreview(function()
+                return "Sampled", 4
+            end)
+            assert.equals(labelCountAfterReg, #labels)
 
             frame:Clear()
             assert.is_false(frame.shown)
@@ -1188,26 +1190,6 @@ describe("CalloutMessage", function()
             assert.is_true(stackLabel.anchor.relativeTo == button.Icon)
             assert.equals("BOTTOMRIGHT", stackLabel.anchor.point)
             assert.equals("BOTTOMRIGHT", stackLabel.anchor.relativePoint)
-        end)
-
-        it("previews sample stacks when the first aura slot has showStacks", function()
-            local frame = NewCallout()
-            frame:RegisterAuraSlot({
-                key = "preview-stacks",
-                spellID = 7,
-                message = "Spread",
-                showStacks = true,
-            })
-            local labelCountAfterReg = #labels
-            frame:ShowPreview("Main", 5, true)
-            assert.equals(labelCountAfterReg + 3, #labels)
-            local previewStack = labels[labelCountAfterReg + 3]
-            assert.equals("×3", previewStack.text)
-            local mix = 0.55
-            assert.equals(0.945 + (1 - 0.945) * mix, previewStack.color.r)
-            assert.equals(0.643 + (1 - 0.643) * mix, previewStack.color.g)
-            assert.equals(0.267 + (1 - 0.267) * mix, previewStack.color.b)
-            assert.equals("Fonts\\skurri.ttf", previewStack.font.path)
         end)
 
         it("Bind syncs auraSlots and getAuraSlots on Create and out-of-combat Update", function()
