@@ -174,10 +174,11 @@ describe("Sszorak map during combat lockdown", function()
         CreateArena()
         assert.is_true(protectedSetPoints > 0)
         local anchored = protectedSetPoints
+        ns.Util.Print = function() end
         Combat.inCombat = true
 
-        Sszorak:StartMapAnimation()
-        Timer.Advance(CENTER_TIME)
+        ns.Modules.Internals("Sszorak").Encounter:StartTestPull({ rate = Sszorak.ANIM_PREVIEW_RATE })
+        Timer.Advance(CENTER_TIME / Sszorak.ANIM_PREVIEW_RATE)
 
         assert.equals(anchored, protectedSetPoints)
         assert.is_true(TextureAnchoredAt(0))

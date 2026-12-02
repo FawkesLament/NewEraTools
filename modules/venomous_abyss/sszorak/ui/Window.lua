@@ -149,9 +149,9 @@ local function SetPreviewVisible(visible)
     end
     previewVisible = visible
     if visible then
-        Sszorak:StartMapTest()
+        Internals.Encounter:StartTestPull({ rate = Sszorak.ANIM_PREVIEW_RATE })
     else
-        Sszorak:EndMapTest()
+        Internals.Encounter:StopTestPull()
     end
     Window.Update()
 end
@@ -275,7 +275,7 @@ function Window.UpdateMacroClicks()
     else
         macroClicksDirty = true
     end
-    Map.SetEdgeClickTrackingArmed(Sszorak:IsRaidCommander() and Sszorak:IsMapAnimating())
+    Map.SetEdgeClickTrackingArmed(Sszorak:IsRaidCommander() and Internals.Encounter:IsPullActive())
 end
 
 ---Reapplies macro click bindings that combat lockdown deferred. Called from OnEnable.

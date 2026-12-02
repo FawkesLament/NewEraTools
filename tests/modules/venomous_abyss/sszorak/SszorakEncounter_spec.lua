@@ -9,10 +9,11 @@ local function AssertNear(expected, actual)
 end
 
 describe("Sszorak", function()
-    local ns, Sszorak
+    local ns, Sszorak, SszorakEncounter
 
     before_each(function()
         ns, Sszorak = Harness.Start()
+        SszorakEncounter = ns.Modules.Internals("Sszorak").Encounter
     end)
 
     describe("encounter detection", function()
@@ -55,11 +56,11 @@ describe("Sszorak", function()
             Encounter.FireEnd(Sszorak.ENCOUNTER_ID, "Sszorak", 16, 20, 1)
             Encounter.FireStart(Sszorak.ENCOUNTER_ID, "Sszorak", 16, 20)
             assert.is_true(Sszorak:IsInEncounter())
-            assert.is_true(Sszorak:IsMapAnimating())
+            assert.is_true(SszorakEncounter:IsPullActive())
             assert.equals(3, changes)
             Encounter.FireEnd(Sszorak.ENCOUNTER_ID, "Sszorak", 16, 20, 1)
             assert.is_false(Sszorak:IsInEncounter())
-            assert.is_false(Sszorak:IsMapAnimating())
+            assert.is_false(SszorakEncounter:IsPullActive())
             assert.equals(4, changes)
         end)
 
@@ -70,7 +71,7 @@ describe("Sszorak", function()
             end
             local ok = pcall(Encounter.FireStart, Sszorak.ENCOUNTER_ID, "Sszorak", 16, 20)
             assert.is_false(ok)
-            assert.is_false(Sszorak:IsMapAnimating())
+            assert.is_false(SszorakEncounter:IsPullActive())
             assert.is_false(Sszorak:IsCapturingRaidLeaderMessages())
         end)
 
@@ -99,8 +100,12 @@ describe("Sszorak", function()
             return Sszorak:GetBossPosition().x
         end
 
+        local function AdvancePreview(seconds)
+            Timer.Advance(seconds / Sszorak.ANIM_PREVIEW_RATE)
+        end
+
         local function AdvanceTimeline(fromTime, toTime)
-            Timer.Advance(toTime - fromTime)
+            AdvancePreview(toTime - fromTime)
         end
 
         local function ExpectedX(station, homeX)
@@ -115,6 +120,7 @@ describe("Sszorak", function()
 
         before_each(function()
             Timer = ns.Api.Timer
+            ns.Util.Print = function() end
             moves = 0
             Sszorak.OnPositionsChanged = function()
                 moves = moves + 1
@@ -129,9 +135,17 @@ describe("Sszorak", function()
             assert.is_true(a.x > 0 and a.x < BossX())
         end)
 
+        local function StartPreview()
+            SszorakEncounter:StartTestPull({ rate = Sszorak.ANIM_PREVIEW_RATE })
+        end
+
+        local function StopPreview()
+            SszorakEncounter:StopTestPull()
+        end
+
         it("follows the fixed position timeline and freezes on the last station", function()
             local homeX = BossX()
-            Sszorak:StartMapAnimation()
+            StartPreview()
             assert.equals(1, moves)
             AssertNear(homeX, BossX())
 
@@ -149,8 +163,8 @@ describe("Sszorak", function()
         end)
 
         it("keeps group Y offsets while sharing the animated X", function()
-            Sszorak:StartMapAnimation()
-            Timer.Advance(Sszorak.ACTIVE_SCHEDULE.positionTimeline[1].time)
+            StartPreview()
+            AdvancePreview(Sszorak.ACTIVE_SCHEDULE.positionTimeline[1].time)
             local a = Sszorak:GetGroupPosition("A")
             local b = Sszorak:GetGroupPosition("B")
             AssertNear(0, a.x)
@@ -159,33 +173,33 @@ describe("Sszorak", function()
         end)
 
         it("resets when started again, ignoring the previous timer", function()
-            Sszorak:StartMapAnimation()
-            Timer.Advance(Sszorak.ACTIVE_SCHEDULE.positionTimeline[1].time)
+            StartPreview()
+            AdvancePreview(Sszorak.ACTIVE_SCHEDULE.positionTimeline[1].time)
             AssertNear(0, BossX())
-            Sszorak:StartMapAnimation()
+            StartPreview()
             local homeX = BossX()
             assert.is_true(homeX > 0.5)
             -- The old second jump from the first run must not fire.
             local firstJump = Sszorak.ACTIVE_SCHEDULE.positionTimeline[1].time
             local secondJump = Sszorak.ACTIVE_SCHEDULE.positionTimeline[2].time
-            Timer.Advance(secondJump - firstJump)
+            AdvancePreview(secondJump - firstJump)
             AssertNear(homeX, BossX())
-            Timer.Advance(firstJump - (secondJump - firstJump))
+            AdvancePreview(firstJump - (secondJump - firstJump))
             AssertNear(0, BossX())
         end)
 
         it("stops and snaps home", function()
-            Sszorak:StartMapAnimation()
-            Timer.Advance(Sszorak.ACTIVE_SCHEDULE.positionTimeline[2].time)
-            Sszorak:StopMapAnimation()
+            StartPreview()
+            AdvancePreview(Sszorak.ACTIVE_SCHEDULE.positionTimeline[2].time)
+            StopPreview()
             assert.is_true(BossX() > 0.5)
             local x = BossX()
-            Timer.Advance(Sszorak.ACTIVE_SCHEDULE.positionTimeline[#Sszorak.ACTIVE_SCHEDULE.positionTimeline].time)
+            AdvancePreview(Sszorak.ACTIVE_SCHEDULE.positionTimeline[#Sszorak.ACTIVE_SCHEDULE.positionTimeline].time)
             AssertNear(x, BossX())
         end)
 
         it("reports animating and home-station state for map click tracking", function()
-            assert.is_false(Sszorak:IsMapAnimating())
+            assert.is_false(SszorakEncounter:IsPullActive())
             assert.is_true(Sszorak:IsAtHomeStation())
 
             local started, stopped = 0, 0
@@ -196,38 +210,36 @@ describe("Sszorak", function()
                 stopped = stopped + 1
             end
 
-            Sszorak:StartMapAnimation()
-            assert.is_true(Sszorak:IsMapAnimating())
+            local function AdvanceToPreview(targetTime)
+                Timer.Advance(targetTime / Sszorak.ANIM_PREVIEW_RATE - Timer.GetTime())
+            end
+
+            StartPreview()
+            assert.is_true(SszorakEncounter:IsPullActive())
             assert.is_true(Sszorak:IsAtHomeStation())
             assert.equals(1, started)
 
-            Timer.Advance(Sszorak.ACTIVE_SCHEDULE.positionTimeline[1].time)
+            AdvanceToPreview(Sszorak.ACTIVE_SCHEDULE.positionTimeline[1].time)
             assert.is_false(Sszorak:IsAtHomeStation())
 
-            Timer.Advance(
-                Sszorak.ACTIVE_SCHEDULE.positionTimeline[3].time - Sszorak.ACTIVE_SCHEDULE.positionTimeline[1].time
-            )
+            AdvanceToPreview(Sszorak.ACTIVE_SCHEDULE.positionTimeline[3].time)
             -- Timeline[3] is center again; home is timeline[4].
             assert.is_false(Sszorak:IsAtHomeStation())
-            Timer.Advance(
-                Sszorak.ACTIVE_SCHEDULE.positionTimeline[4].time - Sszorak.ACTIVE_SCHEDULE.positionTimeline[3].time
-            )
+            AdvanceToPreview(Sszorak.ACTIVE_SCHEDULE.positionTimeline[4].time)
             assert.is_true(Sszorak:IsAtHomeStation())
-            assert.is_true(Sszorak:IsMapAnimating())
+            assert.is_true(SszorakEncounter:IsPullActive())
 
-            Sszorak:StopMapAnimation()
-            assert.is_false(Sszorak:IsMapAnimating())
+            StopPreview()
+            assert.is_false(SszorakEncounter:IsPullActive())
             assert.is_true(Sszorak:IsAtHomeStation())
             assert.equals(1, stopped)
         end)
 
         it("starts on encounter pull and stops when the fight ends", function()
             local Encounter = ns.Api.Encounter
-            -- The center move reports edge resolves; this example only checks the timeline.
-            ns.Util.Print = function() end
             Sszorak:ListenForEncounter()
-            Sszorak:StartMapAnimation()
-            Timer.Advance(Sszorak.ACTIVE_SCHEDULE.positionTimeline[1].time)
+            StartPreview()
+            AdvancePreview(Sszorak.ACTIVE_SCHEDULE.positionTimeline[1].time)
             AssertNear(0, BossX())
 
             Encounter.FireStart(Sszorak.ENCOUNTER_ID, "Sszorak", 16, 20)
@@ -267,7 +279,7 @@ describe("Sszorak", function()
 
         it("runs preview on a faster timeline", function()
             local firstJump = Sszorak.ACTIVE_SCHEDULE.positionTimeline[1].time
-            Sszorak:StartMapAnimation({ rate = Sszorak.ANIM_PREVIEW_RATE })
+            StartPreview()
             Timer.Advance(firstJump / Sszorak.ANIM_PREVIEW_RATE - 0.001)
             assert.is_true(BossX() > 0.5)
             Timer.Advance(0.001)
