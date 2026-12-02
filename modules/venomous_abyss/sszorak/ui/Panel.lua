@@ -5,7 +5,7 @@ local Util = ns.Util
 local Assets = ns.Assets
 local Chat = ns.Api.Chat
 local Combat = ns.Api.Combat
-local AddonCheckPanel = ns.AddonCheckPanel
+local BossPanelHeader = ns.BossPanelHeader
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
@@ -42,9 +42,6 @@ local syncButton
 local markersHeaderActions
 local createMacrosRow
 local createMacrosButton
-local addonCheckButton
-local pageHeaderActions
-local editLayoutButton
 local pageTestButton
 local mapSection
 local mapBody
@@ -53,10 +50,9 @@ local basicBody
 local toolsSection
 local markersSection
 local markersBody
-local roleLabel
 local roleStatus
----@type AddonCheckPanel|nil
-local addonCheckPanel
+---@type BossPanelHeader|nil
+local pageHeader
 
 -- Segmented-control values for the player's side. They do not turn the map.
 local GROUP_LEFT = "LEFT"
@@ -145,19 +141,6 @@ local function ShowPicker(anchor, edge)
     picker:Show()
 end
 
-local function LayoutHeaderActions()
-    if not pageHeaderActions or not editLayoutButton or not addonCheckButton then
-        return
-    end
-    local isCommander = Sszorak:IsRaidCommander()
-    addonCheckButton:SetShown(isCommander)
-    if isCommander then
-        pageHeaderActions:SetWidth(addonCheckButton:GetWidth() + Spacing.MEDIUM + editLayoutButton:GetWidth())
-    else
-        pageHeaderActions:SetWidth(editLayoutButton:GetWidth())
-    end
-end
-
 local function LayoutMarkersHeaderActions()
     if not markersHeaderActions or not syncButton then
         return
@@ -223,12 +206,6 @@ local function SetRoleStatus(message, color)
     end
 end
 
-local function HideAddonCheckPanel()
-    if addonCheckPanel then
-        addonCheckPanel:Hide()
-    end
-end
-
 ---Restores lasting macro status for the raid leader (drops transient create errors).
 local function UpdateRoleStatus()
     if not Sszorak:IsRaidCommander() then
@@ -245,15 +222,11 @@ end
 ---Keeps role label, commander-only rows, and map macro clicks aligned with raid leadership.
 local function UpdateCommanderControls()
     local isCommander = Sszorak:IsRaidCommander()
-    if roleLabel then
-        ns.RaidRoleModeLabel.Update(roleLabel)
+    if pageHeader then
+        pageHeader:Update()
     end
     SetCommanderRowShown(basicSection, basicBody, createMacrosRow, isCommander)
-    LayoutHeaderActions()
     LayoutMarkersHeaderActions()
-    if not isCommander then
-        HideAddonCheckPanel()
-    end
     if createMacrosButton then
         createMacrosButton:SetEnabled(isCommander)
         createMacrosButton:SetAlpha(1)
@@ -322,27 +295,6 @@ local function SszorakAddonCheckColumns()
     }
 end
 
-local function EnsureAddonCheckPanel()
-    if addonCheckPanel then
-        return addonCheckPanel
-    end
-    addonCheckPanel = AddonCheckPanel.Create({
-        moduleId = Sszorak.ADDON_CHECK_MODULE_ID,
-        name = "NewEraToolsSszorakAddonCheck",
-        title = L.ADDONCHECK_TITLE,
-        columns = SszorakAddonCheckColumns(),
-        validator = Sszorak.ValidateAddonCheckConfig,
-    })
-    return addonCheckPanel
-end
-
-local function ShowAddonCheckPanel()
-    if not Sszorak:IsRaidCommander() then
-        return
-    end
-    EnsureAddonCheckPanel():Show()
-end
-
 local SCOPE_ID = "sszorak"
 
 local function BeginEditPosition()
@@ -402,9 +354,6 @@ local function ResetBuiltControls()
     markersHeaderActions = nil
     createMacrosRow = nil
     createMacrosButton = nil
-    addonCheckButton = nil
-    pageHeaderActions = nil
-    editLayoutButton = nil
     pageTestButton = nil
     mapBody = nil
     basicSection = nil
@@ -412,7 +361,6 @@ local function ResetBuiltControls()
     toolsSection = nil
     markersSection = nil
     markersBody = nil
-    roleLabel = nil
     roleStatus = nil
 end
 
@@ -426,28 +374,6 @@ local function BuildMapContent(content)
         spacing = Spacing.MEDIUM,
     })
     mapBody = body
-
-    local headerActions = CreateFrame("Frame", nil, content.header)
-    headerActions:SetHeight(Sizes.CONTROL_HEIGHT)
-    editLayoutButton = Widgets.CreateLayoutEditButton(headerActions, L.SSZORAK_EDIT_POSITION, BeginEditPosition)
-    addonCheckButton = Widgets.CreateButton(headerActions, L.ADDONCHECK_BUTTON, function()
-        ShowAddonCheckPanel()
-    end, "secondary")
-    Widgets.AttachTooltip(addonCheckButton, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(L.ADDONCHECK_BUTTON_TOOLTIP)
-    end)
-    editLayoutButton:SetPoint("RIGHT", headerActions, "RIGHT")
-    addonCheckButton:SetPoint("RIGHT", editLayoutButton, "LEFT", -Spacing.MEDIUM, 0)
-    function headerActions:SetEnabled(isEnabled)
-        editLayoutButton:SetEnabled(isEnabled)
-        addonCheckButton:SetEnabled(isEnabled)
-        self:SetAlpha(1)
-    end
-    pageHeaderActions = headerActions
-    content:SetHeaderAction(headerActions)
-    LayoutHeaderActions()
-
-    roleLabel = ns.RaidRoleModeLabel.Create(content.header)
 
     basicSection = FeatureSection.Create(body, {
         title = L.SSZORAK_DROP_BALL,
@@ -696,6 +622,18 @@ end
 ---@return number
 local function Build(container)
     mapSection = container
+    pageHeader = BossPanelHeader.Create(container, {
+        editLayout = {
+            label = L.SSZORAK_EDIT_POSITION,
+            onClick = BeginEditPosition,
+        },
+        addonCheck = {
+            moduleId = Sszorak.ADDON_CHECK_MODULE_ID,
+            name = "NewEraToolsSszorakAddonCheck",
+            columns = SszorakAddonCheckColumns(),
+            validator = Sszorak.ValidateAddonCheckConfig,
+        },
+    })
     local height = BuildMapContent(container)
     container:SetContentHeight(height)
     UpdateCommanderControls()

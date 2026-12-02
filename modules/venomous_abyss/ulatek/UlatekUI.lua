@@ -10,7 +10,7 @@ local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
 local Slider = ns.Slider
 local Widgets = ns.Widgets
-local AddonCheckPanel = ns.AddonCheckPanel
+local BossPanelHeader = ns.BossPanelHeader
 
 local Colors = Assets.Colors
 local Fonts = Assets.Fonts
@@ -58,14 +58,10 @@ local picker
 local resetButton
 local syncButton
 local markersHeaderActions
-local roleLabel
 local roleStatus
 local createMacrosButton
-local addonCheckButton
-local pageHeaderActions
-local editLayoutButton
----@type AddonCheckPanel|nil
-local addonCheckPanel
+---@type BossPanelHeader|nil
+local pageHeader
 local panelBody
 local panelContainer
 local tacticalPad
@@ -324,19 +320,6 @@ local function SyncPanelContentHeight()
     end
 end
 
-local function LayoutHeaderActions()
-    if not pageHeaderActions or not editLayoutButton or not addonCheckButton then
-        return
-    end
-    local isCommander = Ulatek:IsRaidCommander()
-    addonCheckButton:SetShown(isCommander)
-    if isCommander then
-        pageHeaderActions:SetWidth(addonCheckButton:GetWidth() + Spacing.MEDIUM + editLayoutButton:GetWidth())
-    else
-        pageHeaderActions:SetWidth(editLayoutButton:GetWidth())
-    end
-end
-
 local function SyncTacticalPadVisibility()
     if not panelBody or not tacticalPad then
         return
@@ -351,43 +334,12 @@ local function SyncTacticalPadVisibility()
     SyncPanelContentHeight()
 end
 
-local function HideAddonCheckPanel()
-    if addonCheckPanel then
-        addonCheckPanel:Hide()
-    end
-end
-
-local function EnsureAddonCheckPanel()
-    if addonCheckPanel then
-        return addonCheckPanel
-    end
-    addonCheckPanel = AddonCheckPanel.Create({
-        moduleId = Ulatek.ADDON_CHECK_MODULE_ID,
-        name = "NewEraToolsUlatekAddonCheck",
-        title = L.ADDONCHECK_TITLE,
-        columns = Ulatek.AddonCheckColumns(),
-        validator = Ulatek.ValidateAddonCheckConfig,
-    })
-    return addonCheckPanel
-end
-
-local function ShowAddonCheckPanel()
-    if not Ulatek:IsRaidCommander() then
-        return
-    end
-    EnsureAddonCheckPanel():Show()
-end
-
 local function UpdateCommanderControls()
-    if roleLabel then
-        ns.RaidRoleModeLabel.Update(roleLabel)
+    if pageHeader then
+        pageHeader:Update()
     end
-    LayoutHeaderActions()
     LayoutMarkersHeaderActions()
     local isCommander = Ulatek:IsRaidCommander()
-    if not isCommander then
-        HideAddonCheckPanel()
-    end
     if createMacrosButton then
         createMacrosButton:SetEnabled(isCommander)
         createMacrosButton:SetAlpha(1)
@@ -417,10 +369,6 @@ local function SyncReminderLayout()
     SyncPanelContentHeight()
 end
 
-local function BeginEditPosition()
-    LayoutEditor.BeginScope(SCOPE_ID)
-end
-
 ---@param content Frame
 ---@return number
 local function BuildContent(content)
@@ -432,27 +380,18 @@ local function BuildContent(content)
     })
     panelBody = body
 
-    local headerActions = CreateFrame("Frame", nil, content.header)
-    headerActions:SetHeight(Sizes.CONTROL_HEIGHT)
-    editLayoutButton = Widgets.CreateLayoutEditButton(headerActions, L.ULATEK_EDIT_POSITION, BeginEditPosition)
-    addonCheckButton = Widgets.CreateButton(headerActions, L.ADDONCHECK_BUTTON, function()
-        ShowAddonCheckPanel()
-    end, "secondary")
-    Widgets.AttachTooltip(addonCheckButton, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(L.ADDONCHECK_BUTTON_TOOLTIP)
-    end)
-    editLayoutButton:SetPoint("RIGHT", headerActions, "RIGHT")
-    addonCheckButton:SetPoint("RIGHT", editLayoutButton, "LEFT", -Spacing.MEDIUM, 0)
-    function headerActions:SetEnabled(isEnabled)
-        editLayoutButton:SetEnabled(isEnabled)
-        addonCheckButton:SetEnabled(isEnabled)
-        self:SetAlpha(1)
-    end
-    pageHeaderActions = headerActions
-    content:SetHeaderAction(headerActions)
-    LayoutHeaderActions()
-
-    roleLabel = ns.RaidRoleModeLabel.Create(content.header)
+    pageHeader = BossPanelHeader.Create(content, {
+        editLayout = {
+            label = L.ULATEK_EDIT_POSITION,
+            scopeId = SCOPE_ID,
+        },
+        addonCheck = {
+            moduleId = Ulatek.ADDON_CHECK_MODULE_ID,
+            name = "NewEraToolsUlatekAddonCheck",
+            columns = Ulatek.AddonCheckColumns(),
+            validator = Ulatek.ValidateAddonCheckConfig,
+        },
+    })
 
     local tacticsSection = FeatureSection.Create(body, {
         title = L.ULATEK_SECTION_TACTICS,

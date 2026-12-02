@@ -167,7 +167,7 @@ local function AnchorScrollFrame(frame, section)
 end
 
 ---Places L4 text under the page title and grows the frozen header to fit. Used by `subtitle`
----and by live labels such as `RaidRoleModeLabel`.
+---and by live labels such as `BossPanelHeader`.
 ---@param header Frame
 ---@param description FontString
 function MainPanel.MountPageDescription(header, description)
@@ -769,7 +769,7 @@ end
 ---`container:SetContentHeight(height)` for when its content height changes later.
 ---`container.header` is the frozen title row above the scrollable body; `container.titleLabel` is
 ---the title on its left. A non-empty `subtitle` is shown as wrapping L4 text under that title.
----Live labels (for example `RaidRoleModeLabel`) use `MainPanel.MountPageDescription` for the same slot.
+---Live labels (for example `BossPanelHeader`) use `MainPanel.MountPageDescription` for the same slot.
 ---An On/Off toggle, when present, occupies the header's right side.
 ---`container:SetHeaderAction(frame)` places one compact control left of that toggle, or at the
 ---header's right when there is no toggle.

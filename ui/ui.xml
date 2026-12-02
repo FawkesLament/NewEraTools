@@ -15,7 +15,6 @@
     <Script file="ActionRow.lua"/>
     <Script file="ActionFooter.lua"/>
     <Script file="FeatureSection.lua"/>
-    <Script file="RaidRoleModeLabel.lua"/>
     <Script file="CollapsibleSection.lua"/>
     <Script file="FloatingWindow.lua"/>
     <Script file="LazyEncounterUI.lua"/>
@@ -33,5 +32,6 @@
     <Script file="LayoutEditor.lua"/>
     <Script file="InterruptIndicator.lua"/>
     <Script file="MainPanel.lua"/>
+    <Script file="BossPanelHeader.lua"/>
     <Script file="MinimapButton.lua"/>
 </Ui>

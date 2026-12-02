@@ -293,18 +293,13 @@ describe("CoiledAltar mechanic reminder layout", function()
                 return stepper
             end,
         }
-        ns.RaidRoleModeLabel = {
-            HEIGHT = 16,
-            Create = function(parent)
-                return FakeFrame(parent)
-            end,
-            Update = function() end,
-        }
-        ns.AddonCheckPanel = {
-            Create = function()
+        ns.BossPanelHeader = {
+            Create = function(container)
                 return {
-                    Show = function() end,
-                    Hide = function() end,
+                    Update = function() end,
+                    HideAddonCheck = function() end,
+                    actionsFrame = FakeFrame(container.header),
+                    roleLabel = FakeFrame(container.header),
                 }
             end,
         }

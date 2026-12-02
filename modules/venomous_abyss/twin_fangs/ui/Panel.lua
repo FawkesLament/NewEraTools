@@ -22,63 +22,13 @@ local Schema = Internals.Schema
 local SoakTimeline = Internals.SoakTimeline
 local InterruptRotationTracker = Internals.InterruptRotationTrackerUI
 local SoakTimelineHud = Internals.SoakTimelineUI
-local AddonCheckPanel = ns.AddonCheckPanel
+local BossPanelHeader = ns.BossPanelHeader
 
 local SCOPE_ID = "twin_fangs"
-local interruptRoleLabel
 local syncInterruptChainEditor
 local syncTestButton
-local addonCheckButton
-local pageHeaderActions
-local editLayoutButton
----@type AddonCheckPanel|nil
-local addonCheckPanel
-
-local function HideAddonCheckPanel()
-    if addonCheckPanel then
-        addonCheckPanel:Hide()
-    end
-end
-
-local function EnsureAddonCheckPanel()
-    if addonCheckPanel then
-        return addonCheckPanel
-    end
-    addonCheckPanel = AddonCheckPanel.Create({
-        moduleId = TwinFangs.ADDON_CHECK_MODULE_ID,
-        name = "NewEraToolsTwinFangsAddonCheck",
-        title = L.ADDONCHECK_TITLE,
-        columns = TwinFangs.AddonCheckColumns(),
-        validator = TwinFangs.ValidateAddonCheckConfig,
-        rowHeight = 32,
-        listRows = 7,
-    })
-    return addonCheckPanel
-end
-
-local function ShowAddonCheckPanel()
-    if not TwinFangs:IsRaidCommander() then
-        return
-    end
-    EnsureAddonCheckPanel():Show()
-end
-
-local function LayoutHeaderActions()
-    if not pageHeaderActions or not editLayoutButton or not addonCheckButton then
-        return
-    end
-    local isCommander = TwinFangs:IsRaidCommander()
-    addonCheckButton:SetShown(isCommander)
-    if isCommander then
-        pageHeaderActions:SetWidth(addonCheckButton:GetWidth() + Spacing.MEDIUM + editLayoutButton:GetWidth())
-    else
-        pageHeaderActions:SetWidth(editLayoutButton:GetWidth())
-    end
-end
-
-local function BeginEditPosition()
-    LayoutEditor.BeginScope(SCOPE_ID)
-end
+---@type BossPanelHeader|nil
+local pageHeader
 
 ---@param content Frame
 ---@return number
@@ -89,27 +39,20 @@ local function BuildContent(content)
         spacing = Spacing.MEDIUM,
     })
 
-    local headerActions = CreateFrame("Frame", nil, content.header)
-    headerActions:SetHeight(Sizes.CONTROL_HEIGHT)
-    editLayoutButton = Widgets.CreateLayoutEditButton(headerActions, L.TWIN_FANGS_EDIT_POSITION, BeginEditPosition)
-    addonCheckButton = Widgets.CreateButton(headerActions, L.ADDONCHECK_BUTTON, function()
-        ShowAddonCheckPanel()
-    end, "secondary")
-    Widgets.AttachTooltip(addonCheckButton, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(L.ADDONCHECK_BUTTON_TOOLTIP)
-    end)
-    editLayoutButton:SetPoint("RIGHT", headerActions, "RIGHT")
-    addonCheckButton:SetPoint("RIGHT", editLayoutButton, "LEFT", -Spacing.MEDIUM, 0)
-    function headerActions:SetEnabled(isEnabled)
-        editLayoutButton:SetEnabled(isEnabled)
-        addonCheckButton:SetEnabled(isEnabled)
-        self:SetAlpha(1)
-    end
-    pageHeaderActions = headerActions
-    content:SetHeaderAction(headerActions)
-    LayoutHeaderActions()
-
-    interruptRoleLabel = ns.RaidRoleModeLabel.Create(content.header)
+    pageHeader = BossPanelHeader.Create(content, {
+        editLayout = {
+            label = L.TWIN_FANGS_EDIT_POSITION,
+            scopeId = SCOPE_ID,
+        },
+        addonCheck = {
+            moduleId = TwinFangs.ADDON_CHECK_MODULE_ID,
+            name = "NewEraToolsTwinFangsAddonCheck",
+            columns = TwinFangs.AddonCheckColumns(),
+            validator = TwinFangs.ValidateAddonCheckConfig,
+            rowHeight = 32,
+            listRows = 7,
+        },
+    })
 
     content:HookScript("OnShow", function()
         if syncInterruptChainEditor then
@@ -292,15 +235,10 @@ local function BuildContent(content)
     end
 
     function syncInterruptChainEditor()
-        if interruptRoleLabel then
-            ns.RaidRoleModeLabel.Update(interruptRoleLabel)
+        if pageHeader then
+            pageHeader:Update()
         end
         local canEdit = Internals.InterruptChain.CanEdit()
-        local isCommander = TwinFangs:IsRaidCommander()
-        LayoutHeaderActions()
-        if not isCommander then
-            HideAddonCheckPanel()
-        end
         local showEditor
         showEditor, preferMemberView = Internals.InterruptChain.ResolveSettingsView(canEdit, preferMemberView)
         LayoutInterruptHeader(canEdit)

@@ -17,7 +17,7 @@ local Spacing = Assets.Spacing
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 local InterruptRotationTracker = Internals.InterruptRotationTrackerUI
-local AddonCheckPanel = ns.AddonCheckPanel
+local BossPanelHeader = ns.BossPanelHeader
 local Spell = ns.Api.Spell
 
 local INTERRUPT_SPELL_ID = 1286399
@@ -92,41 +92,6 @@ end
 
 local SCOPE_ID = "coiled_altar"
 local syncInterruptAssignments
----@type AddonCheckPanel|nil
-local addonCheckPanel
-
-local function HideAddonCheckPanel()
-    if addonCheckPanel then
-        addonCheckPanel:Hide()
-    end
-end
-
-local function EnsureAddonCheckPanel()
-    if addonCheckPanel then
-        return addonCheckPanel
-    end
-    addonCheckPanel = AddonCheckPanel.Create({
-        moduleId = CoiledAltar.ADDON_CHECK_MODULE_ID,
-        name = "NewEraToolsCoiledAltarAddonCheck",
-        title = L.ADDONCHECK_TITLE,
-        columns = CoiledAltar.AddonCheckColumns(),
-        validator = CoiledAltar.ValidateAddonCheckConfig,
-        rowHeight = 32,
-        listRows = 7,
-    })
-    return addonCheckPanel
-end
-
-local function ShowAddonCheckPanel()
-    if not CoiledAltar:IsRaidCommander() then
-        return
-    end
-    EnsureAddonCheckPanel():Show()
-end
-
-local function BeginEditPosition()
-    LayoutEditor.BeginScope(SCOPE_ID)
-end
 
 ---@param content Frame
 ---@return number
@@ -137,37 +102,20 @@ local function BuildContent(content)
         spacing = Spacing.MEDIUM,
     })
 
-    local headerActions = CreateFrame("Frame", nil, content.header)
-    headerActions:SetHeight(Sizes.CONTROL_HEIGHT)
-    local editLayout = Widgets.CreateLayoutEditButton(headerActions, L.COILED_ALTAR_EDIT_POSITION, BeginEditPosition)
-    local addonCheckButton = Widgets.CreateButton(headerActions, L.ADDONCHECK_BUTTON, function()
-        ShowAddonCheckPanel()
-    end, "secondary")
-    Widgets.AttachTooltip(addonCheckButton, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(L.ADDONCHECK_BUTTON_TOOLTIP)
-    end)
-    editLayout:SetPoint("RIGHT", headerActions, "RIGHT")
-    addonCheckButton:SetPoint("RIGHT", editLayout, "LEFT", -Spacing.MEDIUM, 0)
-
-    local function LayoutHeaderActions()
-        local isCommander = CoiledAltar:IsRaidCommander()
-        addonCheckButton:SetShown(isCommander)
-        if isCommander then
-            headerActions:SetWidth(addonCheckButton:GetWidth() + Spacing.MEDIUM + editLayout:GetWidth())
-        else
-            headerActions:SetWidth(editLayout:GetWidth())
-        end
-    end
-
-    function headerActions:SetEnabled(isEnabled)
-        editLayout:SetEnabled(isEnabled)
-        addonCheckButton:SetEnabled(isEnabled)
-        self:SetAlpha(1)
-    end
-    content:SetHeaderAction(headerActions)
-    LayoutHeaderActions()
-
-    local interruptRoleLabel = ns.RaidRoleModeLabel.Create(content.header)
+    local pageHeader = BossPanelHeader.Create(content, {
+        editLayout = {
+            label = L.COILED_ALTAR_EDIT_POSITION,
+            scopeId = SCOPE_ID,
+        },
+        addonCheck = {
+            moduleId = CoiledAltar.ADDON_CHECK_MODULE_ID,
+            name = "NewEraToolsCoiledAltarAddonCheck",
+            columns = CoiledAltar.AddonCheckColumns(),
+            validator = CoiledAltar.ValidateAddonCheckConfig,
+            rowHeight = 32,
+            listRows = 7,
+        },
+    })
 
     local assignments = FeatureSection.Create(body, {
         title = L.COILED_ALTAR_INTERRUPT_ASSIGNMENTS,
@@ -250,12 +198,8 @@ local function BuildContent(content)
     end
 
     function syncInterruptAssignments()
-        ns.RaidRoleModeLabel.Update(interruptRoleLabel)
-        LayoutHeaderActions()
+        pageHeader:Update()
         local canEdit = Internals.InterruptAssignments.CanEdit()
-        if not canEdit then
-            HideAddonCheckPanel()
-        end
         local showEditor
         showEditor, preferMemberView = Internals.InterruptAssignments.ResolveSettingsView(canEdit, preferMemberView)
         LayoutAssignmentsHeader(canEdit)

@@ -303,8 +303,7 @@ describe("TwinFangs InterruptRotationTracker", function()
                 }
             end,
         }
-        ns.RaidRoleModeLabel = {}
-        ns.AddonCheckPanel = {}
+        ns.BossPanelHeader = {}
         ns.MainPanel = {
             RegisterSection = function() end,
         }
