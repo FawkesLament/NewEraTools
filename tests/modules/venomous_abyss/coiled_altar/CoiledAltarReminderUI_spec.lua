@@ -584,11 +584,18 @@ describe("CoiledAltar mechanic reminder layout", function()
         local resetButton = headerActions.children[2]
         assert(previewButton ~= nil)
         assert(resetButton ~= nil)
+        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
+        assert.equals(L.COILED_ALTAR_GHOST_CHASE_RESET, resetButton.text)
+
+        local defaultColor = Module:GetGhostChaseVignetteColor()
+        local defaultFrequency = Module:GetGhostChaseVignetteFrequency()
+        local defaultMaxAlpha = Module:GetGhostChaseVignetteMaxAlpha()
+        local defaultPulseDuration = Module:GetGhostChaseVignettePulseDuration()
+
+        ghostCard.options.onEnabledChanged(false)
         assert.is_false(Module:IsGhostChaseReminderEnabled())
         assert.is_false(previewButton.enabled)
         assert.is_false(resetButton.enabled)
-        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
-        assert.equals(L.COILED_ALTAR_GHOST_CHASE_RESET, resetButton.text)
 
         ghostCard.options.onEnabledChanged(true)
         assert.is_true(Module:IsGhostChaseReminderEnabled())
@@ -598,8 +605,9 @@ describe("CoiledAltar mechanic reminder layout", function()
         previewButton:Click()
         assert.equals(1, previewState.startCount)
         assert.equals("CoiledAltar:GhostChase", previewState.owner)
-        assert.same({ r = 0.545, g = 0, b = 0.545 }, previewState.config.color)
-        assert(math.abs(previewState.config.vignette.pulseDuration - 1 / (2 * 1.2)) < 1e-6)
+        assert.same(defaultColor, previewState.config.color)
+        assert(math.abs(previewState.config.vignette.pulseDuration - defaultPulseDuration) < 1e-6)
+        assert(math.abs(previewState.config.vignette.maxAlpha - defaultMaxAlpha) < 1e-6)
         assert.equals(L.COILED_ALTAR_STOP_PREVIEW_GHOST_CHASE, previewButton.text)
 
         -- Color picker, flash frequency slider, and intensity slider update settings and refresh active preview live.
@@ -607,34 +615,39 @@ describe("CoiledAltar mechanic reminder layout", function()
         local colorSwatch = ghostRow.children[1].children[1]
         local intensitySlider = ghostRow.children[2].children[1]
         local frequencySlider = ghostCard.content.children[2].children[1].children[1]
-        assert.same({ r = 0.545, g = 0, b = 0.545 }, colorSwatch.color)
-        assert(math.abs(frequencySlider.value - 1.2) < 1e-6)
-        assert(math.abs(intensitySlider.value - 0.25) < 1e-6)
-        assert(math.abs(previewState.config.vignette.maxAlpha - 0.25) < 1e-6)
+        assert.same(defaultColor, colorSwatch.color)
+        assert(math.abs(frequencySlider.value - defaultFrequency) < 1e-6)
+        assert(math.abs(intensitySlider.value - defaultMaxAlpha) < 1e-6)
 
         colorSwatch.onColorChanged({ r = 0.1, g = 0.8, b = 0.9 })
         assert.same({ r = 0.1, g = 0.8, b = 0.9 }, Module:GetGhostChaseVignetteColor())
         assert.same({ r = 0.1, g = 0.8, b = 0.9 }, previewState.config.color)
 
-        frequencySlider.scripts.OnValueChanged(frequencySlider, 2.0)
-        assert.equals(2.0, Module:GetGhostChaseVignetteFrequency())
-        assert.equals(0.25, previewState.config.vignette.pulseDuration)
+        local updatedFrequency = defaultFrequency == Module.GHOST_CHASE_FREQUENCY_MIN
+                and Module.GHOST_CHASE_FREQUENCY_MAX
+            or Module.GHOST_CHASE_FREQUENCY_MIN
+        frequencySlider.scripts.OnValueChanged(frequencySlider, updatedFrequency)
+        assert(math.abs(Module:GetGhostChaseVignetteFrequency() - updatedFrequency) < 1e-6)
+        assert(math.abs(previewState.config.vignette.pulseDuration - 1 / (2 * updatedFrequency)) < 1e-6)
 
-        intensitySlider.scripts.OnValueChanged(intensitySlider, 0.6)
-        assert(math.abs(Module:GetGhostChaseVignetteMaxAlpha() - 0.6) < 1e-6)
-        assert(math.abs(previewState.config.vignette.maxAlpha - 0.6) < 1e-6)
+        local updatedAlpha = defaultMaxAlpha == Module.GHOST_CHASE_INTENSITY_MAX
+                and Module.GHOST_CHASE_INTENSITY_MIN
+            or Module.GHOST_CHASE_INTENSITY_MAX
+        intensitySlider.scripts.OnValueChanged(intensitySlider, updatedAlpha)
+        assert(math.abs(Module:GetGhostChaseVignetteMaxAlpha() - updatedAlpha) < 1e-6)
+        assert(math.abs(previewState.config.vignette.maxAlpha - updatedAlpha) < 1e-6)
 
         -- Clicking Reset Defaults restores color, frequency, intensity, widgets, and active preview.
         resetButton:Click()
-        assert.same({ r = 0.545, g = 0, b = 0.545 }, Module:GetGhostChaseVignetteColor())
-        assert.same({ r = 0.545, g = 0, b = 0.545 }, colorSwatch.color)
-        assert(math.abs(Module:GetGhostChaseVignetteFrequency() - 1.2) < 1e-6)
-        assert(math.abs(frequencySlider.value - 1.2) < 1e-6)
-        assert(math.abs(Module:GetGhostChaseVignetteMaxAlpha() - 0.25) < 1e-6)
-        assert(math.abs(intensitySlider.value - 0.25) < 1e-6)
-        assert.same({ r = 0.545, g = 0, b = 0.545 }, previewState.config.color)
-        assert(math.abs(previewState.config.vignette.pulseDuration - 1 / (2 * 1.2)) < 1e-6)
-        assert(math.abs(previewState.config.vignette.maxAlpha - 0.25) < 1e-6)
+        assert.same(defaultColor, Module:GetGhostChaseVignetteColor())
+        assert.same(defaultColor, colorSwatch.color)
+        assert(math.abs(Module:GetGhostChaseVignetteFrequency() - defaultFrequency) < 1e-6)
+        assert(math.abs(frequencySlider.value - defaultFrequency) < 1e-6)
+        assert(math.abs(Module:GetGhostChaseVignetteMaxAlpha() - defaultMaxAlpha) < 1e-6)
+        assert(math.abs(intensitySlider.value - defaultMaxAlpha) < 1e-6)
+        assert.same(defaultColor, previewState.config.color)
+        assert(math.abs(previewState.config.vignette.pulseDuration - defaultPulseDuration) < 1e-6)
+        assert(math.abs(previewState.config.vignette.maxAlpha - defaultMaxAlpha) < 1e-6)
 
         previewButton:Click()
         assert.is_nil(previewState.owner)

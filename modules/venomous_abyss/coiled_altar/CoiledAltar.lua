@@ -24,11 +24,11 @@ local OFFSET_STEP = 1
 local SIDE_TOP = "top"
 local SIDE_BOTTOM = "bottom"
 local GHOST_CHASE_COLOR_DEFAULT = { r = 0.545, g = 0, b = 0.545 }
-local GHOST_CHASE_FREQUENCY_DEFAULT = 1.2
+local GHOST_CHASE_FREQUENCY_DEFAULT = 2.0
 local GHOST_CHASE_FREQUENCY_MIN = 0.5
 local GHOST_CHASE_FREQUENCY_MAX = 3.0
 local GHOST_CHASE_FREQUENCY_STEP = 0.1
-local GHOST_CHASE_INTENSITY_DEFAULT = 0.25
+local GHOST_CHASE_INTENSITY_DEFAULT = 0.5
 local GHOST_CHASE_INTENSITY_MIN = 0.25
 local GHOST_CHASE_INTENSITY_MAX = 0.75
 local GHOST_CHASE_INTENSITY_STEP = 0.05
@@ -86,7 +86,7 @@ local CoiledAltar = ns.Modules.New("CoiledAltar", {
             -- When true, the interrupt callout and rotation tracker are shown.
             interrupt = true,
             -- When true, the AuraContainer-driven ghost-chase vignette is active in P2/P3.
-            ghostChase = false,
+            ghostChase = true,
             -- When true, vulnerability reminders are shown.
             vulnerability = false,
             -- When true, P1 odd-wave orb-carry reminders are shown.
@@ -221,7 +221,7 @@ local function SanitizeMechanicReminder(settings)
     if type(settings) ~= "table" then
         return {
             interrupt = true,
-            ghostChase = false,
+            ghostChase = true,
             vulnerability = false,
             orbCarryOdd = false,
             orbCarryEven = false,

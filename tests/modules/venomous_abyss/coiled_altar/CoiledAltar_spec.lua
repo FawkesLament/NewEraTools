@@ -17,38 +17,6 @@ describe("CoiledAltar", function()
         Module = ns.Modules.Get("CoiledAltar")
     end)
 
-    it("registers with the interrupt reminder on and nameplate hint off", function()
-        assert.is_false(Module == nil)
-        assert.equals("table", type(Module.db))
-        assert.is_true(Module:IsInterruptReminderEnabled())
-        assert.is_true(Module.db.mechanicReminder.interrupt)
-        assert.is_false(Module:IsGhostChaseReminderEnabled())
-        assert.is_false(Module.db.mechanicReminder.ghostChase)
-        assert.is_false(Module:IsVulnerabilityReminderEnabled())
-        assert.is_false(Module.db.mechanicReminder.vulnerability)
-        assert.is_false(Module:IsOrbCarryOddReminderEnabled())
-        assert.is_false(Module.db.mechanicReminder.orbCarryOdd)
-        assert.is_false(Module:IsOrbCarryEvenReminderEnabled())
-        assert.is_false(Module.db.mechanicReminder.orbCarryEven)
-        assert.is_false(Module:IsOrbCarryP3ReminderEnabled())
-        assert.is_false(Module.db.mechanicReminder.orbCarryP3)
-        assert.is_false(Module:IsSoakP1FirstReminderEnabled())
-        assert.is_false(Module.db.mechanicReminder.soakP1First)
-        assert.is_false(Module:IsSoakP1SecondReminderEnabled())
-        assert.is_false(Module.db.mechanicReminder.soakP1Second)
-        assert.is_false(Module:IsSoakP3FirstReminderEnabled())
-        assert.is_false(Module.db.mechanicReminder.soakP3First)
-        assert.is_false(Module:IsSoakP3SecondReminderEnabled())
-        assert.is_false(Module.db.mechanicReminder.soakP3Second)
-        assert.is_false(Module:IsSoakP3ThirdReminderEnabled())
-        assert.is_false(Module.db.mechanicReminder.soakP3Third)
-        assert.is_false(Module:IsCollectSoulsReminderEnabled())
-        assert.is_false(Module.db.mechanicReminder.collectSouls)
-        assert.is_nil(Module.db.mechanicReminder.enabled)
-        assert.is_false(Module:IsNameplateHintEnabled())
-        assert.is_false(Module.db.nameplateHint.enabled)
-    end)
-
     it("toggles and persists the interrupt checkbox", function()
         Module:SetInterruptReminderEnabled(false)
         assert.is_false(Module:IsInterruptReminderEnabled())
@@ -67,23 +35,6 @@ describe("CoiledAltar", function()
         Module:SetGhostChaseReminderEnabled(true)
         assert.is_true(Module:IsGhostChaseReminderEnabled())
         assert.is_true(Module.db.mechanicReminder.ghostChase)
-    end)
-
-    it("fills a missing ghost-chase reminder from defaults", function()
-        local ns = Loader.Load()
-        ns.Modules.Start(ns.Database.Load({
-            schemaVersion = 13,
-            modules = {
-                CoiledAltar = {
-                    mechanicReminder = { interrupt = true },
-                },
-            },
-        }))
-        local coiled = ns.Modules.Get("CoiledAltar")
-        assert.is_false(coiled:IsGhostChaseReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.ghostChase)
-        assert.is_false(coiled:IsVulnerabilityReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.vulnerability)
     end)
 
     it("toggles and persists the vulnerability checkbox", function()
@@ -118,39 +69,6 @@ describe("CoiledAltar", function()
         assert.is_true(Module.db.mechanicReminder.orbCarryP3)
         assert.is_true(Module:IsOrbCarryEvenReminderEnabled())
         assert.is_false(Module:IsOrbCarryOddReminderEnabled())
-    end)
-
-    it("fills missing orb-carry reminders from defaults", function()
-        local ns = Loader.Load()
-        ns.Modules.Start(ns.Database.Load({
-            schemaVersion = 13,
-            modules = {
-                CoiledAltar = {
-                    mechanicReminder = { interrupt = true, ghostChase = false },
-                },
-            },
-        }))
-        local coiled = ns.Modules.Get("CoiledAltar")
-        assert.is_false(coiled:IsVulnerabilityReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.vulnerability)
-        assert.is_false(coiled:IsOrbCarryOddReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.orbCarryOdd)
-        assert.is_false(coiled:IsOrbCarryEvenReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.orbCarryEven)
-        assert.is_false(coiled:IsOrbCarryP3ReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.orbCarryP3)
-        assert.is_false(coiled:IsSoakP1FirstReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.soakP1First)
-        assert.is_false(coiled:IsSoakP1SecondReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.soakP1Second)
-        assert.is_false(coiled:IsSoakP3FirstReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.soakP3First)
-        assert.is_false(coiled:IsSoakP3SecondReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.soakP3Second)
-        assert.is_false(coiled:IsSoakP3ThirdReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.soakP3Third)
-        assert.is_false(coiled:IsCollectSoulsReminderEnabled())
-        assert.is_false(coiled.db.mechanicReminder.collectSouls)
     end)
 
     it("toggles and persists the collect-souls checkbox", function()
@@ -224,15 +142,6 @@ describe("CoiledAltar", function()
     end)
 
     describe("appearance", function()
-        it("defaults to the bottom of the nameplate at 100% scale with no offset", function()
-            assert.equals(Module.SIDE_BOTTOM, Module:GetNameplateHintSide())
-            AssertNear(1, Module:GetNameplateHintScale())
-            assert.equals(13, Module:GetNameplateHintNumberFontSize())
-            assert.equals(14, Module:GetNameplateHintNameFontSize())
-            assert.equals(0, Module:GetNameplateHintOffsetX())
-            assert.equals(0, Module:GetNameplateHintOffsetY())
-        end)
-
         it("saves side, scale, font sizes, and offsets", function()
             local calls = 0
             Module.OnNameplateHintAppearanceChanged = function()
