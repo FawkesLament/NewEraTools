@@ -1,8 +1,8 @@
-## Interface: 120105
+## Interface: 120105, 120107
 ## Title: NewEraTools
 ## Notes: A toolbox addon. Type /nets to open the menu.
 ## Author: R.D.
-## Version: 1.5.3
+## Version: 1.5.4
 ## IconTexture: Interface\AddOns\NewEraTools\media\icons\mini_logo
 ## OptionalDeps: LibSharedMedia-3.0
 ## SavedVariables: NewEraToolsDB
