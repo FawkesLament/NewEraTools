@@ -5,6 +5,7 @@ local Assets = ns.Assets
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
+local ColorSwatch = ns.ColorSwatch
 local NumberStepper = ns.NumberStepper
 local Slider = ns.Slider
 local Checkbox = ns.Checkbox
@@ -21,7 +22,6 @@ local BossPanelHeader = ns.BossPanelHeader
 local Spell = ns.Api.Spell
 
 local INTERRUPT_SPELL_ID = 1286399
-local GHOST_CHASE_SPELL_ID = 1285911
 local VULNERABILITY_SPELL_ID = 1304033
 local ORB_CARRY_SPELL_ID = 1282403
 local SOAK_SPELL_ID = 1283489
@@ -91,6 +91,7 @@ local function CreateSpellHint(parent, spellId, labelText)
 end
 
 local SCOPE_ID = "coiled_altar"
+local GHOST_CHASE_PREVIEW_OWNER = "CoiledAltar:GhostChase"
 local syncInterruptAssignments
 
 ---@param content Frame
@@ -258,25 +259,20 @@ local function BuildContent(content)
     end
 
     local reminderRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local interruptCell, ghostChaseCell = Layout.SplitRow(reminderRow, Spacing.MEDIUM)
+    local interruptCell, vulnerabilityCell = Layout.SplitRow(reminderRow, Spacing.MEDIUM)
     AddReminderCheckbox(interruptCell, function()
         return CoiledAltar:IsInterruptReminderEnabled()
     end, function(enabled)
         CoiledAltar:SetInterruptReminderEnabled(enabled)
     end, L.COILED_ALTAR_INTERRUPT_REMINDER, INTERRUPT_SPELL_ID)
-    AddReminderCheckbox(ghostChaseCell, function()
-        return CoiledAltar:IsGhostChaseReminderEnabled()
-    end, function(enabled)
-        CoiledAltar:SetGhostChaseReminderEnabled(enabled)
-    end, L.COILED_ALTAR_GHOST_CHASE_REMINDER, GHOST_CHASE_SPELL_ID)
-
-    local vulnerabilityRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local vulnerabilityCell, collectSoulsCell = Layout.SplitRow(vulnerabilityRow, Spacing.MEDIUM)
     AddReminderCheckbox(vulnerabilityCell, function()
         return CoiledAltar:IsVulnerabilityReminderEnabled()
     end, function(enabled)
         CoiledAltar:SetVulnerabilityReminderEnabled(enabled)
     end, L.COILED_ALTAR_VULNERABILITY_REMINDER, VULNERABILITY_SPELL_ID)
+
+    local collectSoulsRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local collectSoulsCell = Layout.SplitRow(collectSoulsRow, Spacing.MEDIUM)
     AddReminderCheckbox(collectSoulsCell, function()
         return CoiledAltar:IsCollectSoulsReminderEnabled()
     end, function(enabled)
@@ -381,6 +377,193 @@ local function BuildContent(content)
 
     reminder:SetContentHeight(reminderBody:GetHeight())
     reminder:RefreshContentInteractive()
+
+    local ghostChasePreviewButton
+    local ghostChaseResetButton
+    local ghostChaseHeaderActions
+
+    local function IsGhostChasePreviewing()
+        local vignetteAlert = ns.VignetteAlert
+        return vignetteAlert ~= nil and vignetteAlert.IsPreviewing(GHOST_CHASE_PREVIEW_OWNER)
+    end
+
+    local function SyncGhostChasePreviewButton()
+        if not ghostChasePreviewButton then
+            return
+        end
+        local enabled = CoiledAltar:IsGhostChaseReminderEnabled()
+        ghostChasePreviewButton:SetEnabled(enabled)
+        if ghostChaseResetButton then
+            ghostChaseResetButton:SetEnabled(enabled)
+        end
+        ghostChasePreviewButton:SetText(
+            IsGhostChasePreviewing() and L.COILED_ALTAR_STOP_PREVIEW_GHOST_CHASE or L.COILED_ALTAR_PREVIEW_GHOST_CHASE
+        )
+        ghostChasePreviewButton:SetSize(
+            math.max(ghostChasePreviewButton:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),
+            Sizes.CONTROL_HEIGHT
+        )
+        if ghostChaseHeaderActions and ghostChaseResetButton then
+            ghostChaseHeaderActions:SetWidth(
+                ghostChaseResetButton:GetWidth() + Spacing.MEDIUM + ghostChasePreviewButton:GetWidth()
+            )
+        end
+    end
+
+    local function StopGhostChasePreview()
+        local vignetteAlert = ns.VignetteAlert
+        if vignetteAlert then
+            vignetteAlert.StopPreview(GHOST_CHASE_PREVIEW_OWNER)
+        end
+        SyncGhostChasePreviewButton()
+    end
+
+    local function GhostChaseVignetteConfig()
+        return Internals.BuildGhostChaseVignetteConfig()
+    end
+
+    local function RefreshGhostChasePreview()
+        local vignetteAlert = ns.VignetteAlert
+        if vignetteAlert and IsGhostChasePreviewing() then
+            vignetteAlert.StartPreview(GHOST_CHASE_PREVIEW_OWNER, GhostChaseVignetteConfig(), SyncGhostChasePreviewButton)
+        end
+    end
+
+    local ghostChaseCard = FeatureSection.Create(body, {
+        title = L.COILED_ALTAR_GHOST_CHASE_VIGNETTE,
+        divider = true,
+        enabled = CoiledAltar:IsGhostChaseReminderEnabled(),
+        onEnabledChanged = function(enabled)
+            CoiledAltar:SetGhostChaseReminderEnabled(enabled)
+            if not enabled then
+                StopGhostChasePreview()
+            else
+                SyncGhostChasePreviewButton()
+            end
+        end,
+        onStackHeightChanged = function(stackHeight)
+            content:SetContentHeight(stackHeight)
+        end,
+    })
+
+    local ghostColorSwatch
+    local ghostFrequencySlider
+    local ghostIntensitySlider
+
+    ghostChaseHeaderActions = CreateFrame("Frame", nil, ghostChaseCard)
+    ghostChaseHeaderActions:SetHeight(Sizes.CONTROL_HEIGHT)
+
+    ghostChasePreviewButton = Widgets.CreateButton(
+        ghostChaseHeaderActions,
+        L.COILED_ALTAR_PREVIEW_GHOST_CHASE,
+        function()
+            if not CoiledAltar:IsGhostChaseReminderEnabled() then
+                return
+            end
+            if IsGhostChasePreviewing() then
+                StopGhostChasePreview()
+                return
+            end
+            local vignetteAlert = ns.VignetteAlert
+            if vignetteAlert then
+                vignetteAlert.StartPreview(
+                    GHOST_CHASE_PREVIEW_OWNER,
+                    GhostChaseVignetteConfig(),
+                    SyncGhostChasePreviewButton
+                )
+            end
+            SyncGhostChasePreviewButton()
+        end
+    )
+
+    ghostChaseResetButton = Widgets.CreateTextButton(
+        ghostChaseHeaderActions,
+        L.COILED_ALTAR_GHOST_CHASE_RESET,
+        function()
+            if not CoiledAltar:IsGhostChaseReminderEnabled() then
+                return
+            end
+            CoiledAltar:ResetGhostChaseVignette()
+            if ghostColorSwatch then
+                ghostColorSwatch:SetColor(CoiledAltar:GetGhostChaseVignetteColor())
+            end
+            if ghostFrequencySlider then
+                ghostFrequencySlider:SetValue(CoiledAltar:GetGhostChaseVignetteFrequency())
+            end
+            if ghostIntensitySlider then
+                ghostIntensitySlider:SetValue(CoiledAltar:GetGhostChaseVignetteMaxAlpha())
+            end
+            RefreshGhostChasePreview()
+        end
+    )
+
+    ghostChasePreviewButton:SetPoint("RIGHT", ghostChaseHeaderActions, "RIGHT")
+    ghostChaseResetButton:SetPoint("RIGHT", ghostChasePreviewButton, "LEFT", -Spacing.MEDIUM, 0)
+    function ghostChaseHeaderActions:SetEnabled(isEnabled)
+        ghostChaseResetButton:SetEnabled(isEnabled)
+        ghostChasePreviewButton:SetEnabled(isEnabled)
+        self:SetAlpha(1)
+    end
+    ghostChaseCard:SetHeaderAction(ghostChaseHeaderActions)
+    SyncGhostChasePreviewButton()
+
+    local ghostChaseBody = Layout.Stack(ghostChaseCard.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
+    local ghostChaseRow = ghostChaseBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local ghostColorCell, ghostIntensityCell = Layout.SplitRow(ghostChaseRow, Spacing.MEDIUM)
+
+    local ghostColorLabel = Widgets.CreateLabel(ghostColorCell, Fonts.BODY, L.COILED_ALTAR_GHOST_CHASE_COLOR)
+    ghostColorLabel:SetJustifyH("LEFT")
+    ghostColorSwatch = ColorSwatch.Create(ghostColorCell, CoiledAltar:GetGhostChaseVignetteColor(), function(color)
+        if not CoiledAltar:IsGhostChaseReminderEnabled() then
+            ghostColorSwatch:SetColor(CoiledAltar:GetGhostChaseVignetteColor())
+            return
+        end
+        CoiledAltar:SetGhostChaseVignetteColor(color)
+        ghostColorSwatch:SetColor(CoiledAltar:GetGhostChaseVignetteColor())
+        RefreshGhostChasePreview()
+    end)
+    Layout.Row(ghostColorCell, { ghostColorLabel, ghostColorSwatch }, Spacing.LARGE)
+
+    local ghostIntensityLabel = Widgets.CreateLabel(ghostIntensityCell, Fonts.BODY, L.COILED_ALTAR_GHOST_CHASE_INTENSITY)
+    ghostIntensitySlider = Slider.Create(
+        ghostIntensityCell,
+        CoiledAltar.GHOST_CHASE_INTENSITY_MIN,
+        CoiledAltar.GHOST_CHASE_INTENSITY_MAX,
+        CoiledAltar.GHOST_CHASE_INTENSITY_STEP,
+        { percentage = true }
+    )
+    ghostIntensitySlider:SetValue(CoiledAltar:GetGhostChaseVignetteMaxAlpha())
+    ghostIntensitySlider:SetScript("OnValueChanged", function(_, rawValue)
+        if not CoiledAltar:IsGhostChaseReminderEnabled() then
+            return
+        end
+        CoiledAltar:SetGhostChaseVignetteMaxAlpha(rawValue)
+        RefreshGhostChasePreview()
+    end)
+    Layout.PlaceSlider(ghostIntensityCell, ghostIntensityLabel, ghostIntensitySlider)
+
+    local ghostFrequencyRow = ghostChaseBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local ghostFrequencyCell = Layout.SplitRow(ghostFrequencyRow, Spacing.MEDIUM)
+    local ghostFrequencyLabel = Widgets.CreateLabel(ghostFrequencyCell, Fonts.BODY, L.COILED_ALTAR_GHOST_CHASE_FREQUENCY)
+    ghostFrequencySlider = Slider.Create(
+        ghostFrequencyCell,
+        CoiledAltar.GHOST_CHASE_FREQUENCY_MIN,
+        CoiledAltar.GHOST_CHASE_FREQUENCY_MAX,
+        CoiledAltar.GHOST_CHASE_FREQUENCY_STEP,
+        { suffix = L.COILED_ALTAR_GHOST_CHASE_FREQUENCY_SUFFIX }
+    )
+    ghostFrequencySlider:SetValue(CoiledAltar:GetGhostChaseVignetteFrequency())
+    ghostFrequencySlider:SetScript("OnValueChanged", function(_, rawValue)
+        if not CoiledAltar:IsGhostChaseReminderEnabled() then
+            return
+        end
+        CoiledAltar:SetGhostChaseVignetteFrequency(rawValue)
+        RefreshGhostChasePreview()
+    end)
+    Layout.PlaceSlider(ghostFrequencyCell, ghostFrequencyLabel, ghostFrequencySlider)
+
+    ghostChaseCard:SetContentHeight(ghostChaseBody:GetHeight())
+    ghostChaseCard:RefreshContentInteractive()
 
     local hint = FeatureSection.Create(body, {
         title = L.COILED_ALTAR_NAMEPLATE_HINT,
@@ -554,6 +737,7 @@ local function BuildContent(content)
     if mainPanel then
         mainPanel:HookScript("OnHide", function()
             CoiledAltar:SetNameplateHintPreviewing(false)
+            StopGhostChasePreview()
         end)
     end
 
@@ -585,6 +769,7 @@ function CoiledAltar:OnEnable()
         build = BuildContent,
     })
     self:ListenForEncounter()
+    self:ListenForGhostChase()
     self:ListenForCollectSouls()
     self:ListenForInterruptSync()
     ns.Api.Group.OnChanged(function()

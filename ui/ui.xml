@@ -22,6 +22,7 @@
     <Script file="AddonCheckPanel.lua"/>
     <Script file="WarningWindow.lua"/>
     <Script file="AlertToast.lua"/>
+    <Script file="VignetteAlert.lua"/>
     <Include file="callout\callout.xml"/>
     <Script file="InterruptChainHUD.lua"/>
     <Script file="InterruptRotationTracker.lua"/>

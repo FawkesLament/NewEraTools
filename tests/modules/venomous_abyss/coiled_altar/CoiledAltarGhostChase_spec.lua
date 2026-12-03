@@ -1,7 +1,29 @@
 local Loader = require("helpers.loader")
 
+local VIGNETTE_UI_PATH = "modules/venomous_abyss/coiled_altar/ui/GhostChaseVignette.lua"
+
 describe("CoiledAltar ghost chase", function()
-    local ns, Module, Internals, Detector, Encounter, EncounterTimeline, Spell, Timer, CalloutManager, Instance
+    local ns, Module, Internals, Detector, Encounter, EncounterTimeline, Spell, Timer, Instance, Combat, Client, GameEvents
+    local savedGlobals
+    local phaseHosts
+    local containers
+    local createdAlerts
+    local addedSounds
+    local removedSounds
+    local nextSoundID
+    local soundRestricted
+
+    local function EnterRoom(name, instanceID)
+        Instance.info.instanceID = instanceID == nil and 3004 or instanceID
+        Instance.subZoneText = name or "The Coiled Altar"
+        Instance.FireZoneChangedIndoors()
+    end
+
+    local function LeaveRoom()
+        Instance.info.instanceID = 3004
+        Instance.subZoneText = ""
+        Instance.FireZoneChangedIndoors()
+    end
 
     local function StartEncounter(difficultyID)
         Encounter.FireStart(
@@ -12,8 +34,14 @@ describe("CoiledAltar ghost chase", function()
         )
     end
 
-    local function EndEncounter()
-        Encounter.FireEnd(Module.ENCOUNTER_ID, "The Coiled Altar", Instance.DIFFICULTY_MYTHIC_RAID, 20, 1)
+    local function EndEncounter(difficultyID)
+        Encounter.FireEnd(
+            Module.ENCOUNTER_ID,
+            "The Coiled Altar",
+            difficultyID or Instance.DIFFICULTY_MYTHIC_RAID,
+            20,
+            1
+        )
     end
 
     local function FireEncounterAdded(id, overrides)
@@ -36,10 +64,14 @@ describe("CoiledAltar ghost chase", function()
         FireEncounterAdded(70, { duration = 70 })
     end
 
-    local function EnterP3()
-        EnterP2()
+    local function EnterI2()
         EncounterTimeline.SetEventsForTests(nil)
         Spell.FireChannelStart("boss2")
+    end
+
+    local function EnterP3()
+        EnterP2()
+        EnterI2()
         FireEncounterAdded(11)
         Timer.Advance(0.003)
         FireEncounterAdded(12)
@@ -49,21 +81,221 @@ describe("CoiledAltar ghost chase", function()
         FireEncounterAdded(14)
     end
 
-    local function ValidWarning(overrides)
-        local warningInfo = {
-            severity = Module.GHOST_CHASE_WARNING_SEVERITY,
-            duration = Module.GHOST_CHASE_WARNING_DURATION,
-        }
-        if overrides then
-            for key, value in pairs(overrides) do
-                warningInfo[key] = value
-            end
+    local function FakeRegion()
+        local region = { shown = true }
+        function region:Hide()
+            self.shown = false
         end
-        return warningInfo
+        function region:Show()
+            self.shown = true
+        end
+        return region
     end
 
-    local function FireValidWarning(overrides)
-        Encounter.FireWarning(ValidWarning(overrides))
+    local function FakeAuraButton()
+        local button = {
+            mouseEnabled = true,
+            Icon = FakeRegion(),
+            Border = FakeRegion(),
+            DebuffBorder = FakeRegion(),
+            Overlay = FakeRegion(),
+            Count = FakeRegion(),
+            Cooldown = FakeRegion(),
+            Duration = FakeRegion(),
+        }
+        function button:EnableMouse(enabled)
+            self.mouseEnabled = enabled == true
+        end
+        return button
+    end
+
+    local function FakePhaseHost(parent)
+        local host = {
+            parent = parent,
+            shown = true,
+        }
+        function host:SetFrameStrata(strata)
+            self.strata = strata
+        end
+        function host:EnableMouse(enabled)
+            self.mouseEnabled = enabled == true
+        end
+        function host:SetSize(width, height)
+            self.width = width
+            self.height = height
+        end
+        function host:ClearAllPoints() end
+        function host:SetPoint() end
+        function host:Show()
+            self.shown = true
+        end
+        function host:Hide()
+            self.shown = false
+        end
+        function host:SetShown(shown)
+            self.shown = shown == true
+        end
+        function host:IsShown()
+            return self.shown == true
+        end
+        phaseHosts[#phaseHosts + 1] = host
+        return host
+    end
+
+    local function FakeAuraContainer(parent)
+        local frame = {
+            parent = parent,
+            shown = true,
+            enabled = false,
+            unit = nil,
+            showDebuffs = nil,
+            showBuffs = nil,
+            maxLineSize = nil,
+            groups = {},
+            groupEnabled = {},
+            updateCount = 0,
+        }
+        function frame:SetFrameStrata(strata)
+            self.strata = strata
+        end
+        function frame:EnableMouse(enabled)
+            self.mouseEnabled = enabled == true
+        end
+        function frame:SetSize(width, height)
+            self.width = width
+            self.height = height
+        end
+        function frame:ClearAllPoints() end
+        function frame:SetPoint() end
+        function frame:Show()
+            self.shown = true
+        end
+        function frame:Hide()
+            self.shown = false
+        end
+        function frame:SetShowDebuffs(value)
+            self.showDebuffs = value
+        end
+        function frame:SetShowBuffs(value)
+            self.showBuffs = value
+        end
+        function frame:SetFlowLayoutMaximumLineSize(size)
+            self.maxLineSize = size
+        end
+        function frame:SetUnit(unit)
+            self.unit = unit
+        end
+        function frame:SetEnabled(enabled)
+            self.enabled = enabled == true
+        end
+        function frame:UpdateAllAuras()
+            self.updateCount = self.updateCount + 1
+        end
+        function frame:AddAuraGroup(key, filter, options)
+            self.groups[key] = {
+                filter = filter,
+                options = options,
+            }
+            self.groupEnabled[key] = true
+        end
+        function frame:SetAuraGroupEnabled(key, enabled)
+            self.groupEnabled[key] = enabled == true
+        end
+        containers[#containers + 1] = frame
+        return frame
+    end
+
+    local function AttachVignetteUi()
+        phaseHosts = {}
+        containers = {}
+        createdAlerts = {}
+        addedSounds = {}
+        removedSounds = {}
+        nextSoundID = 0
+        soundRestricted = false
+        savedGlobals = {
+            CreateFrame = CreateFrame,
+            UIParent = UIParent,
+            C_AddOns = C_AddOns,
+            C_UnitAuras = C_UnitAuras,
+            C_RestrictedActions = C_RestrictedActions,
+            AuraContainerSortMethod = AuraContainerSortMethod,
+            AuraContainerSortDirection = AuraContainerSortDirection,
+        }
+        UIParent = {}
+        C_AddOns = {
+            IsAddOnLoaded = function()
+                return true
+            end,
+            LoadAddOn = function()
+                return true
+            end,
+        }
+        C_UnitAuras = {
+            AddAuraSound = function(trigger, soundInfo)
+                nextSoundID = nextSoundID + 1
+                addedSounds[#addedSounds + 1] = {
+                    id = nextSoundID,
+                    trigger = trigger,
+                    soundInfo = soundInfo,
+                }
+                return nextSoundID
+            end,
+            RemoveAuraSound = function(id)
+                removedSounds[#removedSounds + 1] = id
+            end,
+        }
+        C_RestrictedActions = {
+            IsAddOnRestrictionActive = function()
+                return soundRestricted == true
+            end,
+        }
+        AuraContainerSortMethod = { Expiration = "Expiration" }
+        AuraContainerSortDirection = { Normal = "Normal", Reverse = "Reverse" }
+        CreateFrame = function(frameType, _, parent)
+            if frameType == "Frame" then
+                return FakePhaseHost(parent)
+            end
+            assert.equals("AuraContainer", frameType)
+            return FakeAuraContainer(parent)
+        end
+        ns.VignetteAlert = {
+            Create = function(parent, config)
+                local alert = {
+                    parent = parent,
+                    config = config,
+                    shown = false,
+                    forbiddenAfterInit = false,
+                    applyCount = 0,
+                }
+                function alert:Show()
+                    assert.is_false(self.forbiddenAfterInit, "must not call Show on forbidden alert in combat")
+                    self.shown = true
+                end
+                function alert:Hide()
+                    assert.is_false(self.forbiddenAfterInit, "must not call Hide on forbidden alert in combat")
+                    self.shown = false
+                end
+                function alert:SetShown(shown)
+                    assert.is_false(self.forbiddenAfterInit, "must not call SetShown on forbidden alert in combat")
+                    self.shown = shown == true
+                end
+                function alert:IsShown()
+                    return self.shown == true
+                end
+                function alert:ApplyConfig(nextConfig)
+                    if Combat.IsLockedDown() then
+                        return false
+                    end
+                    self.config = nextConfig
+                    self.applyCount = self.applyCount + 1
+                    return true
+                end
+                createdAlerts[#createdAlerts + 1] = alert
+                return alert
+            end,
+        }
+        assert(loadfile(VIGNETTE_UI_PATH))("NewEraTools", ns)
     end
 
     before_each(function()
@@ -76,248 +308,226 @@ describe("CoiledAltar ghost chase", function()
         EncounterTimeline = ns.Api.EncounterTimeline
         Spell = ns.Api.Spell
         Timer = ns.Api.Timer
-        CalloutManager = ns.CalloutManager
         Instance = ns.Api.Instance
+        Combat = ns.Api.Combat
+        Client = ns.Api.Client
+        GameEvents = ns.Api.GameEvents
+        AttachVignetteUi()
         Module:ListenForEncounter()
+        Module:ListenForGhostChase()
     end)
 
-    describe("dreadmarch window", function()
-        it("treats P2 offsets in [1.5, 7.5] and [35.5, 44.5] as dreadmarch each 85s round", function()
-            assert.is_false(Internals.IsDreadmarchWindow("P2", 1.49))
-            assert.is_true(Internals.IsDreadmarchWindow("P2", 1.5))
-            assert.is_true(Internals.IsDreadmarchWindow("P2", 7.5))
-            assert.is_false(Internals.IsDreadmarchWindow("P2", 7.51))
-            assert.is_false(Internals.IsDreadmarchWindow("P2", 12.5))
-            assert.is_false(Internals.IsDreadmarchWindow("P2", 35.49))
-            assert.is_true(Internals.IsDreadmarchWindow("P2", 35.5))
-            assert.is_true(Internals.IsDreadmarchWindow("P2", 44.5))
-            assert.is_false(Internals.IsDreadmarchWindow("P2", 44.51))
-            assert.is_true(Internals.IsDreadmarchWindow("P2", 85 + 4))
-            assert.is_true(Internals.IsDreadmarchWindow("P2", 85 + 40))
-            assert.is_false(Internals.IsDreadmarchWindow("P2", 85 + 12.5))
-        end)
-
-        it("opens P2 window 1 early from a late-round start through the next 7.5", function()
-            assert.equals(85 + 7.5, Internals.GhostChaseP2Window1EarlyEnd(70))
-            assert.equals(85 + 7.5, Internals.GhostChaseP2Window1EarlyEnd(80))
-            assert.equals(7.5, Internals.GhostChaseP2Window1EarlyEnd(0.5))
-            assert.equals(85 + 7.5, Internals.GhostChaseP2Window1EarlyEnd(85 + 1))
-            assert.is_true(Internals.IsDreadmarchWindow("P2", 80, 70))
-            assert.is_true(Internals.IsDreadmarchWindow("P2", 86, 70))
-            assert.is_false(Internals.IsDreadmarchWindow("P2", 85 + 7.51, 70))
-            assert.is_false(Internals.IsDreadmarchWindow("P2", 1, nil))
-        end)
-
-        it("treats P3 [55, 60] as dreadmarch and allows an early open from 38", function()
-            assert.is_false(Internals.IsDreadmarchWindow("P3", 54.99))
-            assert.is_true(Internals.IsDreadmarchWindow("P3", 55))
-            assert.is_true(Internals.IsDreadmarchWindow("P3", 60))
-            assert.is_false(Internals.IsDreadmarchWindow("P3", 60.01))
-            assert.is_true(Internals.IsDreadmarchWindow("P3", 40, nil, 38))
-            assert.is_false(Internals.IsDreadmarchWindow("P3", 37.99, nil, 38))
-            assert.is_false(Internals.IsDreadmarchWindow("P3", 45))
-            assert.is_false(Internals.IsDreadmarchWindow("P1", 12.5))
-            assert.is_false(Internals.IsDreadmarchWindow("I2", 4))
-        end)
+    after_each(function()
+        if savedGlobals then
+            CreateFrame = savedGlobals.CreateFrame
+            UIParent = savedGlobals.UIParent
+            C_AddOns = savedGlobals.C_AddOns
+            C_UnitAuras = savedGlobals.C_UnitAuras
+            C_RestrictedActions = savedGlobals.C_RestrictedActions
+            AuraContainerSortMethod = savedGlobals.AuraContainerSortMethod
+            AuraContainerSortDirection = savedGlobals.AuraContainerSortDirection
+            savedGlobals = nil
+        end
     end)
 
-    describe("encounter warning", function()
-        before_each(function()
-            Module:SetGhostChaseReminderEnabled(true)
-        end)
+    it("binds the AuraContainer upon entering the boss room before combat begins", function()
+        assert.equals(0, #containers)
+        Module:SetGhostChaseReminderEnabled(true)
+        assert.equals(0, #containers)
 
-        it("ignores warnings outside the boss fight", function()
-            FireValidWarning()
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+        EnterRoom("The Coiled Altar")
+        assert.equals(1, #containers)
+        local container = containers[1]
+        assert.equals("player", container.unit)
+        assert.is_true(container.showDebuffs)
+        assert.is_false(container.showBuffs)
+        assert.equals(1, container.maxLineSize)
+        assert.is_true(container.enabled)
+        assert.is_true(container.shown)
 
-        it("ignores warnings in P1 even at a P2 elapsed", function()
-            StartEncounter()
-            Timer.Advance(12.5)
-            FireValidWarning()
-            assert.equals("P1", Detector.GetPhase())
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+        local group = container.groups.CoiledAltarGhostChase
+        assert.equals("table", type(group))
+        assert.equals("HARMFUL|!PLAYER|!CROWD_CONTROL", group.filter)
+        assert.equals(1, group.options.maxFrameCount)
+        assert.is_nil(group.options.perRow)
+        assert.equals("Expiration", group.options.sortMethod)
+        assert.equals("Reverse", group.options.sortDirection)
+        assert.same({
+            isBossAura = true,
+            isBossOrRoleAura = true,
+            isFromPlayerOrPlayerPet = false,
+        }, group.options.candidateFilters)
+        assert.is_true(container.groupEnabled.CoiledAltarGhostChase)
+    end)
 
-        it("ignores warnings that fail severity or duration checks", function()
-            StartEncounter()
-            EnterP2()
-            Timer.Advance(12.5)
-            Encounter.FireWarning({
-                severity = 2,
-                duration = Module.GHOST_CHASE_WARNING_DURATION,
-            })
-            assert.is_nil(CalloutManager.GetDisplayed())
-            Encounter.FireWarning({
-                severity = Module.GHOST_CHASE_WARNING_SEVERITY,
-                duration = Module.GHOST_CHASE_WARNING_DURATION + Module.GHOST_CHASE_WARNING_DURATION_TOLERANCE + 0.01,
-            })
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+    it("hides native button visuals and activates the VignetteAlert only in P2 and P3", function()
+        Module:SetGhostChaseReminderEnabled(true)
+        EnterRoom("盘卷祭坛")
 
-        it("accepts duration at both ends of the ±0.2 window", function()
-            StartEncounter()
-            EnterP2()
-            Timer.Advance(12.5)
-            Encounter.FireWarning({
-                severity = Module.GHOST_CHASE_WARNING_SEVERITY,
-                duration = Module.GHOST_CHASE_WARNING_DURATION - Module.GHOST_CHASE_WARNING_DURATION_TOLERANCE,
-            })
-            assert.equals(ns.L.COILED_ALTAR_GHOST_CHASE_CALLOUT, CalloutManager.GetDisplayed())
-            EndEncounter()
-            StartEncounter()
-            EnterP2()
-            Timer.Advance(12.5)
-            Encounter.FireWarning({
-                severity = Module.GHOST_CHASE_WARNING_SEVERITY,
-                duration = Module.GHOST_CHASE_WARNING_DURATION + Module.GHOST_CHASE_WARNING_DURATION_TOLERANCE,
-            })
-            assert.equals(ns.L.COILED_ALTAR_GHOST_CHASE_CALLOUT, CalloutManager.GetDisplayed())
-        end)
+        local container = containers[1]
+        local button = FakeAuraButton()
+        container.groups.CoiledAltarGhostChase.options.initializeFrame(button)
 
-        it("shows a 22-second Callout on a Mythic P2 warning outside dreadmarch windows", function()
-            StartEncounter()
-            EnterP2()
-            Timer.Advance(12.5)
-            FireValidWarning()
-            assert.equals(ns.L.COILED_ALTAR_GHOST_CHASE_CALLOUT, CalloutManager.GetDisplayed())
-            assert.equals("CoiledAltarGhostChase", CalloutManager.GetCurrent().source)
-            assert.is_true(CalloutManager.GetAppendTimer())
-            assert.equals(Timer.GetTime() + Module.GHOST_CHASE_CALLOUT_DURATION, CalloutManager.GetExpiresAt())
-            Timer.Advance(Module.GHOST_CHASE_CALLOUT_DURATION - 1)
-            assert.equals(ns.L.COILED_ALTAR_GHOST_CHASE_CALLOUT, CalloutManager.GetDisplayed())
-            Timer.Advance(1)
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+        assert.is_false(button.mouseEnabled)
+        assert.is_false(button.Icon.shown)
+        assert.is_false(button.Border.shown)
+        assert.is_false(button.DebuffBorder.shown)
+        assert.is_false(button.Overlay.shown)
+        assert.is_false(button.Count.shown)
+        assert.is_false(button.Cooldown.shown)
+        assert.is_false(button.Duration.shown)
 
-        it("does not show for Mythic P2 warnings inside either dreadmarch window", function()
-            StartEncounter()
-            EnterP2()
-            Timer.Advance(4)
-            FireValidWarning()
-            assert.is_nil(CalloutManager.GetDisplayed())
-            Timer.Advance(36)
-            FireValidWarning()
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+        assert.equals(1, #createdAlerts)
+        local alert = createdAlerts[1]
+        local host = phaseHosts[1]
+        assert.equals(host, container.parent)
+        assert.equals(button, alert.parent)
+        -- Alert is shown once inside initializeFrame; engine locks button+alert afterwards.
+        assert.is_true(alert:IsShown())
+        alert.forbiddenAfterInit = true
+        assert.is_false(host:IsShown())
 
-        it("opens P2 window 1 early on boss2 UNIT_SPELLCAST_STOP in the late-round eligibility span", function()
-            StartEncounter()
-            EnterP2()
-            Timer.Advance(80)
-            Spell.FireCastStop("boss2", "Cast-1", 1)
-            FireValidWarning()
-            assert.is_nil(CalloutManager.GetDisplayed())
-            Timer.Advance(6)
-            FireValidWarning()
-            assert.is_nil(CalloutManager.GetDisplayed())
-            Timer.Advance(85 + 7.5 - 86 + 0.02)
-            FireValidWarning()
-            assert.equals(ns.L.COILED_ALTAR_GHOST_CHASE_CALLOUT, CalloutManager.GetDisplayed())
-        end)
+        StartEncounter()
+        assert.equals("P1", Detector.GetPhase())
+        assert.is_false(host:IsShown())
 
-        it("does not open P2 window 1 early on UNIT_SPELLCAST_STOP from another unit", function()
-            StartEncounter()
-            EnterP2()
-            Timer.Advance(80)
-            Spell.FireCastStop("boss1", "Cast-1", 1)
-            FireValidWarning()
-            assert.equals(ns.L.COILED_ALTAR_GHOST_CHASE_CALLOUT, CalloutManager.GetDisplayed())
-        end)
+        EnterP2()
+        assert.equals("P2", Detector.GetPhase())
+        assert.is_true(host:IsShown())
 
-        it("closes an early P2 window on I2 so a later P3 warning is classified from P3 elapsed", function()
-            StartEncounter()
-            EnterP2()
-            Timer.Advance(80)
-            Spell.FireCastStop("boss2", "Cast-1", 1)
-            EncounterTimeline.SetEventsForTests(nil)
-            Spell.FireChannelStart("boss2")
-            assert.equals("I2", Detector.GetPhase())
-            FireValidWarning()
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+        EnterI2()
+        assert.equals("I2", Detector.GetPhase())
+        assert.is_false(host:IsShown())
 
-        it("matches Mythic P3 ghost chase from phase elapsed, not pull elapsed", function()
-            StartEncounter()
-            EnterP3()
-            assert.equals("P3", Detector.GetPhase())
-            Timer.Advance(62.4)
-            FireValidWarning()
-            assert.equals(ns.L.COILED_ALTAR_GHOST_CHASE_CALLOUT, CalloutManager.GetDisplayed())
-        end)
+        FireEncounterAdded(11)
+        Timer.Advance(0.003)
+        FireEncounterAdded(12)
+        Timer.Advance(0.003)
+        FireEncounterAdded(13)
+        Timer.Advance(0.003)
+        FireEncounterAdded(14)
+        assert.equals("P3", Detector.GetPhase())
+        assert.is_true(host:IsShown())
 
-        it("does not show for Mythic P3 warnings inside the dreadmarch window", function()
-            StartEncounter()
-            EnterP3()
-            Timer.Advance(57)
-            FireValidWarning()
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+        EndEncounter()
+        assert.is_false(host:IsShown())
+    end)
 
-        it("opens the P3 window early on boss2 UNIT_SPELLCAST_STOP between 38s and 55s", function()
-            StartEncounter()
-            EnterP3()
-            Timer.Advance(40)
-            Spell.FireCastStop("boss2", "Cast-1", 1)
-            FireValidWarning()
-            assert.is_nil(CalloutManager.GetDisplayed())
-            Timer.Advance(21)
-            FireValidWarning()
-            assert.equals(ns.L.COILED_ALTAR_GHOST_CHASE_CALLOUT, CalloutManager.GetDisplayed())
-        end)
+    it("activates on all raid difficulties, not only Mythic", function()
+        Module:SetGhostChaseReminderEnabled(true)
+        EnterRoom("The Coiled Altar")
+        local button = FakeAuraButton()
+        containers[1].groups.CoiledAltarGhostChase.options.initializeFrame(button)
+        local host = phaseHosts[1]
+        createdAlerts[1].forbiddenAfterInit = true
 
-        it("does not open the P3 window early when boss2 stops before 38s", function()
-            StartEncounter()
-            EnterP3()
-            Timer.Advance(30)
-            Spell.FireCastStop("boss2", "Cast-1", 1)
-            Timer.Advance(15)
-            FireValidWarning()
-            assert.equals(ns.L.COILED_ALTAR_GHOST_CHASE_CALLOUT, CalloutManager.GetDisplayed())
-        end)
+        StartEncounter(Instance.DIFFICULTY_HEROIC_RAID)
+        EnterP2()
+        assert.is_true(host:IsShown())
+        EndEncounter(Instance.DIFFICULTY_HEROIC_RAID)
+        assert.is_false(host:IsShown())
 
-        it("does not show when the reminder is disabled", function()
-            Module:SetGhostChaseReminderEnabled(false)
-            StartEncounter()
-            EnterP2()
-            Timer.Advance(12.5)
-            FireValidWarning()
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+        StartEncounter(14)
+        EnterP3()
+        assert.is_true(host:IsShown())
+        EndEncounter(14)
+        assert.is_false(host:IsShown())
+    end)
 
-        it("hides a showing Callout when the reminder is turned off", function()
-            StartEncounter()
-            EnterP2()
-            Timer.Advance(12.5)
-            FireValidWarning()
-            assert.equals(ns.L.COILED_ALTAR_GHOST_CHASE_CALLOUT, CalloutManager.GetDisplayed())
-            Module:SetGhostChaseReminderEnabled(false)
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+    it("hides immediately in combat when toggled off and defers unbinding until combat ends", function()
+        Module:SetGhostChaseReminderEnabled(true)
+        EnterRoom("The Coiled Altar")
+        local container = containers[1]
+        local host = phaseHosts[1]
+        local button = FakeAuraButton()
+        container.groups.CoiledAltarGhostChase.options.initializeFrame(button)
+        createdAlerts[1].forbiddenAfterInit = true
 
-        it("clears the Callout when the fight ends", function()
-            StartEncounter()
-            EnterP2()
-            Timer.Advance(12.5)
-            FireValidWarning()
-            EndEncounter()
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+        StartEncounter()
+        Combat.FireEnter()
+        EnterP2()
+        assert.is_true(host:IsShown())
 
-        it("does not monitor ghost chase on Heroic", function()
-            StartEncounter(Instance.DIFFICULTY_HEROIC_RAID)
-            EnterP2()
-            Timer.Advance(12.5)
-            FireValidWarning()
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+        Module:SetGhostChaseReminderEnabled(false)
+        assert.is_false(host:IsShown())
+        assert.is_true(container.enabled)
 
-        it("ignores warnings on difficulties without Mythic monitoring", function()
-            StartEncounter(14)
-            EnterP2()
-            Timer.Advance(12.5)
-            FireValidWarning()
-            assert.is_nil(CalloutManager.GetDisplayed())
-        end)
+        Combat.FireLeave()
+        assert.is_false(container.enabled)
+        assert.is_false(container.groupEnabled.CoiledAltarGhostChase)
+        assert.is_false(container.shown)
+        EndEncounter()
+    end)
+
+    it("propagates vignette color, intensity, and frequency updates to the live alert", function()
+        Module:SetGhostChaseReminderEnabled(true)
+        EnterRoom("The Coiled Altar")
+        local button = FakeAuraButton()
+        containers[1].groups.CoiledAltarGhostChase.options.initializeFrame(button)
+        local alert = createdAlerts[1]
+
+        Module:SetGhostChaseVignetteColor({ r = 0.2, g = 0.8, b = 0.4 })
+        Module:SetGhostChaseVignetteMaxAlpha(0.5)
+        Module:SetGhostChaseVignetteFrequency(2.0)
+
+        assert.same({ r = 0.2, g = 0.8, b = 0.4 }, alert.config.color)
+        assert.equals(0.5, alert.config.vignette.maxAlpha)
+        assert.equals(0.25, alert.config.vignette.pulseDuration)
+    end)
+
+    it("unbinds when leaving the room and rebinds cleanly on re-entry without duplicating containers", function()
+        Module:SetGhostChaseReminderEnabled(true)
+        EnterRoom("The Coiled Altar")
+        assert.equals(1, #containers)
+        assert.is_true(containers[1].enabled)
+
+        LeaveRoom()
+        assert.is_false(containers[1].enabled)
+        assert.is_false(containers[1].shown)
+
+        EnterRoom("The Coiled Altar")
+        assert.equals(1, #containers)
+        assert.is_true(containers[1].enabled)
+        assert.is_true(containers[1].shown)
+    end)
+
+    it("registers AddAuraSound for debuff 1285911 when the locale ships audio and removes it on leave", function()
+        Module:SetGhostChaseReminderEnabled(true)
+        assert.equals(0, #addedSounds)
+
+        EnterRoom("The Coiled Altar")
+        assert.equals(1, #addedSounds)
+        assert.equals(0, addedSounds[1].trigger)
+        assert.equals(1285911, addedSounds[1].soundInfo.spellID)
+        assert.equals("player", addedSounds[1].soundInfo.unitToken)
+        assert.equals(
+            "Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_watch_your_ghost.mp3",
+            addedSounds[1].soundInfo.soundFileName
+        )
+
+        LeaveRoom()
+        assert.same({ 1 }, removedSounds)
+    end)
+
+    it("does not register AddAuraSound when the current locale has no audio file", function()
+        Client.locale = "enUS"
+        Module:SetGhostChaseReminderEnabled(true)
+        EnterRoom("The Coiled Altar")
+        assert.equals(0, #addedSounds)
+        assert.equals(0, #removedSounds)
+    end)
+
+    it("defers RemoveAuraSound while restricted and completes when restrictions lift", function()
+        Module:SetGhostChaseReminderEnabled(true)
+        EnterRoom("The Coiled Altar")
+        assert.equals(1, #addedSounds)
+
+        soundRestricted = true
+        Module:SetGhostChaseReminderEnabled(false)
+        assert.equals(0, #removedSounds)
+
+        soundRestricted = false
+        GameEvents.Fire("ADDON_RESTRICTION_STATE_CHANGED")
+        assert.same({ 1 }, removedSounds)
     end)
 end)

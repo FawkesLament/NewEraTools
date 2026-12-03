@@ -1,180 +1,199 @@
--- Matches ENCOUNTER_WARNING to Mythic ghost-chase (not dreadmarch) and shows a timed Callout.
+-- Tracks Coiled Altar P2/P3 phase state, room binding policy, and aura sound for the ghost-chase vignette.
 local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
-local CalloutManager = ns.CalloutManager
-local Encounter = ns.Api.Encounter
-local Instance = ns.Api.Instance
-local Spell = ns.Api.Spell
-local L = ns.L
+local Assets = ns.Assets
+local Aura = ns.Api.Aura
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 
-local CALLOUT_SOURCE = "CoiledAltarGhostChase"
-local CALLOUT_DURATION = 22
-local WARNING_SEVERITY = 1
-local WARNING_DURATION = 4
-local WARNING_DURATION_TOLERANCE = 0.2
-local BOSS2_UNIT = "boss2"
+local UNIT = "player"
+local GROUP_KEY = "CoiledAltarGhostChase"
+local FILTER = "HARMFUL|!PLAYER|!CROWD_CONTROL"
+local MAX_COUNT = 1
+local PER_ROW = 1
 local PHASE_P2 = "P2"
-local PHASE_I2 = "I2"
 local PHASE_P3 = "P3"
-local P2_CYCLE = 85
-local P2_WINDOW1_START = 1.5
-local P2_WINDOW1_END = 7.5
-local P2_WINDOW2_START = 35.5
-local P2_WINDOW2_END = 44.5
--- Window 1 may open early when o is in [70, 85 + 1.5] (the 1.5 wraps into the next round).
-local P2_WINDOW1_EARLY_FROM = 70
-local P3_WINDOW_START = 55
-local P3_WINDOW_END = 60
-local P3_WINDOW_EARLY_FROM = 38
+local SPELL_ID = 1285911
+local SOUND_AUDIO_ID = "watch_your_ghost"
 
-CoiledAltar.GHOST_CHASE_CALLOUT_DURATION = CALLOUT_DURATION
-CoiledAltar.GHOST_CHASE_WARNING_SEVERITY = WARNING_SEVERITY
-CoiledAltar.GHOST_CHASE_WARNING_DURATION = WARNING_DURATION
-CoiledAltar.GHOST_CHASE_WARNING_DURATION_TOLERANCE = WARNING_DURATION_TOLERANCE
+CoiledAltar.GHOST_CHASE_SPELL_ID = SPELL_ID
 
-local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
+---@class CoiledAltarGhostChaseAuraSpec
+---@field unit string
+---@field groupKey string
+---@field filter string
+---@field showDebuffs boolean
+---@field showBuffs boolean
+---@field maxCount integer
+---@field perRow integer
+---@field candidateFilters table
 
-function Internals.HideGhostChaseCallout()
-    callouts:Clear()
+local phaseActive = false
+---@type integer|nil
+local registeredSoundID = nil
+---@type string|nil
+local registeredSoundPath = nil
+local pendingSoundSync = false
+---@type fun()|nil
+local restrictionUnsub = nil
+
+local function UnsubscribeRestriction()
+    if restrictionUnsub then
+        local unsub = restrictionUnsub
+        restrictionUnsub = nil
+        unsub()
+    end
 end
 
----@param elapsed number
----@return number
-local function P2Offset(elapsed)
-    return elapsed % P2_CYCLE
+local SyncAuraSound
+
+local function DeferSoundSyncUntilUnrestricted()
+    pendingSoundSync = true
+    if restrictionUnsub then
+        return
+    end
+    if type(Aura.OnRestrictionChanged) == "function" then
+        restrictionUnsub = Aura.OnRestrictionChanged(function()
+            if pendingSoundSync and (type(Aura.CanModifyAuraSounds) ~= "function" or Aura.CanModifyAuraSounds()) then
+                UnsubscribeRestriction()
+                SyncAuraSound()
+            end
+        end)
+    end
 end
 
----@param elapsed number
+---@return string|nil
+local function DesiredAuraSound()
+    if not Internals.ShouldBindGhostChase() then
+        return nil
+    end
+    return Assets.LocaleAudioPath(SOUND_AUDIO_ID)
+end
+
+SyncAuraSound = function()
+    pendingSoundSync = false
+    local desired = DesiredAuraSound()
+    local canModify = type(Aura.CanModifyAuraSounds) ~= "function" or Aura.CanModifyAuraSounds()
+    local deferred = false
+
+    if registeredSoundID ~= nil and registeredSoundPath ~= desired then
+        if not canModify then
+            deferred = true
+        elseif type(Aura.RemoveAuraSound) == "function" then
+            if Aura.RemoveAuraSound(registeredSoundID) then
+                registeredSoundID = nil
+                registeredSoundPath = nil
+            else
+                deferred = true
+            end
+        else
+            registeredSoundID = nil
+            registeredSoundPath = nil
+        end
+    end
+
+    if desired ~= nil and registeredSoundID == nil then
+        if not canModify then
+            deferred = true
+        elseif type(Aura.AddAuraSound) == "function" then
+            local soundID = Aura.AddAuraSound(SPELL_ID, desired, UNIT, Aura.SOUND_TRIGGER_ADDED)
+            if soundID ~= nil then
+                registeredSoundID = soundID
+                registeredSoundPath = desired
+            else
+                deferred = true
+            end
+        end
+    end
+
+    if deferred then
+        DeferSoundSyncUntilUnrestricted()
+    else
+        UnsubscribeRestriction()
+    end
+end
+
+---@param phase CoiledAltarPhase|nil
 ---@return boolean
-local function IsP2Window1EarlyEligible(elapsed)
-    local offset = P2Offset(elapsed)
-    return offset >= P2_WINDOW1_EARLY_FROM or offset <= P2_WINDOW1_START
+local function IsActivePhase(phase)
+    return phase == PHASE_P2 or phase == PHASE_P3
 end
 
----Absolute phase-elapsed when an early-opened P2 window 1 closes.
----@param earlyStart number
----@return number
-function Internals.GhostChaseP2Window1EarlyEnd(earlyStart)
-    local round = math.floor(earlyStart / P2_CYCLE)
-    if P2Offset(earlyStart) >= P2_WINDOW1_EARLY_FROM then
-        return (round + 1) * P2_CYCLE + P2_WINDOW1_END
-    end
-    return round * P2_CYCLE + P2_WINDOW1_END
+---Fresh AuraContainer binding spec for the ghost-chase debuff (engine may mutate candidateFilters).
+---@return CoiledAltarGhostChaseAuraSpec
+function Internals.GhostChaseAuraSpec()
+    return {
+        unit = UNIT,
+        groupKey = GROUP_KEY,
+        filter = FILTER,
+        showDebuffs = true,
+        showBuffs = false,
+        maxCount = MAX_COUNT,
+        perRow = PER_ROW,
+        candidateFilters = {
+            isBossAura = true,
+            isBossOrRoleAura = true,
+            isFromPlayerOrPlayerPet = false,
+        },
+    }
 end
 
----True when a P2/P3 severity-1 4s warning at `elapsed` is dreadmarch, not ghost chase.
----@param phase CoiledAltarPhase
----@param elapsed number
----@param p2Window1EarlyStart number|nil
----@param p3EarlyStart number|nil
+---@return VignetteAlertConfig
+function Internals.BuildGhostChaseVignetteConfig()
+    return {
+        color = CoiledAltar:GetGhostChaseVignetteColor(),
+        vignette = {
+            maxAlpha = CoiledAltar:GetGhostChaseVignetteMaxAlpha(),
+            pulseDuration = CoiledAltar:GetGhostChaseVignettePulseDuration(),
+        },
+    }
+end
+
+---True when the ghost-chase AuraContainer should be bound to the player (before or during combat in the boss room).
 ---@return boolean
-function Internals.IsDreadmarchWindow(phase, elapsed, p2Window1EarlyStart, p3EarlyStart)
-    if phase == PHASE_P2 then
-        if
-            p2Window1EarlyStart
-            and elapsed >= p2Window1EarlyStart
-            and elapsed <= Internals.GhostChaseP2Window1EarlyEnd(p2Window1EarlyStart)
-        then
-            return true
-        end
-        local offset = P2Offset(elapsed)
-        if offset >= P2_WINDOW1_START and offset <= P2_WINDOW1_END then
-            return true
-        end
-        return offset >= P2_WINDOW2_START and offset <= P2_WINDOW2_END
-    end
-    if phase == PHASE_P3 then
-        local windowStart = P3_WINDOW_START
-        if p3EarlyStart then
-            windowStart = p3EarlyStart
-        end
-        return elapsed >= windowStart and elapsed <= P3_WINDOW_END
-    end
-    return false
-end
-
----@param warningInfo table
----@param earlyOpen { p2Window1Start: number|nil, p3Start: number|nil }
----@param phases PhaseMachine
-local function OnEncounterWarning(warningInfo, earlyOpen, phases)
+function Internals.ShouldBindGhostChase()
     if not CoiledAltar:IsGhostChaseReminderEnabled() then
-        return
+        return false
     end
-    if type(warningInfo) ~= "table" then
-        return
-    end
-    if warningInfo.severity ~= WARNING_SEVERITY then
-        return
-    end
-    local duration = warningInfo.duration
-    -- Inclusive range: abs(duration - 4) > 0.2 rejects 3.8/4.2 because those floats are not exact.
-    if
-        type(duration) ~= "number"
-        or duration < WARNING_DURATION - WARNING_DURATION_TOLERANCE
-        or duration > WARNING_DURATION + WARNING_DURATION_TOLERANCE
-    then
-        return
-    end
-    local current = phases:GetCurrent()
-    if not current or (current.phase ~= PHASE_P2 and current.phase ~= PHASE_P3) then
-        return
-    end
-    if
-        Internals.IsDreadmarchWindow(current.phase, current:GetElapsed(), earlyOpen.p2Window1Start, earlyOpen.p3Start)
-    then
-        return
-    end
-    callouts:Show({
-        text = L.COILED_ALTAR_GHOST_CHASE_CALLOUT,
-        duration = CALLOUT_DURATION,
-        appendTimer = true,
-    })
+    return Internals.Encounter:IsInRoom() or Internals.Encounter:IsPullActive()
 end
 
----@param unitTarget string
----@param earlyOpen { p2Window1Start: number|nil, p3Start: number|nil }
----@param phases PhaseMachine
-local function OnCastStop(unitTarget, earlyOpen, phases)
-    if unitTarget ~= BOSS2_UNIT then
-        return
-    end
-    local current = phases:GetCurrent()
-    if not current then
-        return
-    end
-    local elapsed = current:GetElapsed()
-    if current.phase == PHASE_P2 then
-        if IsP2Window1EarlyEligible(elapsed) then
-            earlyOpen.p2Window1Start = elapsed
-        end
-        return
-    end
-    if current.phase == PHASE_P3 and elapsed >= P3_WINDOW_EARLY_FROM and elapsed <= P3_WINDOW_START then
-        earlyOpen.p3Start = elapsed
+---True when the ghost-chase vignette child should be shown whenever the bound AuraContainer detects the debuff.
+---@return boolean
+function Internals.ShouldShowGhostChaseVignette()
+    return CoiledAltar:IsGhostChaseReminderEnabled() and phaseActive
+end
+
+function Internals.SyncGhostChase()
+    SyncAuraSound()
+    if CoiledAltar.OnGhostChaseStateChanged then
+        CoiledAltar:OnGhostChaseStateChanged()
     end
 end
 
----Owns this pull's warning listener and dreadmarch window state until `pull.scope` is disposed.
+---Tracks P2/P3 phase activation for the active pull until `pull.scope` is disposed.
 ---@param pull EncounterPull
 ---@param phases PhaseMachine
 function Internals.StartGhostChase(pull, phases)
-    if pull.difficultyID ~= Instance.DIFFICULTY_MYTHIC_RAID then
-        return
-    end
-    local earlyOpen = {
-        p2Window1Start = nil,
-        p3Start = nil,
-    }
-    pull.scope:Subscribe(Encounter.OnWarning, function(warningInfo)
-        OnEncounterWarning(warningInfo, earlyOpen, phases)
+    phaseActive = IsActivePhase(phases:GetPhase())
+    Internals.SyncGhostChase()
+    pull.scope:Add(phases:OnChanged(function(current)
+        local nextActive = IsActivePhase(current and current.phase)
+        if nextActive ~= phaseActive then
+            phaseActive = nextActive
+            Internals.SyncGhostChase()
+        end
+    end))
+    pull.scope:Add(function()
+        phaseActive = false
+        Internals.SyncGhostChase()
     end)
-    pull.scope:Subscribe(Spell.OnCastStop, function(unitTarget)
-        OnCastStop(unitTarget, earlyOpen, phases)
+end
+
+---Binds the ghost-chase AuraContainer upon entering the boss room. Called from OnEnable.
+function CoiledAltar:ListenForGhostChase()
+    Internals.Encounter:OnRoomChanged(function()
+        Internals.SyncGhostChase()
     end)
-    phases:OnEnter(PHASE_I2, function()
-        earlyOpen.p2Window1Start = nil
-    end)
-    callouts:Bind(pull.scope)
+    Internals.SyncGhostChase()
 end

@@ -12,6 +12,7 @@ Assets.MINI_LOGO = MEDIA_PATH .. "icons\\mini_logo"
 local AUDIO_LOCALES = {
     collect_your_souls = { zhCN = true },
     soul_collected = { zhCN = true },
+    watch_your_ghost = { zhCN = true },
 }
 
 ---Path for a bundled locale voice line, or nil when that locale is not shipped.
@@ -74,6 +75,8 @@ Assets.PrewarmFontFiles()
 Assets.Textures = {
     -- A plain white square; tinted with SetVertexColor or used as a backdrop for flat fills.
     WHITE = "Interface\\Buttons\\WHITE8x8",
+    -- Built-in full-screen edge vignette; tinted with SetVertexColor and ADD blend.
+    LOW_HEALTH = "Interface\\FullScreenTextures\\LowHealth",
     -- Soft vertical flare used as a progress-bar playhead glow (tinted, ADD blend).
     CASTING_SPARK = "Interface\\CastingBar\\UI-CastingBar-Spark",
     -- Built-in status-bar fills (also listed in STATUS_BAR_TEXTURES for pickers).

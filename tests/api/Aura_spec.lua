@@ -51,6 +51,24 @@ describe("Aura production options", function()
         assert.equals("normal", direction)
     end)
 
+    it("returns expiration reverse sort when those constants exist", function()
+        C_AddOns = {
+            IsAddOnLoaded = function()
+                return true
+            end,
+            LoadAddOn = function()
+                return true
+            end,
+        }
+        AuraContainerSortMethod = { Expiration = "expiration" }
+        AuraContainerSortDirection = { Normal = "normal", Reverse = "reverse" }
+        local Aura = Load()
+        assert.is_true(Aura.HasExpirationReverseSort())
+        local method, direction = Aura.GetExpirationReverseSort()
+        assert.equals("expiration", method)
+        assert.equals("reverse", direction)
+    end)
+
     it("returns expiration-only reverse sort when those constants exist", function()
         C_AddOns = {
             IsAddOnLoaded = function()

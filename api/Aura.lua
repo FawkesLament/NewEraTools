@@ -163,6 +163,24 @@ function Aura.GetExpirationSort()
     return AuraContainerSortMethod.Expiration, AuraContainerSortDirection.Normal
 end
 
+---Whether Expiration + Reverse sorting is available after loading AuraContainer.
+---@return boolean
+function Aura.HasExpirationReverseSort()
+    if not Aura.EnsureLoaded() then
+        return false
+    end
+    return type(AuraContainerSortMethod) == "table"
+        and AuraContainerSortMethod.Expiration ~= nil
+        and type(AuraContainerSortDirection) == "table"
+        and AuraContainerSortDirection.Reverse ~= nil
+end
+
+---@return unknown sortMethod
+---@return unknown sortDirection
+function Aura.GetExpirationReverseSort()
+    return AuraContainerSortMethod.Expiration, AuraContainerSortDirection.Reverse
+end
+
 ---Whether ExpirationOnly + Reverse sorting is available after loading AuraContainer.
 ---@return boolean
 function Aura.HasExpirationOnlyReverseSort()

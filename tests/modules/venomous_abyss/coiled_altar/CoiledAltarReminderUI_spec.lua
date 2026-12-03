@@ -179,11 +179,23 @@ describe("CoiledAltar mechanic reminder layout", function()
         return frame
     end
 
-    local function FakeButton(parent, text)
+    local function FakeButton(parent, text, onClick)
         local button = FakeFrame(parent, "Button")
         button.text = text
+        button.onClick = onClick
         function button:SetText(value)
             self.text = value
+        end
+        function button:GetTextWidth()
+            return #(self.text or "") * 8
+        end
+        function button:Click()
+            if not self.enabled then
+                return
+            end
+            if self.onClick then
+                self.onClick(self)
+            end
         end
         return button
     end
@@ -218,10 +230,14 @@ describe("CoiledAltar mechanic reminder layout", function()
         end
     end
 
+    local mainPanelFrame, previewState
+
     local function AttachUi()
         section = nil
         sections = {}
         boxes = {}
+        previewState = { owner = nil, onStop = nil, startCount = 0 }
+        mainPanelFrame = FakeFrame()
         GameTooltip = {
             SetOwner = function() end,
             SetSpellByID = function() end,
@@ -243,14 +259,14 @@ describe("CoiledAltar mechanic reminder layout", function()
                 label:SetText(text or "")
                 return label
             end,
-            CreateButton = function(parent, text)
-                return FakeButton(parent, text)
+            CreateButton = function(parent, text, onClick)
+                return FakeButton(parent, text, onClick)
             end,
-            CreateTextButton = function(parent, text)
-                return FakeButton(parent, text)
+            CreateTextButton = function(parent, text, onClick)
+                return FakeButton(parent, text, onClick)
             end,
-            CreateLayoutEditButton = function(parent, text)
-                return FakeButton(parent, text)
+            CreateLayoutEditButton = function(parent, text, onClick)
+                return FakeButton(parent, text, onClick)
             end,
             AttachTooltip = function() end,
             CreateSegmentedControl = function(parent)
@@ -263,26 +279,87 @@ describe("CoiledAltar mechanic reminder layout", function()
             Create = function(stack, options)
                 local created = FakeFrame(stack.container)
                 created.title = options.title
+                created.options = options
                 created.content = FakeFrame(created)
                 function created:SetContentHeight(height)
                     self.contentHeight = height
                 end
                 function created:RefreshContentInteractive() end
-                function created:SetHeaderAction() end
+                function created:SetHeaderAction(action)
+                    self.headerAction = action
+                end
                 stack:Add(created, 40)
                 sections[#sections + 1] = created
                 return created
             end,
         }
+        ns.VignetteAlert = {
+            StartPreview = function(owner, config, onStop)
+                if previewState.owner and previewState.owner ~= owner then
+                    local oldStop = previewState.onStop
+                    previewState.owner = nil
+                    previewState.onStop = nil
+                    if oldStop then
+                        oldStop()
+                    end
+                end
+                previewState.owner = owner
+                previewState.config = config
+                previewState.onStop = onStop
+                previewState.startCount = previewState.startCount + 1
+                return true
+            end,
+            StopPreview = function(owner)
+                if not previewState.owner then
+                    return false
+                end
+                if owner ~= nil and previewState.owner ~= owner then
+                    return false
+                end
+                local oldStop = previewState.onStop
+                previewState.owner = nil
+                previewState.onStop = nil
+                if oldStop then
+                    oldStop()
+                end
+                return true
+            end,
+            IsPreviewing = function(owner)
+                if owner == nil then
+                    return previewState.owner ~= nil
+                end
+                return previewState.owner == owner
+            end,
+        }
         ns.Checkbox = {
             Create = FakeCheckbox,
         }
+        ns.ColorSwatch = {
+            Create = function(parent, color, onColorChanged)
+                local swatch = FakeFrame(parent, "Button")
+                swatch.color = { r = color.r, g = color.g, b = color.b }
+                swatch.onColorChanged = onColorChanged
+                function swatch:SetColor(nextColor)
+                    self.color = { r = nextColor.r, g = nextColor.g, b = nextColor.b }
+                end
+                function swatch:GetColor()
+                    return { r = self.color.r, g = self.color.g, b = self.color.b }
+                end
+                return swatch
+            end,
+        }
         ns.Slider = {
-            Create = function(parent)
+            Create = function(parent, minValue, maxValue, step, options)
                 local slider = FakeFrame(parent)
+                slider.minValue = minValue
+                slider.maxValue = maxValue
+                slider.step = step
+                slider.options = options
                 slider.valueBox = FakeFrame(slider)
                 slider.valueSuffix = nil
-                function slider:SetValue() end
+                function slider:SetValue(value)
+                    self.value = value
+                end
                 return slider
             end,
         }
@@ -320,7 +397,9 @@ describe("CoiledAltar mechanic reminder layout", function()
             RegisterSection = function(_, def)
                 section = def
             end,
-            GetFrame = function() end,
+            GetFrame = function()
+                return mainPanelFrame
+            end,
         }
         local internals = ns.Modules.Internals("CoiledAltar")
         internals.InterruptRotationTrackerUI = {
@@ -368,21 +447,21 @@ describe("CoiledAltar mechanic reminder layout", function()
     it("places single-toggle checkboxes to the right of a fixed-width spell hint", function()
         local reminder = BuildPage()
         local reminderRow = reminder.content.children[1]
-        local interruptCell, ghostCell = reminderRow.children[1], reminderRow.children[2]
+        local interruptCell, vulnCell = reminderRow.children[1], reminderRow.children[2]
         local interruptHint = interruptCell.children[2]
-        local ghostHint = ghostCell.children[2]
-        local collectHint = reminder.content.children[2].children[2].children[2]
+        local vulnHint = vulnCell.children[2]
+        local collectHint = reminder.content.children[2].children[1].children[2]
 
         assert.equals(100, interruptHint.width)
-        assert.equals(100, ghostHint.width)
+        assert.equals(100, vulnHint.width)
         assert.equals(100, collectHint.width)
         assert.equals(ns.Assets.Sizes.CONTROL_ROW_HEIGHT, interruptHint.height)
 
         local interruptBox = boxes[1]
-        local ghostBox = boxes[2]
-        local collectBox = boxes[4]
+        local vulnBox = boxes[2]
+        local collectBox = boxes[3]
         local interruptAnchor = LeftAnchor(interruptBox)
-        local ghostAnchor = LeftAnchor(ghostBox)
+        local vulnAnchor = LeftAnchor(vulnBox)
         local collectAnchor = LeftAnchor(collectBox)
         assert(interruptAnchor, "interrupt checkbox is not LEFT-anchored")
         assert.equals("RIGHT", interruptAnchor.relativePoint)
@@ -391,10 +470,10 @@ describe("CoiledAltar mechanic reminder layout", function()
             interruptAnchor.relativeTo == interruptHint,
             "interrupt checkbox should sit to the right of the spell hint"
         )
-        assert(ghostAnchor, "ghost checkbox is not LEFT-anchored")
-        assert.equals("RIGHT", ghostAnchor.relativePoint)
-        assert.equals(0, ghostAnchor.x)
-        assert(ghostAnchor.relativeTo == ghostHint, "ghost checkbox should sit to the right of the spell hint")
+        assert(vulnAnchor, "vulnerability checkbox is not LEFT-anchored")
+        assert.equals("RIGHT", vulnAnchor.relativePoint)
+        assert.equals(0, vulnAnchor.x)
+        assert(vulnAnchor.relativeTo == vulnHint, "vulnerability checkbox should sit to the right of the spell hint")
         assert(collectAnchor, "collect-souls checkbox is not LEFT-anchored")
         assert.equals("RIGHT", collectAnchor.relativePoint)
         assert.equals(0, collectAnchor.x)
@@ -404,14 +483,14 @@ describe("CoiledAltar mechanic reminder layout", function()
     it("aligns the first-row second column with the nameplate card split", function()
         local reminder = BuildPage()
         local nameplate = FindSection(L.COILED_ALTAR_NAMEPLATE_HINT)
-        local ghostCell = reminder.content.children[1].children[2]
+        local vulnCell = reminder.content.children[1].children[2]
         local scaleCell = nameplate.content.children[1].children[2]
-        local ghostStart = ghostCell.points.LEFT
+        local vulnStart = vulnCell.points.LEFT
         local scaleStart = scaleCell.points.LEFT
-        assert.equals("CENTER", ghostStart.relativePoint)
-        assert.equals(scaleStart.relativePoint, ghostStart.relativePoint)
-        assert.equals(scaleStart.x, ghostStart.x)
-        assert.equals(ns.Assets.Spacing.MEDIUM / 2, ghostStart.x)
+        assert.equals("CENTER", vulnStart.relativePoint)
+        assert.equals(scaleStart.relativePoint, vulnStart.relativePoint)
+        assert.equals(scaleStart.x, vulnStart.x)
+        assert.equals(ns.Assets.Spacing.MEDIUM / 2, vulnStart.x)
     end)
 
     it("keeps orb-carry phase checkboxes on the interrupt checkbox column with check-to-label clearance", function()
@@ -461,8 +540,8 @@ describe("CoiledAltar mechanic reminder layout", function()
 
     it("preserves reminder saved-variable toggles from checkbox and spell-hint clicks", function()
         BuildPage()
-        local interruptBox, ghostBox, vulnBox, collectSoulsBox, oddBox = boxes[1], boxes[2], boxes[3], boxes[4], boxes[5]
-        assert.equals(12, #boxes)
+        local interruptBox, vulnBox, collectSoulsBox, oddBox = boxes[1], boxes[2], boxes[3], boxes[4]
+        assert.equals(11, #boxes)
         assert.is_true(Module:IsInterruptReminderEnabled())
         assert.equals("function", type(interruptBox.scripts.OnClick))
         interruptBox:Click()
@@ -471,28 +550,119 @@ describe("CoiledAltar mechanic reminder layout", function()
         interruptHint.scripts.OnClick(interruptHint)
         assert.is_true(Module:IsInterruptReminderEnabled())
 
-        ghostBox:Click()
-        assert.is_true(Module:IsGhostChaseReminderEnabled())
         vulnBox:Click()
         assert.is_true(Module:IsVulnerabilityReminderEnabled())
         collectSoulsBox:Click()
         assert.is_true(Module:IsCollectSoulsReminderEnabled())
         oddBox:Click()
         assert.is_true(Module:IsOrbCarryOddReminderEnabled())
-        boxes[6]:Click()
+        boxes[5]:Click()
         assert.is_true(Module:IsOrbCarryEvenReminderEnabled())
-        boxes[7]:Click()
+        boxes[6]:Click()
         assert.is_true(Module:IsOrbCarryP3ReminderEnabled())
-        boxes[8]:Click()
+        boxes[7]:Click()
         assert.is_true(Module:IsSoakP1FirstReminderEnabled())
-        boxes[9]:Click()
+        boxes[8]:Click()
         assert.is_true(Module:IsSoakP1SecondReminderEnabled())
-        boxes[10]:Click()
+        boxes[9]:Click()
         assert.is_true(Module:IsSoakP3FirstReminderEnabled())
-        boxes[11]:Click()
+        boxes[10]:Click()
         assert.is_true(Module:IsSoakP3SecondReminderEnabled())
-        boxes[12]:Click()
+        boxes[11]:Click()
         assert.is_true(Module:IsSoakP3ThirdReminderEnabled())
+    end)
+
+    it("places ghost chase glow card below mechanic reminders with toggle and preview lifecycle", function()
+        BuildPage()
+        assert.equals(L.COILED_ALTAR_MECHANIC_REMINDER, sections[2].title)
+        assert.equals(L.COILED_ALTAR_GHOST_CHASE_VIGNETTE, sections[3].title)
+
+        local ghostCard = sections[3]
+        local headerActions = ghostCard.headerAction
+        assert(headerActions ~= nil)
+        local previewButton = headerActions.children[1]
+        local resetButton = headerActions.children[2]
+        assert(previewButton ~= nil)
+        assert(resetButton ~= nil)
+        assert.is_false(Module:IsGhostChaseReminderEnabled())
+        assert.is_false(previewButton.enabled)
+        assert.is_false(resetButton.enabled)
+        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
+        assert.equals(L.COILED_ALTAR_GHOST_CHASE_RESET, resetButton.text)
+
+        ghostCard.options.onEnabledChanged(true)
+        assert.is_true(Module:IsGhostChaseReminderEnabled())
+        assert.is_true(previewButton.enabled)
+        assert.is_true(resetButton.enabled)
+
+        previewButton:Click()
+        assert.equals(1, previewState.startCount)
+        assert.equals("CoiledAltar:GhostChase", previewState.owner)
+        assert.same({ r = 0.545, g = 0, b = 0.545 }, previewState.config.color)
+        assert(math.abs(previewState.config.vignette.pulseDuration - 1 / (2 * 1.2)) < 1e-6)
+        assert.equals(L.COILED_ALTAR_STOP_PREVIEW_GHOST_CHASE, previewButton.text)
+
+        -- Color picker, flash frequency slider, and intensity slider update settings and refresh active preview live.
+        local ghostRow = ghostCard.content.children[1]
+        local colorSwatch = ghostRow.children[1].children[1]
+        local intensitySlider = ghostRow.children[2].children[1]
+        local frequencySlider = ghostCard.content.children[2].children[1].children[1]
+        assert.same({ r = 0.545, g = 0, b = 0.545 }, colorSwatch.color)
+        assert(math.abs(frequencySlider.value - 1.2) < 1e-6)
+        assert(math.abs(intensitySlider.value - 0.25) < 1e-6)
+        assert(math.abs(previewState.config.vignette.maxAlpha - 0.25) < 1e-6)
+
+        colorSwatch.onColorChanged({ r = 0.1, g = 0.8, b = 0.9 })
+        assert.same({ r = 0.1, g = 0.8, b = 0.9 }, Module:GetGhostChaseVignetteColor())
+        assert.same({ r = 0.1, g = 0.8, b = 0.9 }, previewState.config.color)
+
+        frequencySlider.scripts.OnValueChanged(frequencySlider, 2.0)
+        assert.equals(2.0, Module:GetGhostChaseVignetteFrequency())
+        assert.equals(0.25, previewState.config.vignette.pulseDuration)
+
+        intensitySlider.scripts.OnValueChanged(intensitySlider, 0.6)
+        assert(math.abs(Module:GetGhostChaseVignetteMaxAlpha() - 0.6) < 1e-6)
+        assert(math.abs(previewState.config.vignette.maxAlpha - 0.6) < 1e-6)
+
+        -- Clicking Reset Defaults restores color, frequency, intensity, widgets, and active preview.
+        resetButton:Click()
+        assert.same({ r = 0.545, g = 0, b = 0.545 }, Module:GetGhostChaseVignetteColor())
+        assert.same({ r = 0.545, g = 0, b = 0.545 }, colorSwatch.color)
+        assert(math.abs(Module:GetGhostChaseVignetteFrequency() - 1.2) < 1e-6)
+        assert(math.abs(frequencySlider.value - 1.2) < 1e-6)
+        assert(math.abs(Module:GetGhostChaseVignetteMaxAlpha() - 0.25) < 1e-6)
+        assert(math.abs(intensitySlider.value - 0.25) < 1e-6)
+        assert.same({ r = 0.545, g = 0, b = 0.545 }, previewState.config.color)
+        assert(math.abs(previewState.config.vignette.pulseDuration - 1 / (2 * 1.2)) < 1e-6)
+        assert(math.abs(previewState.config.vignette.maxAlpha - 0.25) < 1e-6)
+
+        previewButton:Click()
+        assert.is_nil(previewState.owner)
+        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
+
+        -- Closing the settings panel stops an active preview.
+        previewButton:Click()
+        assert.equals("CoiledAltar:GhostChase", previewState.owner)
+        for _, hook in ipairs(mainPanelFrame.hooks.OnHide or {}) do
+            hook(mainPanelFrame)
+        end
+        assert.is_nil(previewState.owner)
+        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
+
+        -- Another module starting a preview resets this card's button via onStop.
+        previewButton:Click()
+        assert.equals(L.COILED_ALTAR_STOP_PREVIEW_GHOST_CHASE, previewButton.text)
+        ns.VignetteAlert.StartPreview("OtherModule")
+        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
+
+        -- Turning the card off while previewing also stops the glow.
+        previewButton:Click()
+        assert.equals("CoiledAltar:GhostChase", previewState.owner)
+        ghostCard.options.onEnabledChanged(false)
+        assert.is_false(Module:IsGhostChaseReminderEnabled())
+        assert.is_nil(previewState.owner)
+        assert.is_false(previewButton.enabled)
+        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
     end)
 
     it("wraps soak phase checkboxes under the interrupt checkbox column", function()

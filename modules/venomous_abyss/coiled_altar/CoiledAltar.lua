@@ -23,6 +23,15 @@ local OFFSET_MAX = 100
 local OFFSET_STEP = 1
 local SIDE_TOP = "top"
 local SIDE_BOTTOM = "bottom"
+local GHOST_CHASE_COLOR_DEFAULT = { r = 0.545, g = 0, b = 0.545 }
+local GHOST_CHASE_FREQUENCY_DEFAULT = 1.2
+local GHOST_CHASE_FREQUENCY_MIN = 0.5
+local GHOST_CHASE_FREQUENCY_MAX = 3.0
+local GHOST_CHASE_FREQUENCY_STEP = 0.1
+local GHOST_CHASE_INTENSITY_DEFAULT = 0.25
+local GHOST_CHASE_INTENSITY_MIN = 0.25
+local GHOST_CHASE_INTENSITY_MAX = 0.75
+local GHOST_CHASE_INTENSITY_STEP = 0.05
 
 ---@class CoiledAltarNameplateHint
 ---@field enabled boolean
@@ -47,9 +56,15 @@ local SIDE_BOTTOM = "bottom"
 ---@field soakP3Third boolean
 ---@field collectSouls boolean
 
+---@class CoiledAltarGhostChaseVignette
+---@field color { r: number, g: number, b: number }
+---@field frequency number
+---@field maxAlpha number
+
 ---@class CoiledAltarSettings
 ---@field nameplateHint CoiledAltarNameplateHint
 ---@field mechanicReminder CoiledAltarMechanicReminder
+---@field ghostChaseVignette CoiledAltarGhostChaseVignette
 ---@field assignments CoiledAltarInterruptAssignments
 ---@field markedChain CoiledAltarInterruptChainId
 
@@ -57,6 +72,7 @@ local SIDE_BOTTOM = "bottom"
 ---@field db CoiledAltarSettings
 ---@field OnInterruptAssignmentsChanged fun(self: CoiledAltar)|nil  Defined by the assignment editor.
 ---@field OnInterruptStateChanged fun(self: CoiledAltar)|nil  Defined by the UI; encounter HUD consumers refresh.
+---@field OnGhostChaseStateChanged fun(self: CoiledAltar)|nil  Defined by the UI; ghost-chase AuraContainer and vignette refresh.
 ---@field OnNameplateHintChanged fun(self: CoiledAltar)|nil  Defined by the UI; nameplate preview button enabled or blocked.
 ---@field OnNameplateHintPreviewChanged fun(self: CoiledAltar)|nil  Defined by the UI; nameplate indicators shown or hidden.
 ---@field OnNameplateHintAppearanceChanged fun(self: CoiledAltar)|nil  Defined by the UI; visible indicators restyled.
@@ -69,7 +85,7 @@ local CoiledAltar = ns.Modules.New("CoiledAltar", {
         mechanicReminder = {
             -- When true, the interrupt callout and rotation tracker are shown.
             interrupt = true,
-            -- When true, a matched ENCOUNTER_WARNING shows the ghost-chase Callout.
+            -- When true, the AuraContainer-driven ghost-chase vignette is active in P2/P3.
             ghostChase = false,
             -- When true, vulnerability reminders are shown.
             vulnerability = false,
@@ -98,6 +114,15 @@ local CoiledAltar = ns.Modules.New("CoiledAltar", {
             offsetX = 0,
             offsetY = 0,
         },
+        ghostChaseVignette = {
+            color = {
+                r = GHOST_CHASE_COLOR_DEFAULT.r,
+                g = GHOST_CHASE_COLOR_DEFAULT.g,
+                b = GHOST_CHASE_COLOR_DEFAULT.b,
+            },
+            frequency = GHOST_CHASE_FREQUENCY_DEFAULT,
+            maxAlpha = GHOST_CHASE_INTENSITY_DEFAULT,
+        },
         -- Encounter-wide interrupt chains. Sanitized to six slots per chain in OnInit.
         assignments = {},
         -- Raid-marked shadows belong to this interrupt chain; the unmarked pair is the other.
@@ -119,6 +144,12 @@ CoiledAltar.OFFSET_MAX = OFFSET_MAX
 CoiledAltar.OFFSET_STEP = OFFSET_STEP
 CoiledAltar.SIDE_TOP = SIDE_TOP
 CoiledAltar.SIDE_BOTTOM = SIDE_BOTTOM
+CoiledAltar.GHOST_CHASE_FREQUENCY_MIN = GHOST_CHASE_FREQUENCY_MIN
+CoiledAltar.GHOST_CHASE_FREQUENCY_MAX = GHOST_CHASE_FREQUENCY_MAX
+CoiledAltar.GHOST_CHASE_FREQUENCY_STEP = GHOST_CHASE_FREQUENCY_STEP
+CoiledAltar.GHOST_CHASE_INTENSITY_MIN = GHOST_CHASE_INTENSITY_MIN
+CoiledAltar.GHOST_CHASE_INTENSITY_MAX = GHOST_CHASE_INTENSITY_MAX
+CoiledAltar.GHOST_CHASE_INTENSITY_STEP = GHOST_CHASE_INTENSITY_STEP
 CoiledAltar.ADDON_CHECK_MODULE_ID = ADDON_CHECK_MODULE_ID
 -- Raid leader is commander for interrupt assignments; everyone else is a member.
 ns.RaidRole.Attach(CoiledAltar)
@@ -228,10 +259,71 @@ local function SanitizeMarkedChain(chainId)
     return Internals.InterruptAssignments.MELEE
 end
 
+---@param value any
+---@param fallback number
+---@return number
+local function SanitizeChannel(value, fallback)
+    local n = tonumber(value)
+    if not n then
+        return fallback
+    end
+    if n < 0 then
+        return 0
+    end
+    if n > 1 then
+        return 1
+    end
+    return n
+end
+
+---@param color any
+---@return { r: number, g: number, b: number }
+local function SanitizeGhostChaseColor(color)
+    if type(color) ~= "table" then
+        return {
+            r = GHOST_CHASE_COLOR_DEFAULT.r,
+            g = GHOST_CHASE_COLOR_DEFAULT.g,
+            b = GHOST_CHASE_COLOR_DEFAULT.b,
+        }
+    end
+    return {
+        r = SanitizeChannel(color.r, GHOST_CHASE_COLOR_DEFAULT.r),
+        g = SanitizeChannel(color.g, GHOST_CHASE_COLOR_DEFAULT.g),
+        b = SanitizeChannel(color.b, GHOST_CHASE_COLOR_DEFAULT.b),
+    }
+end
+
+---@param settings any
+---@return CoiledAltarGhostChaseVignette
+local function SanitizeGhostChaseVignette(settings)
+    if type(settings) ~= "table" then
+        return {
+            color = SanitizeGhostChaseColor(nil),
+            frequency = GHOST_CHASE_FREQUENCY_DEFAULT,
+            maxAlpha = GHOST_CHASE_INTENSITY_DEFAULT,
+        }
+    end
+    settings.color = SanitizeGhostChaseColor(settings.color)
+    settings.frequency = Util.Snap(
+        tonumber(settings.frequency) or GHOST_CHASE_FREQUENCY_DEFAULT,
+        GHOST_CHASE_FREQUENCY_MIN,
+        GHOST_CHASE_FREQUENCY_MAX,
+        GHOST_CHASE_FREQUENCY_STEP
+    )
+    settings.maxAlpha = Util.Snap(
+        tonumber(settings.maxAlpha) or GHOST_CHASE_INTENSITY_DEFAULT,
+        GHOST_CHASE_INTENSITY_MIN,
+        GHOST_CHASE_INTENSITY_MAX,
+        GHOST_CHASE_INTENSITY_STEP
+    )
+    return settings
+end
+
 function CoiledAltar:OnInit()
     self.db.mechanicReminder = SanitizeMechanicReminder(self.db.mechanicReminder)
     self.db.interruptReminder = nil
     self.db.nameplateHint = SanitizeNameplateHint(self.db.nameplateHint)
+    self.db.ghostChaseVignette = SanitizeGhostChaseVignette(self.db.ghostChaseVignette)
     self.db.assignments = Internals.InterruptAssignments.SanitizeSaved(self.db.assignments)
     self.db.markedChain = SanitizeMarkedChain(self.db.markedChain)
     -- Raid members must answer config checks; register regardless of UI, role, or encounter.
@@ -296,9 +388,68 @@ function CoiledAltar:SetGhostChaseReminderEnabled(enabled)
         return
     end
     self.db.mechanicReminder.ghostChase = enabled
-    if not enabled then
-        Internals.HideGhostChaseCallout()
-    end
+    Internals.SyncGhostChase()
+end
+
+---@return { r: number, g: number, b: number }
+function CoiledAltar:GetGhostChaseVignetteColor()
+    local color = self.db.ghostChaseVignette.color
+    return { r = color.r, g = color.g, b = color.b }
+end
+
+---@param color { r: number, g: number, b: number }
+function CoiledAltar:SetGhostChaseVignetteColor(color)
+    assert(type(color) == "table", "Bad ghost chase vignette color")
+    self.db.ghostChaseVignette.color = SanitizeGhostChaseColor(color)
+    Internals.SyncGhostChase()
+end
+
+---@return number  Flashes per second (Hz).
+function CoiledAltar:GetGhostChaseVignetteFrequency()
+    return self.db.ghostChaseVignette.frequency
+end
+
+---@param frequency number  Flashes per second (Hz).
+function CoiledAltar:SetGhostChaseVignetteFrequency(frequency)
+    assert(type(frequency) == "number", "Bad ghost chase vignette frequency")
+    self.db.ghostChaseVignette.frequency = Util.Snap(
+        frequency,
+        GHOST_CHASE_FREQUENCY_MIN,
+        GHOST_CHASE_FREQUENCY_MAX,
+        GHOST_CHASE_FREQUENCY_STEP
+    )
+    Internals.SyncGhostChase()
+end
+
+---Single-leg bounce duration in seconds for the current flash frequency.
+---@return number
+function CoiledAltar:GetGhostChaseVignettePulseDuration()
+    return 1 / (2 * self:GetGhostChaseVignetteFrequency())
+end
+
+---@return number
+function CoiledAltar:GetGhostChaseVignetteMaxAlpha()
+    return self.db.ghostChaseVignette.maxAlpha
+end
+
+---@param maxAlpha number
+function CoiledAltar:SetGhostChaseVignetteMaxAlpha(maxAlpha)
+    assert(type(maxAlpha) == "number", "Bad ghost chase vignette maxAlpha")
+    self.db.ghostChaseVignette.maxAlpha = Util.Snap(
+        maxAlpha,
+        GHOST_CHASE_INTENSITY_MIN,
+        GHOST_CHASE_INTENSITY_MAX,
+        GHOST_CHASE_INTENSITY_STEP
+    )
+    Internals.SyncGhostChase()
+end
+
+---Resets ghost-chase vignette color, flash frequency, and intensity to defaults.
+function CoiledAltar:ResetGhostChaseVignette()
+    self.db.ghostChaseVignette.color = SanitizeGhostChaseColor(nil)
+    self.db.ghostChaseVignette.frequency = GHOST_CHASE_FREQUENCY_DEFAULT
+    self.db.ghostChaseVignette.maxAlpha = GHOST_CHASE_INTENSITY_DEFAULT
+    Internals.SyncGhostChase()
 end
 
 ---@return boolean
