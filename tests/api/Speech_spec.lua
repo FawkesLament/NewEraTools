@@ -2,10 +2,12 @@
 
 describe("Speech", function()
     local savedVoice, savedSettings, savedEnum, savedGetLocale, savedRaidTargets, savedIsSecret
+    local savedCCVar, savedGetCVar, savedSetCVar
 
     before_each(function()
         savedVoice, savedSettings, savedEnum, savedGetLocale = C_VoiceChat, C_TTSSettings, Enum, GetLocale
         savedIsSecret = issecretvalue
+        savedCCVar, savedGetCVar, savedSetCVar = C_CVar, GetCVar, SetCVar
         savedRaidTargets = {}
         for index = 1, 8 do
             local key = "RAID_TARGET_" .. index
@@ -16,6 +18,7 @@ describe("Speech", function()
     after_each(function()
         C_VoiceChat, C_TTSSettings, Enum, GetLocale = savedVoice, savedSettings, savedEnum, savedGetLocale
         issecretvalue = savedIsSecret
+        C_CVar, GetCVar, SetCVar = savedCCVar, savedGetCVar, savedSetCVar
         for key, value in pairs(savedRaidTargets) do
             _G[key] = value
         end
@@ -213,5 +216,67 @@ describe("Speech", function()
             pending[index]()
         end
         assert.same({ { 7, "先往左后往右", 2, 80 } }, calls)
+    end)
+
+    describe("dialog sound CVar", function()
+        it("reads Sound_EnableDialog through C_CVar and falls back to GetCVar", function()
+            local value = "0"
+            local queried
+            C_CVar = {
+                GetCVar = function(name)
+                    queried = name
+                    return value
+                end,
+            }
+            GetCVar = nil
+            local Speech = Load()
+            assert.is_false(Speech.IsDialogSoundEnabled())
+            assert.equals("Sound_EnableDialog", queried)
+
+            value = "1"
+            assert.is_true(Speech.IsDialogSoundEnabled())
+
+            C_CVar = nil
+            GetCVar = function(name)
+                queried = name
+                return "0"
+            end
+            assert.is_false(Speech.IsDialogSoundEnabled())
+            assert.equals("Sound_EnableDialog", queried)
+        end)
+
+        it("treats dialog sound as enabled when no CVar API is available", function()
+            C_CVar = nil
+            GetCVar = nil
+            assert.is_true(Load().IsDialogSoundEnabled())
+        end)
+
+        it("enables Sound_EnableDialog by setting it to '1'", function()
+            local calls = {}
+            C_CVar = {
+                SetCVar = function(name, value)
+                    calls[#calls + 1] = { name, value }
+                end,
+            }
+            SetCVar = nil
+            Load().EnableDialogSound()
+            assert.same({ { "Sound_EnableDialog", "1" } }, calls)
+
+            C_CVar = nil
+            SetCVar = function(name, value)
+                calls[#calls + 1] = { name, value }
+            end
+            Load().EnableDialogSound()
+            assert.same({
+                { "Sound_EnableDialog", "1" },
+                { "Sound_EnableDialog", "1" },
+            }, calls)
+        end)
+
+        it("does nothing when no SetCVar API is available", function()
+            C_CVar = nil
+            SetCVar = nil
+            Load().EnableDialogSound()
+        end)
     end)
 end)

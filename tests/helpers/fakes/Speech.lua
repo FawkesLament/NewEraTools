@@ -3,7 +3,17 @@ return function()
         ---@type string[]
         spoken = {},
         stops = 0,
+        dialogSoundEnabled = true,
     }
+
+    ---@return boolean
+    function Speech.IsDialogSoundEnabled()
+        return Speech.dialogSoundEnabled ~= false
+    end
+
+    function Speech.EnableDialogSound()
+        Speech.dialogSoundEnabled = true
+    end
 
     ---@param text any
     ---@return boolean

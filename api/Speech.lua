@@ -4,8 +4,30 @@ local Timer = ns.Api.Timer
 local Speech = {}
 ns.Api.Speech = Speech
 
+local DIALOG_SOUND_CVAR = "Sound_EnableDialog"
+
 -- StopSpeakingText does not apply until the next frame; a same-frame SpeakText overlaps.
 local speakGeneration = 0
+
+---False when the client's Dialog sound channel (`Sound_EnableDialog`) is `"0"`.
+---TTS plays through the dialog channel, so disabling it mutes SpeakText.
+---@return boolean
+function Speech.IsDialogSoundEnabled()
+    local getCVar = (C_CVar and C_CVar.GetCVar) or GetCVar
+    if type(getCVar) ~= "function" then
+        return true
+    end
+    return getCVar(DIALOG_SOUND_CVAR) ~= "0"
+end
+
+---Enables the client's Dialog sound channel (`Sound_EnableDialog = "1"`).
+function Speech.EnableDialogSound()
+    local setCVar = (C_CVar and C_CVar.SetCVar) or SetCVar
+    if type(setCVar) ~= "function" then
+        return
+    end
+    setCVar(DIALOG_SOUND_CVAR, "1")
+end
 
 ---A secret value throws on comparison, including `value == ""`. Check this before any other use.
 ---@param value any
