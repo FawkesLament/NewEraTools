@@ -23,7 +23,7 @@ ns.LayoutEditor = LayoutEditor
 ---@field label string  Identifying label shown while editing.
 ---@field frame Frame  Outer layout frame to move (not a protected child).
 ---@field global boolean  When true, participates in the common UI editing scope.
----@field isEnabled fun(): boolean  Feature toggle; disabled elements are skipped.
+---@field isEnabled fun(scopeId: string|nil): boolean  Feature toggle; disabled elements are skipped.
 ---@field getPosition fun(): LayoutPosition
 ---@field setPosition fun(position: LayoutPosition)
 ---@field getDefaultPosition fun(): LayoutPosition  Factory default anchor; used by Reset Position.
@@ -531,7 +531,7 @@ end
 local function CollectGlobalElements()
     local elements = {}
     for _, def in pairs(registry) do
-        if def.global and def.isEnabled() then
+        if def.global and def.isEnabled(COMMON_SCOPE_ID) then
             elements[#elements + 1] = def
         end
     end
@@ -556,7 +556,7 @@ local function CollectScope(scopeId, prepare)
     local elements = {}
     for _, id in ipairs(scope.elementIds) do
         local def = registry[id]
-        if def and def.isEnabled() then
+        if def and def.isEnabled(scopeId) then
             elements[#elements + 1] = def
         end
     end

@@ -219,7 +219,7 @@ describe("TwinFangs InterruptRotationTracker", function()
                 activeScopeId = scopeId
                 if scopeId == namespace.LayoutEditor.COMMON_SCOPE_ID then
                     for _, def in pairs(registered) do
-                        if def.global and def.isEnabled() then
+                        if def.global and def.isEnabled(scopeId) then
                             editing[def.id] = true
                             def.onEditBegin()
                         end
@@ -235,7 +235,7 @@ describe("TwinFangs InterruptRotationTracker", function()
                 end
                 for _, id in ipairs(scope.elementIds) do
                     local def = registered[id]
-                    if def and def.isEnabled() then
+                    if def and def.isEnabled(scopeId) then
                         editing[id] = true
                         def.onEditBegin()
                     end
@@ -348,9 +348,29 @@ describe("TwinFangs InterruptRotationTracker", function()
         assert.equals("TwinFangs:interrupt", binding.LAYOUT_ID)
         assert.is_true(def.global)
         assert.equals(L.TWIN_FANGS_INTERRUPT_STATUS_TITLE, def.label)
-        assert.is_true(def.isEnabled())
+        assert.is_true(def.isEnabled(ns.LayoutEditor.COMMON_SCOPE_ID))
+        assert.is_false(def.isEnabled("twin_fangs"))
         assert.is_false(hud.shown)
         assert.same(Module:GetInterruptRotationTrackerPosition(), hud.position)
+    end)
+
+    it("hides the tracker in Twin Fangs Edit Mode when interrupt reminder is off while keeping Common UI", function()
+        LoadPanel()
+        local binding = InterruptRotationTracker()
+        local hud = binding.Ensure()
+        Module:SetInterruptReminderEnabled(false)
+        binding.Update()
+        assert.is_false(hud.shown)
+
+        ns.LayoutEditor.BeginScope("twin_fangs")
+        assert.is_false(hud.shown)
+        ns.LayoutEditor.End()
+
+        ns.LayoutEditor.BeginScope("common")
+        assert.is_true(hud.shown)
+        assert.same(ns.InterruptRotationTracker.PreviewState(), hud:GetState())
+        ns.LayoutEditor.End()
+        assert.is_false(hud.shown)
     end)
 
     it("uses the shared HUD preview in Common UI and the Twin Fangs mock in Twin Fangs Edit Mode", function()
@@ -403,6 +423,7 @@ describe("TwinFangs InterruptRotationTracker", function()
         assert.equals(8, ns.InterruptRotationTrackerAnchor.GetPosition().x)
         assert.is_nil(Module.db.interruptStatusHudPosition)
 
+        Module:SetInterruptReminderEnabled(true)
         ns.LayoutEditor.BeginScope("twin_fangs")
         assert.same(next, hud.position)
         ns.LayoutEditor.End()

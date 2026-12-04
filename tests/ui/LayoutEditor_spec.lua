@@ -428,7 +428,7 @@ describe("LayoutEditor", function()
             label = id,
             frame = frame,
             global = opts.global ~= false,
-            isEnabled = function()
+            isEnabled = opts.isEnabled or function()
                 return opts.enabled ~= false
             end,
             getPosition = function()
@@ -607,6 +607,41 @@ describe("LayoutEditor", function()
         assert.is_true(LayoutEditor.BeginGlobal())
         assert.equals(2, globalCalls.begin)
         assert.equals(1, mapCalls.begin)
+        LayoutEditor.End()
+    end)
+
+    it("passes the active scope id to isEnabled on begin and refresh", function()
+        local moduleEnabled = false
+        local _, _, sharedCalls = RegisterElement("Shared:1", {
+            global = true,
+            isEnabled = function(scopeId)
+                return scopeId == LayoutEditor.COMMON_SCOPE_ID or moduleEnabled
+            end,
+        })
+        local _, _, mapCalls = RegisterElement("Boss:map", { global = false, enabled = true })
+        LayoutEditor.RegisterScope({
+            id = "boss",
+            label = "Boss",
+            elementIds = { "Boss:map", "Shared:1" },
+        })
+
+        assert.is_true(LayoutEditor.BeginGlobal())
+        assert.equals(1, sharedCalls.begin)
+        assert.equals(0, mapCalls.begin)
+
+        assert.is_true(LayoutEditor.BeginScope("boss"))
+        assert.equals(1, sharedCalls.ending)
+        assert.equals(1, sharedCalls.begin)
+        assert.equals(1, mapCalls.begin)
+
+        moduleEnabled = true
+        LayoutEditor.Refresh()
+        assert.equals(2, sharedCalls.begin)
+
+        moduleEnabled = false
+        LayoutEditor.Refresh()
+        assert.equals(2, sharedCalls.ending)
+
         LayoutEditor.End()
     end)
 

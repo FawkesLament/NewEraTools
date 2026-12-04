@@ -12,7 +12,7 @@ ns.InterruptRotationTracker = InterruptRotationTracker
 ---@field label string
 ---@field name string
 ---@field backupName string
----@field isEnabled fun(): boolean
+---@field isEnabled fun(scopeId: string|nil): boolean
 ---@field getPosition fun(): LayoutPosition
 ---@field setPosition fun(position: LayoutPosition)
 ---@field getDefaultPosition fun(): LayoutPosition

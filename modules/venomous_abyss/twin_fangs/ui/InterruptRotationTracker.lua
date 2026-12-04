@@ -98,10 +98,13 @@ local InterruptRotationTracker = ns.InterruptRotationTracker.Bind({
     name = ns.ADDON_NAME .. "TwinFangsInterruptRotationTracker",
     backupName = ns.ADDON_NAME .. "TwinFangsInterruptRotationTrackerBackup",
     label = L.TWIN_FANGS_INTERRUPT_STATUS_TITLE,
-    -- Shared Common UI element. Combat visibility is assignment-gated.
+    -- Shared Common UI element; Twin Fangs scope follows the Interrupt Reminder toggle.
     global = true,
-    isEnabled = function()
-        return true
+    isEnabled = function(scopeId)
+        if scopeId == ns.LayoutEditor.COMMON_SCOPE_ID then
+            return true
+        end
+        return TwinFangs:IsInterruptReminderEnabled()
     end,
     getPosition = function()
         return TwinFangs:GetInterruptRotationTrackerPosition()
