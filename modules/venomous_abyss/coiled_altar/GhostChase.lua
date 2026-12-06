@@ -8,7 +8,7 @@ local CoiledAltar = ns.Modules.Get("CoiledAltar")
 
 local UNIT = "player"
 local GROUP_KEY = "CoiledAltarGhostChase"
-local FILTER = "HARMFUL|!PLAYER|!CROWD_CONTROL"
+local FILTER = "HARMFUL|!PLAYER|!CROWD_CONTROL|IMPORTANT"
 local MAX_COUNT = 1
 local PER_ROW = 1
 local PHASE_P2 = "P2"
