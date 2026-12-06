@@ -2,6 +2,8 @@ return function()
     local Speech = {
         ---@type string[]
         spoken = {},
+        ---@type { text: string, rateOffset: number|nil }[]
+        calls = {},
         stops = 0,
         dialogSoundEnabled = true,
     }
@@ -29,11 +31,13 @@ return function()
     end
 
     ---@param text string
-    function Speech.Say(text)
+    ---@param rateOffset number|nil
+    function Speech.Say(text, rateOffset)
         if not Speech.IsPlainText(text) then
             return
         end
         Speech.spoken[#Speech.spoken + 1] = text
+        Speech.calls[#Speech.calls + 1] = { text = text, rateOffset = rateOffset }
     end
 
     return Speech

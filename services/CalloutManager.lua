@@ -14,6 +14,7 @@ ns.CalloutManager = CalloutManager
 ---@field duration number|nil  Seconds from now; used when expiresAt is omitted.
 ---@field appendTimer boolean|nil  When true, the HUD appends a countdown.
 ---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body.
+---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
 
 ---@class CalloutManagerMessage
 ---@field source string
@@ -22,6 +23,7 @@ ns.CalloutManager = CalloutManager
 ---@field expiresAt number
 ---@field appendTimer boolean
 ---@field wrap string|nil
+---@field speechRateOffset number|nil
 
 ---@class CalloutManagerHandle
 ---@field Dismiss fun(self: CalloutManagerHandle)
@@ -34,6 +36,7 @@ ns.CalloutManager = CalloutManager
 ---@field duration number|nil  Seconds from now; used when expiresAt is omitted.
 ---@field appendTimer boolean|nil  When true, the HUD appends a countdown.
 ---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body.
+---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
 
 ---@class CalloutChannel
 ---@field Show fun(self: CalloutChannel, options: CalloutChannelShowOptions): CalloutManagerHandle
@@ -46,7 +49,7 @@ ns.CalloutManager = CalloutManager
 
 local nextId = 0
 local nextOrder = 0
----@type { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil }[]
+---@type { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil }[]
 local entries = {}
 local listeners = {}
 
@@ -67,7 +70,7 @@ local function EntryKey(options)
     return key
 end
 
----@param entry { source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil }
+---@param entry { source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil }
 ---@return CalloutManagerMessage
 local function PublicCopy(entry)
     return {
@@ -77,6 +80,7 @@ local function PublicCopy(entry)
         expiresAt = entry.expiresAt,
         appendTimer = entry.appendTimer,
         wrap = entry.wrap,
+        speechRateOffset = entry.speechRateOffset,
     }
 end
 
@@ -151,6 +155,9 @@ function CalloutManager.Show(options)
     if options.wrap ~= nil then
         assert(type(options.wrap) == "string", "CalloutManager.Show wrap must be a string")
     end
+    if options.speechRateOffset ~= nil then
+        assert(type(options.speechRateOffset) == "number", "CalloutManager.Show speechRateOffset must be a number")
+    end
 
     local now = Timer.GetTime()
     local expiresAt = options.expiresAt
@@ -182,6 +189,7 @@ function CalloutManager.Show(options)
         existing.expiresAt = expiresAt
         existing.appendTimer = options.appendTimer == true
         existing.wrap = options.wrap
+        existing.speechRateOffset = options.speechRateOffset
     else
         nextOrder = nextOrder + 1
         entries[#entries + 1] = {
@@ -193,6 +201,7 @@ function CalloutManager.Show(options)
             expiresAt = expiresAt,
             appendTimer = options.appendTimer == true,
             wrap = options.wrap,
+            speechRateOffset = options.speechRateOffset,
         }
     end
     Notify()
@@ -328,6 +337,7 @@ function CalloutManager.NewChannel(source)
             duration = options.duration,
             appendTimer = options.appendTimer,
             wrap = options.wrap,
+            speechRateOffset = options.speechRateOffset,
         })
         slots[fullKey] = {
             handle = handle,

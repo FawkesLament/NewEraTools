@@ -212,6 +212,12 @@ describe("BossAlert", function()
             assert.same({ "Soak" }, Speech.spoken)
         end)
 
+        it("forwards an optional speechRateOffset to Speech.Say", function()
+            BossAlert:SetCalloutTtsEnabled(true)
+            CalloutManager.Show({ source = "test", text = "Waves", duration = 5, speechRateOffset = 3 })
+            assert.same({ { text = "Waves", rateOffset = 3 } }, Speech.calls)
+        end)
+
         it("applies wrap and omits the countdown", function()
             BossAlert:SetCalloutTtsEnabled(true)
             CalloutManager.Show({

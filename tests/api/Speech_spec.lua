@@ -78,6 +78,27 @@ describe("Speech", function()
         assert.same({ { 7, "准备打断", 2, 80 } }, calls)
     end)
 
+    it("adds an optional rate offset and clamps to [-10, 10]", function()
+        local calls = CaptureSpeak({
+            { voiceID = 7, name = "Microsoft Zira Desktop - English (United States)" },
+        }, "enUS")
+        local Speech = Load()
+        Speech.Say("先往左后往右", 3)
+        C_TTSSettings.GetSpeechRate = function()
+            return 8
+        end
+        Speech.Say("先往左后往右", 3)
+        C_TTSSettings.GetSpeechRate = function()
+            return -8
+        end
+        Speech.Say("先往左后往右", -5)
+        assert.same({
+            { 7, "先往左后往右", 5, 80 },
+            { 7, "先往左后往右", 10, 80 },
+            { 7, "先往左后往右", -10, 80 },
+        }, calls)
+    end)
+
     it("uses a Chinese voice when the Chinese client selected an English voice", function()
         local calls = CaptureSpeak({
             { voiceID = 7, name = "Microsoft Zira Desktop - English (United States)" },

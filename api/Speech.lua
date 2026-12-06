@@ -5,6 +5,9 @@ local Speech = {}
 ns.Api.Speech = Speech
 
 local DIALOG_SOUND_CVAR = "Sound_EnableDialog"
+-- WoW C_VoiceChat.SpeakText speech-rate bounds (TEXTTOSPEECH_RATE_MIN..MAX).
+local SPEECH_RATE_MIN = -10
+local SPEECH_RATE_MAX = 10
 
 -- StopSpeakingText does not apply until the next frame; a same-frame SpeakText overlaps.
 local speakGeneration = 0
@@ -217,9 +220,10 @@ local function ResolveVoiceID()
     return preferred
 end
 
+---@param rateOffset number|nil
 ---@return number
 ---@return number
-local function SpeechRateAndVolume()
+local function SpeechRateAndVolume(rateOffset)
     local rate = 0
     local volume = 100
     if C_TTSSettings then
@@ -229,6 +233,9 @@ local function SpeechRateAndVolume()
         if type(C_TTSSettings.GetSpeechVolume) == "function" then
             volume = C_TTSSettings.GetSpeechVolume() or 100
         end
+    end
+    if type(rateOffset) == "number" and rateOffset ~= 0 then
+        rate = math.max(SPEECH_RATE_MIN, math.min(SPEECH_RATE_MAX, rate + rateOffset))
     end
     return rate, volume
 end
@@ -247,7 +254,8 @@ end
 ---Does not stop a phrase already playing; callers that replace speech should Stop first.
 ---SpeakText is deferred one frame so a preceding Stop can take effect.
 ---@param text string
-function Speech.Say(text)
+---@param rateOffset number|nil  Optional offset added to the client TTS speech rate, clamped to [-10, 10].
+function Speech.Say(text, rateOffset)
     if not Speech.IsPlainText(text) then
         return
     end
@@ -261,7 +269,7 @@ function Speech.Say(text)
     speakGeneration = speakGeneration + 1
     local generation = speakGeneration
     local voiceID = ResolveVoiceID()
-    local rate, volume = SpeechRateAndVolume()
+    local rate, volume = SpeechRateAndVolume(rateOffset)
     Timer.After(0, function()
         if generation ~= speakGeneration then
             return

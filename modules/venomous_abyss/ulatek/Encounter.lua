@@ -18,6 +18,8 @@ local INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
 local CALLOUT_SOURCE = "Ulatek"
 -- Inline |T size next to 56pt callout text; source TGA is 128x128.
 local DIRECTION_ICON_SIZE = 28
+-- Caustic-wave callouts can be long (directional or custom 2nd-wave text); speak them faster.
+local WAVE_SPEECH_RATE_OFFSET = 3
 
 Ulatek.ENCOUNTER_ID = ENCOUNTER_ID
 
@@ -210,6 +212,7 @@ local function ShowCallout(mechanicId, expiresAt, hitIndex)
         text = isWave and WaveCalloutText(currentWaveHitIndex) or CalloutText(mechanicId, hitIndex),
         expiresAt = expiresAt,
         appendTimer = true,
+        speechRateOffset = isWave and WAVE_SPEECH_RATE_OFFSET or nil,
     })
     if isWave then
         waveCalloutExpiresAt = expiresAt

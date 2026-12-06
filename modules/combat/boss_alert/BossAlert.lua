@@ -391,7 +391,7 @@ function BossAlert:SpeakCurrentCallout()
     lastSpokenText = text
     lastSpokenExpiresAt = current.expiresAt
     ns.Api.Speech.Stop()
-    ns.Api.Speech.Say(text)
+    ns.Api.Speech.Say(text, current.speechRateOffset)
 end
 
 ---Stops current TTS and speaks whenever the primary callout changes. Called from OnEnable.
