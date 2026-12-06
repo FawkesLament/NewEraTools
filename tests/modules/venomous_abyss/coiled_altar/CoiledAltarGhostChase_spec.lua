@@ -347,7 +347,7 @@ describe("CoiledAltar ghost chase", function()
 
         local group = container.groups.CoiledAltarGhostChase
         assert.equals("table", type(group))
-        assert.equals("HARMFUL|!PLAYER|!CROWD_CONTROL|IMPORTANT", group.filter)
+        assert.equals("HARMFUL|!PLAYER|!CROWD_CONTROL", group.filter)
         assert.equals(1, group.options.maxFrameCount)
         assert.is_nil(group.options.perRow)
         assert.equals("Expiration", group.options.sortMethod)
