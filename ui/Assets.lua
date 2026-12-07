@@ -357,7 +357,7 @@ Assets.Spacing = {
 Assets.Sizes = {
     BORDER = 1,
     HEADER_HEIGHT = 48,
-    HEADER_LOGO = 32,
+    HEADER_LOGO = 48,
     CLOSE_BUTTON = 22,
     -- Inset around title and close control on FloatingWindow headers.
     FLOATING_HEADER_PAD = 12,

@@ -37,14 +37,14 @@ local function CreateButton()
     button:SetHighlightTexture(Assets.Textures.MINIMAP_HIGHLIGHT)
 
     local background = button:CreateTexture(nil, "BACKGROUND")
-    background:SetSize(20, 20)
+    background:SetSize(24, 24)
     background:SetTexture(Assets.Textures.MINIMAP_BACKGROUND)
-    background:SetPoint("TOPLEFT", 7, -5)
+    background:SetPoint("CENTER", 1.0, -0.1)
 
     local icon = button:CreateTexture(nil, "ARTWORK")
-    icon:SetSize(17, 17)
+    icon:SetSize(22, 22)
     icon:SetTexture(Assets.MINI_LOGO)
-    icon:SetPoint("TOPLEFT", 7, -6)
+    icon:SetPoint("CENTER", background, "CENTER")
     button.icon = icon
 
     local border = button:CreateTexture(nil, "OVERLAY")
