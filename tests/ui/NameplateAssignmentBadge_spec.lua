@@ -1,6 +1,6 @@
 local Loader = require("helpers.loader")
 
-local INDICATOR_PATH = "ui/InterruptIndicator.lua"
+local BADGE_PATH = "ui/NameplateAssignmentBadge.lua"
 
 local function FakeFrame(parent)
     local frame = {
@@ -132,23 +132,23 @@ local function FakeFrame(parent)
     return frame
 end
 
-describe("InterruptIndicator", function()
-    local ns, Indicator, originalCreateFrame, originalFont
+describe("NameplateAssignmentBadge", function()
+    local ns, Badge, originalCreateFrame, originalFont
 
-    local function LoadIndicator()
+    local function LoadBadge()
         ns = Loader.Load()
         CreateFrame = function(_, _, parent)
             return FakeFrame(parent)
         end
-        assert(loadfile(INDICATOR_PATH))(Loader.ADDON_NAME, ns)
-        Indicator = ns.InterruptIndicator
+        assert(loadfile(BADGE_PATH))(Loader.ADDON_NAME, ns)
+        Badge = ns.NameplateAssignmentBadge
     end
 
     before_each(function()
         originalCreateFrame = CreateFrame
         originalFont = STANDARD_TEXT_FONT
         STANDARD_TEXT_FONT = "Fonts\\FRIZQT__.TTF"
-        LoadIndicator()
+        LoadBadge()
     end)
 
     after_each(function()
@@ -157,7 +157,7 @@ describe("InterruptIndicator", function()
     end)
 
     local function Create()
-        return Indicator.Create(nil)
+        return Badge.Create(nil)
     end
 
     local GOLD_FILL = { r = 1.0, g = 0.78, b = 0.0, a = 1.0 }
@@ -171,14 +171,14 @@ describe("InterruptIndicator", function()
     end
 
     it("applies pale-green badge fill when that scheme is selected", function()
-        local indicator = Indicator.Create(nil, Indicator.SCHEME_PALE_GREEN)
+        local indicator = Badge.Create(nil, Badge.SCHEME_PALE_GREEN)
         local border, fill = indicator.textures[1], indicator.textures[2]
-        assert.equals(ns.Assets.Textures.INTERRUPT_INDICATOR_BADGE_BORDER, border.texture)
-        assert.equals(ns.Assets.Textures.INTERRUPT_INDICATOR_BADGE_FILL, fill.texture)
+        assert.equals(ns.Assets.Textures.NAMEPLATE_ASSIGNMENT_BADGE_BORDER, border.texture)
+        assert.equals(ns.Assets.Textures.NAMEPLATE_ASSIGNMENT_BADGE_FILL, fill.texture)
         AssertColor(border.color, { r = 0, g = 0, b = 0, a = 0.95 })
         AssertColor(fill.color, GREEN_FILL)
 
-        indicator:SetColorScheme(Indicator.SCHEME_GOLD)
+        indicator:SetColorScheme(Badge.SCHEME_GOLD)
         AssertColor(border.color, { r = 0, g = 0, b = 0, a = 0.95 })
         AssertColor(fill.color, GOLD_FILL)
     end)
@@ -189,13 +189,13 @@ describe("InterruptIndicator", function()
         local number = indicator.fontStrings[1]
         local name = indicator.fontStrings[2]
         assert.is_false(indicator.mouseEnabled)
-        assert.equals(ns.Assets.Textures.INTERRUPT_INDICATOR_BADGE_BORDER, border.texture)
-        assert.equals(ns.Assets.Textures.INTERRUPT_INDICATOR_BADGE_FILL, fill.texture)
+        assert.equals(ns.Assets.Textures.NAMEPLATE_ASSIGNMENT_BADGE_BORDER, border.texture)
+        assert.equals(ns.Assets.Textures.NAMEPLATE_ASSIGNMENT_BADGE_FILL, fill.texture)
         AssertColor(border.color, { r = 0, g = 0, b = 0, a = 0.95 })
         AssertColor(fill.color, GOLD_FILL)
-        assert.equals(Indicator.HEIGHT, indicator:GetHeight())
-        assert.equals(Indicator.HEIGHT, border:GetWidth())
-        assert.equals(Indicator.HEIGHT, border:GetHeight())
+        assert.equals(Badge.HEIGHT, indicator:GetHeight())
+        assert.equals(Badge.HEIGHT, border:GetWidth())
+        assert.equals(Badge.HEIGHT, border:GetHeight())
         assert.equals("CENTER", number.justifyH)
         assert.equals("MIDDLE", number.justifyV)
         assert.is_false(number.wordWrap)
@@ -206,11 +206,11 @@ describe("InterruptIndicator", function()
         assert.equals(0, border.texelSnappingBias)
         assert.equals(false, fill.snapToPixelGrid)
         assert.equals(ns.Assets.FontFiles.EXPRESSWAY, number.font.path)
-        assert.equals(Indicator.NUMBER_FONT_SIZE, number.font.size)
+        assert.equals(Badge.NUMBER_FONT_SIZE, number.font.size)
         assert.equals("", number.font.flags)
-        assert.equals(Indicator.NUMBER_COLOR.r, number.color.r)
-        assert.equals(Indicator.NUMBER_COLOR.g, number.color.g)
-        assert.equals(Indicator.NUMBER_COLOR.b, number.color.b)
+        assert.equals(Badge.NUMBER_COLOR.r, number.color.r)
+        assert.equals(Badge.NUMBER_COLOR.g, number.color.g)
+        assert.equals(Badge.NUMBER_COLOR.b, number.color.b)
         assert.equals("OUTLINE", name.font.flags)
     end)
 
@@ -260,8 +260,8 @@ describe("InterruptIndicator", function()
         assert.equals(badgeHeight, badge:GetHeight())
         assert.equals(badge:GetWidth(), badge:GetHeight())
         assert.is_true(indicator:GetWidth() > shortTotal)
-        assert.equals(Indicator.HEIGHT, indicator:GetHeight())
-        assert.equals(Indicator.HEIGHT + 5 + indicator.fontStrings[2]:GetUnboundedStringWidth(), indicator:GetWidth())
+        assert.equals(Badge.HEIGHT, indicator:GetHeight())
+        assert.equals(Badge.HEIGHT + 5 + indicator.fontStrings[2]:GetUnboundedStringWidth(), indicator:GetWidth())
     end)
 
     it("truncates names that exceed the maximum width", function()
@@ -270,7 +270,7 @@ describe("InterruptIndicator", function()
         local name = indicator.fontStrings[2]:GetText()
         assert.is_true(#name < 40)
         assert.equals("…", name:sub(-3))
-        local maxWidth = Indicator.HEIGHT + 5 + Indicator.MAX_NAME_WIDTH
+        local maxWidth = Badge.HEIGHT + 5 + Badge.MAX_NAME_WIDTH
         assert.is_true(indicator:GetWidth() <= maxWidth)
     end)
 
@@ -286,7 +286,7 @@ describe("InterruptIndicator", function()
             end
             indicator:SetAssignment(1, "Rdu", "MAGE")
             assert.equals("Rdu", name:GetText())
-            assert.is_true(indicator:GetWidth() > Indicator.HEIGHT)
+            assert.is_true(indicator:GetWidth() > Badge.HEIGHT)
         end
         MeasureWrong(0)
         MeasureWrong(8)
@@ -299,7 +299,7 @@ describe("InterruptIndicator", function()
         local badge = indicator.textures[1]
         assert.equals(badge:GetWidth(), badge:GetHeight())
         indicator:SetScale(1.5)
-        assert.equals(Indicator.HEIGHT * 1.5, indicator:GetHeight())
+        assert.equals(Badge.HEIGHT * 1.5, indicator:GetHeight())
         assert.equals(badge:GetHeight(), indicator:GetHeight())
         assert.equals(badge:GetWidth(), badge:GetHeight())
         assert.equals(true, indicator.textures[2].allPoints == badge)
@@ -317,7 +317,7 @@ describe("InterruptIndicator", function()
         assert.is_true(indicator.points[1].relativeTo == plate)
         assert.equals("BOTTOM", indicator.points[1].relativePoint)
         assert.equals(0, indicator.points[1].x)
-        assert.equals(-Indicator.GAP, indicator.points[1].y)
+        assert.equals(-Badge.GAP, indicator.points[1].y)
 
         local castBar = FakeFrame(plate)
         plate.UnitFrame = { castBar = castBar }
@@ -325,15 +325,15 @@ describe("InterruptIndicator", function()
         assert.equals(1, #indicator.points)
         assert.is_true(indicator.points[1].relativeTo == castBar)
         assert.equals(10, indicator.points[1].x)
-        assert.equals(-Indicator.GAP - 5, indicator.points[1].y)
+        assert.equals(-Badge.GAP - 5, indicator.points[1].y)
 
-        indicator:SetSide(Indicator.SIDE_TOP)
+        indicator:SetSide(Badge.SIDE_TOP)
         assert.equals(1, #indicator.points)
         assert.equals("BOTTOM", indicator.points[1].point)
         assert.is_true(indicator.points[1].relativeTo == plate)
         assert.equals("TOP", indicator.points[1].relativePoint)
         assert.equals(10, indicator.points[1].x)
-        assert.equals(Indicator.GAP - 5, indicator.points[1].y)
+        assert.equals(Badge.GAP - 5, indicator.points[1].y)
     end)
 
     it("does not accumulate texture or name anchors across assignment updates", function()

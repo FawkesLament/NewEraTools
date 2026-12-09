@@ -1,6 +1,6 @@
 local Loader = require("helpers.loader")
 
-local INDICATOR_PATH = "ui/InterruptIndicator.lua"
+local BADGE_PATH = "ui/NameplateAssignmentBadge.lua"
 local NAMEPLATES_PATH = "modules/venomous_abyss/coiled_altar/ui/Nameplates.lua"
 
 local function FakeFrame(parent)
@@ -144,7 +144,7 @@ describe("CoiledAltar interrupt nameplate indicators", function()
             created[#created + 1] = frame
             return frame
         end
-        assert(loadfile(INDICATOR_PATH))(Loader.ADDON_NAME, ns)
+        assert(loadfile(BADGE_PATH))(Loader.ADDON_NAME, ns)
         assert(loadfile(NAMEPLATES_PATH))(Loader.ADDON_NAME, ns)
         Nameplates = ns.Modules.Internals("CoiledAltar").Nameplates
     end
@@ -374,12 +374,12 @@ describe("CoiledAltar interrupt nameplate indicators", function()
         CoiledAltar:SetNameplateHintOffsetX(10)
         CoiledAltar:SetNameplateHintOffsetY(-6)
         assert.equals(10, indicator.points[1].x)
-        assert.equals(-ns.InterruptIndicator.GAP - 6, indicator.points[1].y)
+        assert.equals(-ns.NameplateAssignmentBadge.GAP - 6, indicator.points[1].y)
         CoiledAltar:SetNameplateHintSide(CoiledAltar.SIDE_TOP)
         assert.equals("BOTTOM", indicator.points[1].point)
         assert.equals("TOP", indicator.points[1].relativePoint)
         assert.equals(10, indicator.points[1].x)
-        assert.equals(ns.InterruptIndicator.GAP - 6, indicator.points[1].y)
+        assert.equals(ns.NameplateAssignmentBadge.GAP - 6, indicator.points[1].y)
         assert.equals(1, #Indicators())
         assert.equals("24", indicator.fontStrings[1]:GetText())
         assert.equals(0.78, indicator.fontStrings[2].color.r)
@@ -439,7 +439,7 @@ describe("CoiledAltar interrupt nameplate indicators", function()
         assert.equals(1, #Indicators())
         assert.equals("4", indicators[1].fontStrings[1]:GetText())
         assert.equals("Rdu", indicators[1].fontStrings[2]:GetText())
-        assert.equals(ns.InterruptIndicator.HEIGHT * 1.5, indicators[1]:GetHeight())
+        assert.equals(ns.NameplateAssignmentBadge.HEIGHT * 1.5, indicators[1]:GetHeight())
         assert.equals(8, indicators[1].points[1].x)
     end)
 
@@ -479,8 +479,8 @@ describe("CoiledAltar interrupt nameplate indicators", function()
         Nameplate.frames.nameplate1 = ranged
         Nameplate.frames.nameplate2 = melee
         Nameplates.Apply({
-            nameplate1 = { number = 1, name = "待标记", scheme = ns.InterruptIndicator.SCHEME_GOLD },
-            nameplate2 = { number = 1, name = "MeleeOne", scheme = ns.InterruptIndicator.SCHEME_PALE_GREEN },
+            nameplate1 = { number = 1, name = "待标记", scheme = ns.NameplateAssignmentBadge.SCHEME_GOLD },
+            nameplate2 = { number = 1, name = "MeleeOne", scheme = ns.NameplateAssignmentBadge.SCHEME_PALE_GREEN },
         })
         local function IndicatorOn(plate)
             local list = Indicators()
@@ -497,8 +497,8 @@ describe("CoiledAltar interrupt nameplate indicators", function()
         AssertFill(green, GREEN_FILL)
 
         Nameplates.Apply({
-            nameplate1 = { number = 1, name = "RangeOne", scheme = ns.InterruptIndicator.SCHEME_GOLD },
-            nameplate2 = { number = 1, name = "MeleeOne", scheme = ns.InterruptIndicator.SCHEME_PALE_GREEN },
+            nameplate1 = { number = 1, name = "RangeOne", scheme = ns.NameplateAssignmentBadge.SCHEME_GOLD },
+            nameplate2 = { number = 1, name = "MeleeOne", scheme = ns.NameplateAssignmentBadge.SCHEME_PALE_GREEN },
         })
         assert.equals(2, #Indicators())
         assert(gold == IndicatorOn(ranged), "ranged indicator must be reused")

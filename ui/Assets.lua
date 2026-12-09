@@ -89,8 +89,8 @@ Assets.Textures = {
     -- Rounded-square HUD chip (media/icons/interrupt_badge_ice_blue.tga).
     ROUNDED_SQUARE = MEDIA_PATH .. "icons\\interrupt_badge_ice_blue",
     -- White 64x64 rounded squares; tinted with SetVertexColor (border black, fill scheme).
-    INTERRUPT_INDICATOR_BADGE_BORDER = MEDIA_PATH .. "icons\\interrupt_indicator_badge_border",
-    INTERRUPT_INDICATOR_BADGE_FILL = MEDIA_PATH .. "icons\\interrupt_indicator_badge_fill",
+    NAMEPLATE_ASSIGNMENT_BADGE_BORDER = MEDIA_PATH .. "icons\\nameplate_assignment_badge_border",
+    NAMEPLATE_ASSIGNMENT_BADGE_FILL = MEDIA_PATH .. "icons\\nameplate_assignment_badge_fill",
     -- White-on-alpha handwritten checkmark (128x128); tint with SetVertexColor.
     CHECKMARK = MEDIA_PATH .. "icons\\checkmark",
     -- Faceted 64x32 downward dart for interrupt-chain playheads; tint with SetVertexColor.

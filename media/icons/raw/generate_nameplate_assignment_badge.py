@@ -1,4 +1,4 @@
-"""Generate 64x64 white rounded-square TGAs for the interrupt indicator badge.
+"""Generate 64x64 white rounded-square TGAs for the nameplate assignment badge.
 
 Renders at 4x, box-filters to 64x64, and writes uncompressed 32-bit BGRA TGA
 (bottom-left origin, matching the other icons in media/icons/).
@@ -77,8 +77,8 @@ def main():
     outer = render(0.0, 0.0, float(HI), float(HI), RADIUS * SS)
     inset = BORDER * SS
     inner = render(inset, inset, HI - inset, HI - inset, (RADIUS - BORDER) * SS)
-    border_path = os.path.join(out_dir, "interrupt_indicator_badge_border.tga")
-    fill_path = os.path.join(out_dir, "interrupt_indicator_badge_fill.tga")
+    border_path = os.path.join(out_dir, "nameplate_assignment_badge_border.tga")
+    fill_path = os.path.join(out_dir, "nameplate_assignment_badge_fill.tga")
     write_tga(border_path, outer)
     write_tga(fill_path, inner)
     print("wrote", border_path)

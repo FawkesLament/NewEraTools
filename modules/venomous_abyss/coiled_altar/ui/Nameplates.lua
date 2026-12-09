@@ -4,13 +4,13 @@ local Nameplate = ns.Api.Nameplate
 local Player = ns.Api.Player
 local Unit = ns.Api.Unit
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
-local InterruptIndicator = ns.InterruptIndicator
+local NameplateAssignmentBadge = ns.NameplateAssignmentBadge
 
 -- Preview-only sequence. Live encounter logic will supply real assignments later.
 local PLACEHOLDER_NUMBER = 24
 local PREVIEW_SCHEMES = {
-    InterruptIndicator.SCHEME_GOLD,
-    InterruptIndicator.SCHEME_PALE_GREEN,
+    NameplateAssignmentBadge.SCHEME_GOLD,
+    NameplateAssignmentBadge.SCHEME_PALE_GREEN,
 }
 
 local Nameplates = {}
@@ -18,7 +18,7 @@ Internals.Nameplates = Nameplates
 
 local holder
 local pool = {}
----@type table<string, InterruptIndicator>
+---@type table<string, NameplateAssignmentBadge>
 local active = {}
 ---@type table<string, { number: integer, name: string, classFile: string|nil, nameColor: { r: number, g: number, b: number }|nil, scheme: string }>
 local assignments = {}
@@ -35,17 +35,17 @@ local function EnsureHolder()
     holder:Hide()
 end
 
----@return InterruptIndicator
+---@return NameplateAssignmentBadge
 local function Acquire()
     local indicator = table.remove(pool)
     if indicator then
         return indicator
     end
     EnsureHolder()
-    return InterruptIndicator.Create(holder)
+    return NameplateAssignmentBadge.Create(holder)
 end
 
----@param indicator InterruptIndicator
+---@param indicator NameplateAssignmentBadge
 local function Release(indicator)
     indicator:Hide()
     indicator:ClearAllPoints()
@@ -53,7 +53,7 @@ local function Release(indicator)
     pool[#pool + 1] = indicator
 end
 
----@param indicator InterruptIndicator
+---@param indicator NameplateAssignmentBadge
 ---@param nameplate Frame
 ---@param number integer
 ---@param playerName string
@@ -104,7 +104,7 @@ local function ShowAssignment(unit, frame, number, playerName, classFile, scheme
         if current and current.scheme then
             scheme = current.scheme
         else
-            scheme = InterruptIndicator.SCHEME_GOLD
+            scheme = NameplateAssignmentBadge.SCHEME_GOLD
         end
     end
     indicator:SetColorScheme(scheme)
@@ -241,7 +241,7 @@ function Nameplates.Apply(views)
             local playerName = view.name or ""
             local classFile = view.classFile
             local nameColor = view.nameColor
-            local scheme = view.scheme or InterruptIndicator.SCHEME_GOLD
+            local scheme = view.scheme or NameplateAssignmentBadge.SCHEME_GOLD
             local current = assignments[unit]
             if
                 not current

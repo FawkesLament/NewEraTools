@@ -39,30 +39,30 @@ local function ResolveScheme(scheme)
     return SCHEME_GOLD
 end
 
----@class InterruptIndicator: Frame
----@field SetAssignment fun(self: InterruptIndicator, sequenceNumber: number, playerName: string|nil, classFile: string|nil, nameColor: { r: number, g: number, b: number }|nil)
----@field SetScale fun(self: InterruptIndicator, scale: number)
----@field SetNumberFontSize fun(self: InterruptIndicator, size: number)
----@field SetNameFontSize fun(self: InterruptIndicator, size: number)
----@field SetOffset fun(self: InterruptIndicator, x: number, y: number)
----@field SetSide fun(self: InterruptIndicator, side: "top"|"bottom")
----@field SetColorScheme fun(self: InterruptIndicator, scheme: "gold"|"pale_green")
----@field Attach fun(self: InterruptIndicator, nameplate: Frame)
+---@class NameplateAssignmentBadge: Frame
+---@field SetAssignment fun(self: NameplateAssignmentBadge, sequenceNumber: number, playerName: string|nil, classFile: string|nil, nameColor: { r: number, g: number, b: number }|nil)
+---@field SetScale fun(self: NameplateAssignmentBadge, scale: number)
+---@field SetNumberFontSize fun(self: NameplateAssignmentBadge, size: number)
+---@field SetNameFontSize fun(self: NameplateAssignmentBadge, size: number)
+---@field SetOffset fun(self: NameplateAssignmentBadge, x: number, y: number)
+---@field SetSide fun(self: NameplateAssignmentBadge, side: "top"|"bottom")
+---@field SetColorScheme fun(self: NameplateAssignmentBadge, scheme: "gold"|"pale_green")
+---@field Attach fun(self: NameplateAssignmentBadge, nameplate: Frame)
 
-local InterruptIndicator = {}
-ns.InterruptIndicator = InterruptIndicator
+local NameplateAssignmentBadge = {}
+ns.NameplateAssignmentBadge = NameplateAssignmentBadge
 
 -- Visible for testing:
-InterruptIndicator.HEIGHT = HEIGHT
-InterruptIndicator.GAP = GAP
-InterruptIndicator.NUMBER_FONT_SIZE = NUMBER_FONT_SIZE
-InterruptIndicator.NAME_FONT_SIZE = NAME_FONT_SIZE
-InterruptIndicator.NUMBER_COLOR = NUMBER_COLOR
-InterruptIndicator.MAX_NAME_WIDTH = MAX_NAME_WIDTH
-InterruptIndicator.SIDE_TOP = SIDE_TOP
-InterruptIndicator.SIDE_BOTTOM = SIDE_BOTTOM
-InterruptIndicator.SCHEME_GOLD = SCHEME_GOLD
-InterruptIndicator.SCHEME_PALE_GREEN = SCHEME_PALE_GREEN
+NameplateAssignmentBadge.HEIGHT = HEIGHT
+NameplateAssignmentBadge.GAP = GAP
+NameplateAssignmentBadge.NUMBER_FONT_SIZE = NUMBER_FONT_SIZE
+NameplateAssignmentBadge.NAME_FONT_SIZE = NAME_FONT_SIZE
+NameplateAssignmentBadge.NUMBER_COLOR = NUMBER_COLOR
+NameplateAssignmentBadge.MAX_NAME_WIDTH = MAX_NAME_WIDTH
+NameplateAssignmentBadge.SIDE_TOP = SIDE_TOP
+NameplateAssignmentBadge.SIDE_BOTTOM = SIDE_BOTTOM
+NameplateAssignmentBadge.SCHEME_GOLD = SCHEME_GOLD
+NameplateAssignmentBadge.SCHEME_PALE_GREEN = SCHEME_PALE_GREEN
 
 ---@param text string
 ---@return number
@@ -209,22 +209,22 @@ local function PrepareSlice(texture)
     end
 end
 
----Compact square-badge interrupt assignment chip. Does not receive mouse input.
+---Compact square-badge nameplate assignment chip. Does not receive mouse input.
 ---@param parent Frame|nil
 ---@param scheme "gold"|"pale_green"|nil
----@return InterruptIndicator
-function InterruptIndicator.Create(parent, scheme)
-    local frame = CreateFrame("Frame", nil, parent) --[[@as InterruptIndicator]]
+---@return NameplateAssignmentBadge
+function NameplateAssignmentBadge.Create(parent, scheme)
+    local frame = CreateFrame("Frame", nil, parent) --[[@as NameplateAssignmentBadge]]
     frame:EnableMouse(false)
     scheme = ResolveScheme(scheme)
 
     local badgeBorder = frame:CreateTexture(nil, "BACKGROUND")
     PrepareSlice(badgeBorder)
-    badgeBorder:SetTexture(Textures.INTERRUPT_INDICATOR_BADGE_BORDER)
+    badgeBorder:SetTexture(Textures.NAMEPLATE_ASSIGNMENT_BADGE_BORDER)
 
     local badgeBg = frame:CreateTexture(nil, "ARTWORK")
     PrepareSlice(badgeBg)
-    badgeBg:SetTexture(Textures.INTERRUPT_INDICATOR_BADGE_FILL)
+    badgeBg:SetTexture(Textures.NAMEPLATE_ASSIGNMENT_BADGE_FILL)
 
     local function ApplyScheme()
         badgeBorder:SetVertexColor(0, 0, 0, 0.95)
