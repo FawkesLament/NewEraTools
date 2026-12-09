@@ -228,3 +228,10 @@ function Player.OnChanged(callback)
         end)
     end
 end
+
+---Calls `handler` when the player's current target changes.
+---@param handler fun()
+---@return fun()  Unsubscribe.
+function Player.OnTargetChanged(handler)
+    return ns.Api.GameEvents.Listen("PLAYER_TARGET_CHANGED", handler)
+end

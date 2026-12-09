@@ -21,6 +21,7 @@ return function()
             { id = 105, name = "Restoration", role = "HEALER" },
         },
         changeCallbacks = {},
+        targetChangeCallbacks = {},
         releaseCount = 0,
     }
 
@@ -120,6 +121,23 @@ return function()
         table.insert(Player.changeCallbacks, callback)
     end
 
+    function Player.OnTargetChanged(callback)
+        table.insert(Player.targetChangeCallbacks, callback)
+        local removed = false
+        return function()
+            if removed then
+                return
+            end
+            removed = true
+            for index, candidate in ipairs(Player.targetChangeCallbacks) do
+                if candidate == callback then
+                    table.remove(Player.targetChangeCallbacks, index)
+                    return
+                end
+            end
+        end
+    end
+
     ---Test helper: replace the fake player's class / spec / role context.
     ---Nil fields are left alone. Use ClearContextForTests to represent a missing specialization.
     ---@param context { classFile: string|nil, specializationId: integer|nil, role: string|nil, specializations: table|nil }
@@ -157,6 +175,17 @@ return function()
     function Player.FireChanged()
         for _, callback in ipairs(Player.changeCallbacks) do
             callback()
+        end
+    end
+
+    function Player.FireTargetChanged()
+        local list = Player.targetChangeCallbacks
+        local snapshot = {}
+        for index = 1, #list do
+            snapshot[index] = list[index]
+        end
+        for index = 1, #snapshot do
+            snapshot[index]()
         end
     end
 

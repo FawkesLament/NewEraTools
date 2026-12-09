@@ -25,6 +25,8 @@ return function()
         bossMob = {},
         ---@type table<string, number|nil>
         levels = {},
+        ---@type table<string, number|nil>
+        powerTypes = {},
     }
 
     function Unit.GetFullName(name)
@@ -122,6 +124,7 @@ return function()
             Unit.bossMob[unit] = state.isBossMob == true
         end
         Unit.levels[unit] = state.level
+        Unit.powerTypes[unit] = state.powerType
     end
 
     function Unit.GetLevel(unit)
@@ -129,6 +132,13 @@ return function()
             return nil
         end
         return Unit.levels[unit]
+    end
+
+    function Unit.GetPowerType(unit)
+        if type(unit) ~= "string" or unit == "" then
+            return nil
+        end
+        return Unit.powerTypes[unit]
     end
 
     function Unit.GetGUID(unit)

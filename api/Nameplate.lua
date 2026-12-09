@@ -17,7 +17,7 @@ function Nameplate.GetFrame(unit)
     if IsSecret(unit) or type(unit) ~= "string" or unit == "" then
         return nil
     end
-    return C_NamePlate.GetNamePlateForUnit(unit)
+    return C_NamePlate.GetNamePlateForUnit(unit, false)
 end
 
 ---Whether `unit` is a plain Blizzard nameplate token (`nameplate1`, …). Secret tokens fail closed.
@@ -52,13 +52,13 @@ end
 ---Invokes `handler(unit, frame)` for every currently visible Blizzard nameplate.
 ---@param handler fun(unit: string, frame: Frame)
 function Nameplate.ForEachVisible(handler)
-    local plates = C_NamePlate.GetNamePlates()
+    local plates = C_NamePlate.GetNamePlates(false)
     if type(plates) ~= "table" then
         return
     end
     for i = 1, #plates do
         local frame = plates[i]
-        local unit = frame and frame.namePlateUnitToken
+        local unit = frame and (frame.namePlateUnitToken or (frame.UnitFrame and frame.UnitFrame.unit))
         if not IsSecret(unit) and type(unit) == "string" and unit ~= "" then
             handler(unit, frame)
         end

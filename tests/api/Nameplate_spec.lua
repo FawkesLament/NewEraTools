@@ -47,13 +47,16 @@ describe("Nameplate production", function()
     local framesByUnit
     local visiblePlates
     local savedCNamePlate
+    local getFrameCalls
 
     before_each(function()
         savedCNamePlate = C_NamePlate
         framesByUnit = {}
         visiblePlates = {}
+        getFrameCalls = {}
         C_NamePlate = {
-            GetNamePlateForUnit = function(unit)
+            GetNamePlateForUnit = function(unit, includeForbidden)
+                getFrameCalls[#getFrameCalls + 1] = { unit = unit, includeForbidden = includeForbidden }
                 return framesByUnit[unit]
             end,
             GetNamePlates = function()
@@ -98,6 +101,7 @@ describe("Nameplate production", function()
         local frame = { namePlateUnitToken = "nameplate1" }
         framesByUnit.nameplate1 = frame
         assert.equals(frame, Nameplate.GetFrame("nameplate1"))
+        assert.same({ { unit = "nameplate1", includeForbidden = false } }, getFrameCalls)
         assert.is_nil(Nameplate.GetFrame("nameplate2"))
         assert.is_nil(Nameplate.GetFrame(""))
         assert.is_nil(Nameplate.GetFrame(nil))

@@ -79,6 +79,8 @@ Assets.Textures = {
     LOW_HEALTH = "Interface\\FullScreenTextures\\LowHealth",
     -- Soft vertical flare used as a progress-bar playhead glow (tinted, ADD blend).
     CASTING_SPARK = "Interface\\CastingBar\\UI-CastingBar-Spark",
+    -- Horizontally and vertically feathered vertical beam (media/textures/soft_beam.tga).
+    SOFT_BEAM = MEDIA_PATH .. "textures\\soft_beam",
     -- Built-in status-bar fills (also listed in STATUS_BAR_TEXTURES for pickers).
     STATUS_BAR = "Interface\\TargetingFrame\\UI-StatusBar",
     RAID_BAR = "Interface\\RaidFrame\\Raid-Bar-Hp-Fill",

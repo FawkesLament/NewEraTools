@@ -54,6 +54,22 @@ function Internals.BindPadTestUi(ui)
     padTestUi = ui
 end
 
+---@type { StartCombat: fun(), StopCombat: fun() }
+local tailBeamUi = {
+    StartCombat = function() end,
+    StopCombat = function() end,
+}
+
+---TailBeam binds nameplate combat tracking after it loads. No-ops until then (logic-only tests).
+---@param ui { StartCombat: fun(), StopCombat: fun() }
+function Internals.BindTailBeam(ui)
+    tailBeamUi = ui
+end
+
+function Internals.StopTailLocatorCombat()
+    tailBeamUi.StopCombat()
+end
+
 local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 
 local VULNERABILITY_KEYS = {
@@ -580,6 +596,10 @@ Internals.Encounter:SetHandlers({
             return
         end
         NotifyEncounterChanged()
+        if Ulatek:IsTailLocatorEnabled() then
+            tailBeamUi.StartCombat()
+            pull.scope:Add(Internals.StopTailLocatorCombat)
+        end
         Internals.StartPull(pull)
     end,
     onPullEnd = function(pull)

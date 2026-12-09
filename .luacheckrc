@@ -120,6 +120,7 @@ local GAME_API = {
     "UnitIsGroupAssistant",
     "UnitIsGroupLeader",
     "UnitName",
+    "UnitPowerType",
     "issecret",
     "issecretvalue",
     "issecure",

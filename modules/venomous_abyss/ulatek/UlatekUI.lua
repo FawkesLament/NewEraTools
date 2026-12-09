@@ -4,6 +4,7 @@ local Internals = ns.Modules.Internals("Ulatek")
 local L = ns.L
 local Assets = ns.Assets
 local Checkbox = ns.Checkbox
+local ColorSwatch = ns.ColorSwatch
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
@@ -18,6 +19,7 @@ local Spacing = Assets.Spacing
 
 local Ulatek = ns.Modules.Get("Ulatek")
 local Map = Internals.Map
+local TailBeam = Internals.TailBeam
 local Timeline = Internals.Timeline
 local WavesCustomDrawer = Internals.WavesCustomDrawer
 local Window = Internals.Window
@@ -67,6 +69,9 @@ local reminderSection
 local reminderBody
 local wavesDrawerGap
 local wavesDrawerRow
+local tailLocatorHeaderActions
+local tailLocatorResetButton
+local tailLocatorPreviewButton
 
 ---@param holder Frame
 ---@param texture Texture
@@ -283,6 +288,32 @@ local function UpdateResetButton()
     end
     resetButton:SetShown(not Ulatek:IsDefaultCornerMarkers())
     LayoutMarkersHeaderActions()
+end
+
+local function SyncTailLocatorPreviewButton()
+    if not tailLocatorPreviewButton then
+        return
+    end
+    tailLocatorPreviewButton:SetText(
+        TailBeam.IsPreviewing() and L.ULATEK_TAIL_LOCATOR_STOP_PREVIEW or L.ULATEK_TAIL_LOCATOR_PREVIEW
+    )
+    tailLocatorPreviewButton:SetSize(
+        math.max(tailLocatorPreviewButton:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),
+        Sizes.CONTROL_HEIGHT
+    )
+    if tailLocatorHeaderActions and tailLocatorResetButton then
+        tailLocatorHeaderActions:SetWidth(
+            tailLocatorResetButton:GetWidth() + Spacing.MEDIUM + tailLocatorPreviewButton:GetWidth()
+        )
+    end
+end
+
+local function StopTailLocatorPreview()
+    if TailBeam.IsPreviewing() then
+        TailBeam.Stop()
+    else
+        SyncTailLocatorPreviewButton()
+    end
 end
 
 local function SyncPanelContentHeight()
@@ -522,6 +553,117 @@ local function BuildContent(content)
 
     reminderSection:SetContentHeight(reminderBody:GetHeight())
     reminderSection:RefreshContentInteractive()
+
+    local tailLocatorSection = FeatureSection.Create(body, {
+        title = L.ULATEK_SECTION_TAIL_LOCATOR,
+        divider = true,
+        enabled = Ulatek:IsTailLocatorEnabled(),
+        onEnabledChanged = function(enabled)
+            Ulatek:SetTailLocatorEnabled(enabled)
+            if not enabled then
+                StopTailLocatorPreview()
+            else
+                SyncTailLocatorPreviewButton()
+            end
+        end,
+    })
+    local tailColorSwatch
+    local tailWidthSlider
+
+    tailLocatorHeaderActions = CreateFrame("Frame", nil, tailLocatorSection)
+    tailLocatorHeaderActions:SetHeight(Sizes.CONTROL_HEIGHT)
+
+    tailLocatorPreviewButton = Widgets.CreateButton(tailLocatorHeaderActions, L.ULATEK_TAIL_LOCATOR_PREVIEW, function()
+        if not Ulatek:IsTailLocatorEnabled() then
+            return
+        end
+        if TailBeam.IsPreviewing() then
+            StopTailLocatorPreview()
+        else
+            TailBeam.Start("target")
+            SyncTailLocatorPreviewButton()
+        end
+    end)
+    Widgets.AttachTooltip(tailLocatorPreviewButton, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.ULATEK_TAIL_LOCATOR_PREVIEW_TOOLTIP)
+    end)
+
+    tailLocatorResetButton = Widgets.CreateTextButton(tailLocatorHeaderActions, L.ULATEK_TAIL_LOCATOR_RESET, function()
+        if not Ulatek:IsTailLocatorEnabled() then
+            return
+        end
+        Ulatek:ResetTailLocatorAppearance()
+        if tailColorSwatch then
+            tailColorSwatch:SetColor(Ulatek:GetTailLocatorColor())
+        end
+        if tailWidthSlider then
+            tailWidthSlider:SetValue(Ulatek:GetTailLocatorWidth())
+        end
+        TailBeam.ApplyAppearance()
+    end)
+
+    tailLocatorPreviewButton:SetPoint("RIGHT", tailLocatorHeaderActions, "RIGHT")
+    tailLocatorResetButton:SetPoint("RIGHT", tailLocatorPreviewButton, "LEFT", -Spacing.MEDIUM, 0)
+    function tailLocatorHeaderActions:SetEnabled(isEnabled)
+        tailLocatorResetButton:SetEnabled(isEnabled)
+        tailLocatorPreviewButton:SetEnabled(isEnabled)
+        self:SetAlpha(1)
+    end
+    tailLocatorSection:SetHeaderAction(tailLocatorHeaderActions)
+    TailBeam.SetOnPreviewStopped(SyncTailLocatorPreviewButton)
+    SyncTailLocatorPreviewButton()
+
+    local tailLocatorHint =
+        Widgets.CreateLabel(tailLocatorSection.titleLabel:GetParent(), Fonts.SMALL_MUTED, L.ULATEK_TAIL_LOCATOR_HINT)
+    tailLocatorHint:SetJustifyH("LEFT")
+    tailLocatorHint:SetWordWrap(false)
+    tailLocatorHint:SetPoint("LEFT", tailLocatorSection.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
+    tailLocatorHint:SetPoint("RIGHT", tailLocatorHeaderActions, "LEFT", -Spacing.MEDIUM, 0)
+
+    local tailLocatorBody = Layout.Stack(tailLocatorSection.content, { paddingY = Spacing.SMALL, spacing = 0 })
+    local tailAppearanceRow = tailLocatorBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
+    local tailColorCell, tailWidthCell = Layout.SplitRow(tailAppearanceRow, Spacing.MEDIUM)
+
+    local tailColorLabel = Widgets.CreateLabel(tailColorCell, Fonts.BODY, L.ULATEK_TAIL_LOCATOR_COLOR)
+    tailColorLabel:SetJustifyH("LEFT")
+    tailColorSwatch = ColorSwatch.Create(tailColorCell, Ulatek:GetTailLocatorColor(), function(color)
+        if not Ulatek:IsTailLocatorEnabled() then
+            tailColorSwatch:SetColor(Ulatek:GetTailLocatorColor())
+            return
+        end
+        Ulatek:SetTailLocatorColor(color)
+        tailColorSwatch:SetColor(Ulatek:GetTailLocatorColor())
+        TailBeam.ApplyAppearance()
+    end)
+    Layout.Row(tailColorCell, { tailColorLabel, tailColorSwatch }, Spacing.LARGE)
+
+    local tailWidthLabel = Widgets.CreateLabel(tailWidthCell, Fonts.BODY, L.ULATEK_TAIL_LOCATOR_WIDTH)
+    tailWidthSlider = Slider.Create(
+        tailWidthCell,
+        Ulatek.TAIL_LOCATOR_WIDTH_MIN,
+        Ulatek.TAIL_LOCATOR_WIDTH_MAX,
+        Ulatek.TAIL_LOCATOR_WIDTH_STEP,
+        { percentage = true }
+    )
+    tailWidthSlider:SetValue(Ulatek:GetTailLocatorWidth())
+    tailWidthSlider:SetScript("OnValueChanged", function(_, rawValue)
+        if not Ulatek:IsTailLocatorEnabled() then
+            return
+        end
+        Ulatek:SetTailLocatorWidth(rawValue)
+        TailBeam.ApplyAppearance()
+    end)
+    Layout.PlaceSlider(tailWidthCell, tailWidthLabel, tailWidthSlider)
+
+    tailLocatorSection:SetContentHeight(tailLocatorBody:GetHeight())
+    tailLocatorSection:RefreshContentInteractive()
+
+    -- Collapse hides this page; only closing the settings window should end previews.
+    local getFrame = ns.MainPanel and ns.MainPanel.GetFrame
+    local mainPanel = getFrame and ns.MainPanel:GetFrame()
+    if mainPanel then
+        mainPanel:HookScript("OnHide", StopTailLocatorPreview)
+    end
 
     local markersSection = FeatureSection.Create(body, {
         title = L.ULATEK_SECTION_MARKERS,

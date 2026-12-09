@@ -132,6 +132,23 @@ function Unit.GetLevel(unit)
     return level
 end
 
+---Primary power type enum (e.g. 1 = Rage, 3 = Energy), or nil when missing or secret.
+---@param unit string
+---@return number|nil
+function Unit.GetPowerType(unit)
+    if IsSecret(unit) then
+        return nil
+    end
+    if type(unit) ~= "string" or unit == "" then
+        return nil
+    end
+    local powerType = UnitPowerType(unit)
+    if IsSecret(powerType) or type(powerType) ~= "number" then
+        return nil
+    end
+    return powerType
+end
+
 ---@param unit string  A unit token, e.g. "player" or "raid3".
 ---@return string|nil
 function Unit.GetGUID(unit)

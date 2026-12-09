@@ -42,6 +42,12 @@ local CAUSTIC_WAVE_CUSTOM_SLOTS = {
 -- Stable AddonCheck provider id; version is owned by AddonCheck, not this snapshot.
 local ADDON_CHECK_MODULE_ID = "Ulatek"
 
+local TAIL_LOCATOR_COLOR_DEFAULT = { r = 0.95, g = 0.05, b = 0.85 }
+local TAIL_LOCATOR_WIDTH_MIN = 0.5
+local TAIL_LOCATOR_WIDTH_MAX = 2
+local TAIL_LOCATOR_WIDTH_STEP = 0.1
+local TAIL_LOCATOR_WIDTH_DEFAULT = 1
+
 -- Ulatek, the eighth boss of The Venomous Abyss.
 -- There is no module-wide enable. Each reminder keeps its own saved settings.
 
@@ -72,6 +78,9 @@ local ADDON_CHECK_MODULE_ID = "Ulatek"
 ---@field tacticalPadScale number
 ---@field tacticalPadTestRate number
 ---@field autoRelease boolean
+---@field tailLocator boolean
+---@field tailLocatorColor { r: number, g: number, b: number }
+---@field tailLocatorWidth number
 
 ---@class Ulatek: Module
 ---@field db UlatekSettings
@@ -121,6 +130,16 @@ local Ulatek = ns.Modules.New("Ulatek", {
         tacticalPadTestRate = PAD_TEST_RATE_DEFAULT,
         -- When true, release spirit shortly after this boss's encounter ends.
         autoRelease = true,
+        -- When true, the tail locator feature is enabled.
+        tailLocator = false,
+        -- RGB tint for the tail locator beam and reticle.
+        tailLocatorColor = {
+            r = TAIL_LOCATOR_COLOR_DEFAULT.r,
+            g = TAIL_LOCATOR_COLOR_DEFAULT.g,
+            b = TAIL_LOCATOR_COLOR_DEFAULT.b,
+        },
+        -- Horizontal width multiplier for the tail locator beam (0.5..2.0).
+        tailLocatorWidth = TAIL_LOCATOR_WIDTH_DEFAULT,
     },
 })
 
@@ -138,6 +157,9 @@ Ulatek.P25_SOAK_C = P25_SOAK_C
 Ulatek.CAUSTIC_WAVE_CUSTOM_SLOTS = CAUSTIC_WAVE_CUSTOM_SLOT_IDS
 Ulatek.CAUSTIC_WAVE_CUSTOM_MAX_LETTERS = CAUSTIC_WAVE_CUSTOM_MAX_LETTERS
 Ulatek.ADDON_CHECK_MODULE_ID = ADDON_CHECK_MODULE_ID
+Ulatek.TAIL_LOCATOR_WIDTH_MIN = TAIL_LOCATOR_WIDTH_MIN
+Ulatek.TAIL_LOCATOR_WIDTH_MAX = TAIL_LOCATOR_WIDTH_MAX
+Ulatek.TAIL_LOCATOR_WIDTH_STEP = TAIL_LOCATOR_WIDTH_STEP
 
 ns.RaidRole.Attach(Ulatek)
 
@@ -220,6 +242,40 @@ local function SanitizeCausticWaveCustom(settings)
     return custom
 end
 
+---@param value any
+---@param fallback number
+---@return number
+local function SanitizeChannel(value, fallback)
+    local n = tonumber(value)
+    if not n or n ~= n then
+        return fallback
+    end
+    if n < 0 then
+        return 0
+    end
+    if n > 1 then
+        return 1
+    end
+    return n
+end
+
+---@param color any
+---@return { r: number, g: number, b: number }
+local function SanitizeTailLocatorColor(color)
+    if type(color) ~= "table" then
+        return {
+            r = TAIL_LOCATOR_COLOR_DEFAULT.r,
+            g = TAIL_LOCATOR_COLOR_DEFAULT.g,
+            b = TAIL_LOCATOR_COLOR_DEFAULT.b,
+        }
+    end
+    return {
+        r = SanitizeChannel(color.r, TAIL_LOCATOR_COLOR_DEFAULT.r),
+        g = SanitizeChannel(color.g, TAIL_LOCATOR_COLOR_DEFAULT.g),
+        b = SanitizeChannel(color.b, TAIL_LOCATOR_COLOR_DEFAULT.b),
+    }
+end
+
 ---@param key string
 ---@return boolean
 local function ReminderEnabled(key)
@@ -263,6 +319,14 @@ function Ulatek:OnInit()
     if type(self.db.autoRelease) ~= "boolean" then
         self.db.autoRelease = true
     end
+    self.db.tailLocator = self.db.tailLocator == true
+    self.db.tailLocatorColor = SanitizeTailLocatorColor(self.db.tailLocatorColor)
+    self.db.tailLocatorWidth = Util.Snap(
+        tonumber(self.db.tailLocatorWidth) or TAIL_LOCATOR_WIDTH_DEFAULT,
+        TAIL_LOCATOR_WIDTH_MIN,
+        TAIL_LOCATOR_WIDTH_MAX,
+        TAIL_LOCATOR_WIDTH_STEP
+    )
     -- Raid members must answer config checks; register regardless of UI, role, or encounter.
     ns.AddonCheck.Register(ADDON_CHECK_MODULE_ID, function()
         return Ulatek:GetAddonCheckConfig()
@@ -433,4 +497,59 @@ function Ulatek:SetAutoReleaseEnabled(enabled)
     if not enabled then
         Internals.CancelPendingAutoRelease()
     end
+end
+
+---@return boolean
+function Ulatek:IsTailLocatorEnabled()
+    return self.db.tailLocator == true
+end
+
+---@param enabled boolean
+function Ulatek:SetTailLocatorEnabled(enabled)
+    enabled = enabled == true
+    if self.db.tailLocator == enabled then
+        return
+    end
+    self.db.tailLocator = enabled
+    if not enabled then
+        Internals.StopTailLocatorCombat()
+    end
+end
+
+---@return { r: number, g: number, b: number }
+function Ulatek:GetTailLocatorColor()
+    return self.db.tailLocatorColor
+end
+
+---@param color { r: number, g: number, b: number }
+function Ulatek:SetTailLocatorColor(color)
+    assert(type(color) == "table", "Bad tail locator color")
+    self.db.tailLocatorColor = SanitizeTailLocatorColor(color)
+end
+
+---@return number
+function Ulatek:GetTailLocatorWidth()
+    return Util.Snap(
+        self.db.tailLocatorWidth,
+        TAIL_LOCATOR_WIDTH_MIN,
+        TAIL_LOCATOR_WIDTH_MAX,
+        TAIL_LOCATOR_WIDTH_STEP
+    )
+end
+
+---@param width number
+function Ulatek:SetTailLocatorWidth(width)
+    assert(type(width) == "number", "Bad tail locator width")
+    self.db.tailLocatorWidth = Util.Snap(
+        width,
+        TAIL_LOCATOR_WIDTH_MIN,
+        TAIL_LOCATOR_WIDTH_MAX,
+        TAIL_LOCATOR_WIDTH_STEP
+    )
+end
+
+---Resets the tail locator beam color and width to defaults.
+function Ulatek:ResetTailLocatorAppearance()
+    self.db.tailLocatorColor = SanitizeTailLocatorColor(nil)
+    self.db.tailLocatorWidth = TAIL_LOCATOR_WIDTH_DEFAULT
 end
