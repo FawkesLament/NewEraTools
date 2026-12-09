@@ -109,7 +109,7 @@ end
 ---@return string
 function Labels.MemberViewEmptyText(chain, inRaid)
     if not inRaid then
-        return L.TWIN_FANGS_INTERRUPT_NOT_IN_RAID
+        return L.COMMON_NOT_IN_RAID
     end
     if Chain.HasAssignments(chain) then
         return L.TWIN_FANGS_INTERRUPT_NO_ASSIGNMENT

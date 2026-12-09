@@ -18,9 +18,9 @@ local AuraTracker = ns.Modules.Get("AuraTracker")
 local SPELL_ID_DIGITS = 9
 
 local ROLE_LABELS = {
-    TANK = L.AURA_TRACKER_ROLE_TANK,
-    HEALER = L.AURA_TRACKER_ROLE_HEALER,
-    DAMAGER = L.AURA_TRACKER_ROLE_DAMAGER,
+    TANK = L.ROLE_TANK,
+    HEALER = L.ROLE_HEALER,
+    DAMAGER = L.ROLE_DAMAGER,
 }
 
 ---@class AuraTrackerUI

@@ -193,7 +193,7 @@ local function BuildContent(content)
     formatControl:SetSelected(CombatTimer:GetFormat())
     Layout.Row(formatCell, { formatLabel, formatControl }, Spacing.LARGE)
 
-    local scaleLabel = Widgets.CreateLabel(scaleCell, Fonts.BODY, L.COMBAT_TIMER_SCALE)
+    local scaleLabel = Widgets.CreateLabel(scaleCell, Fonts.BODY, L.COMMON_SCALE)
     scaleLabel:SetJustifyH("LEFT")
     local scaleSlider = Slider.Create(
         scaleCell,

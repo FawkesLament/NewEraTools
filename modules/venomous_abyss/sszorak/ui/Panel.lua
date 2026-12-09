@@ -388,7 +388,7 @@ local function BuildMapContent(content)
             end
         end,
     })
-    pageTestButton = Widgets.CreateButton(basicSection, L.SSZORAK_START_TEST, Window.StartPreview)
+    pageTestButton = Widgets.CreateButton(basicSection, L.COMMON_START_TEST, Window.StartPreview)
     basicSection:SetHeaderAction(pageTestButton)
     basicBody = Layout.Stack(basicSection.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
 
@@ -560,10 +560,10 @@ local function BuildMapContent(content)
     })
     local headerActions = CreateFrame("Frame", nil, markersSection)
     headerActions:SetHeight(Sizes.CONTROL_HEIGHT)
-    syncButton = Widgets.CreateButton(headerActions, L.SSZORAK_BROADCAST, function()
+    syncButton = Widgets.CreateButton(headerActions, L.COMMON_SYNC_TO_RAID, function()
         Sszorak:BroadcastEdgeMarkers()
     end, "accent")
-    resetButton = Widgets.CreateTextButton(headerActions, L.SSZORAK_MARKERS_RESET, function()
+    resetButton = Widgets.CreateTextButton(headerActions, L.COMMON_RESTORE_DEFAULTS, function()
         Sszorak:ResetEdgeMarkers()
     end)
     syncButton:SetPoint("RIGHT", headerActions, "RIGHT")
@@ -624,7 +624,7 @@ local function Build(container)
     mapSection = container
     pageHeader = BossPanelHeader.Create(container, {
         editLayout = {
-            label = L.SSZORAK_EDIT_POSITION,
+            label = L.LAYOUT_EDIT_BOSS,
             onClick = BeginEditPosition,
         },
         addonCheck = {
@@ -650,7 +650,7 @@ end
 function Sszorak:OnEnable()
     LayoutEditor.RegisterScope({
         id = SCOPE_ID,
-        label = L.SSZORAK_LAYOUT_SCOPE,
+        label = L.LAYOUT_EDIT_SCOPE_BOSS:format(L.SSZORAK_TITLE),
         order = 5,
         elementIds = { Window.LAYOUT_ID, ns.Callout.LAYOUT_ID },
         prepare = function()

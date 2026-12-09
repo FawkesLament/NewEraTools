@@ -21,9 +21,9 @@ local ROLE_ALL = "ALL"
 
 local ROLE_LABELS = {
     ALL = L.RAID_LOTTERY_ROLE_ALL,
-    DAMAGER = L.RAID_LOTTERY_ROLE_DAMAGER,
-    HEALER = L.RAID_LOTTERY_ROLE_HEALER,
-    TANK = L.RAID_LOTTERY_ROLE_TANK,
+    DAMAGER = L.ROLE_DAMAGER,
+    HEALER = L.ROLE_HEALER,
+    TANK = L.ROLE_TANK,
 }
 
 ---@class RaidLottery: Module
@@ -229,7 +229,7 @@ end
 ---@return string|nil  Why the player can't use this feature, or nil if they can.
 function RaidLottery:GetAccessBlockedReason()
     if not Group.GetRaidChatType() then
-        return L.RAID_LOTTERY_BLOCKED_NOT_IN_RAID
+        return L.COMMON_NOT_IN_RAID
     end
     if not Group.IsPlayerRaidLeaderOrAssistant() then
         return L.RAID_LOTTERY_BLOCKED_NOT_LEADER

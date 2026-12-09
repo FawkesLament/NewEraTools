@@ -8,9 +8,9 @@ local L = ns.L
 local AuraTracker = ns.Modules.Get("AuraTracker")
 
 local ROLE_LABELS = {
-    TANK = L.AURA_TRACKER_ROLE_TANK,
-    HEALER = L.AURA_TRACKER_ROLE_HEALER,
-    DAMAGER = L.AURA_TRACKER_ROLE_DAMAGER,
+    TANK = L.ROLE_TANK,
+    HEALER = L.ROLE_HEALER,
+    DAMAGER = L.ROLE_DAMAGER,
 }
 
 ---Display label: resolved spell name, else spell ID, else a generic untitled label.

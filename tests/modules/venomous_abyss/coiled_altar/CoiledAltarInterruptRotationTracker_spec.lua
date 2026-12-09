@@ -372,7 +372,7 @@ describe("CoiledAltar InterruptRotationTracker", function()
         LoadPanel()
         local scope = scopes.coiled_altar
         local binding = InterruptRotationTracker()
-        assert.equals(L.COILED_ALTAR_LAYOUT_SCOPE, scope.label)
+        assert.equals(L.LAYOUT_EDIT_SCOPE_BOSS:format(L.COILED_ALTAR_TITLE), scope.label)
         assert.same({
             ns.Callout.LAYOUT_ID,
             binding.LAYOUT_ID,

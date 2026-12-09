@@ -116,7 +116,7 @@ local function RowFromSlot(slot, roster, playerName, index)
     end
     return {
         slot = label,
-        text = L.COILED_ALTAR_INTERRUPT_SLOT_EMPTY,
+        text = L.COMMON_UNASSIGNED,
         highlight = false,
         slotColor = Colors.TEXT_MUTED,
         textColor = Colors.TEXT_MUTED,
@@ -235,7 +235,7 @@ local function ApplyRow(row, data)
         row.highlight:Show()
         row.accent:SetColorTexture(accent.r, accent.g, accent.b, ACCENT_ALPHA)
         row.accent:Show()
-        row.you:SetText(L.COILED_ALTAR_INTERRUPT_YOU)
+        row.you:SetText(L.COMMON_YOU)
         row.you:SetTextColor(Widgets.UnpackColor(accent))
     else
         row.highlight:Hide()

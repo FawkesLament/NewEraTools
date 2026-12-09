@@ -347,7 +347,7 @@ describe("TwinFangs InterruptRotationTracker", function()
         local def = registered[binding.LAYOUT_ID]
         assert.equals("TwinFangs:interrupt", binding.LAYOUT_ID)
         assert.is_true(def.global)
-        assert.equals(L.TWIN_FANGS_INTERRUPT_STATUS_TITLE, def.label)
+        assert.equals(L.INTERRUPT_CHAIN_HUD_PREVIEW_LABEL, def.label)
         assert.is_true(def.isEnabled(ns.LayoutEditor.COMMON_SCOPE_ID))
         assert.is_false(def.isEnabled("twin_fangs"))
         assert.is_false(hud.shown)
@@ -401,7 +401,7 @@ describe("TwinFangs InterruptRotationTracker", function()
         LoadPanel()
         local scope = scopes.twin_fangs
         local binding = InterruptRotationTracker()
-        assert.equals(L.TWIN_FANGS_LAYOUT_SCOPE, scope.label)
+        assert.equals(L.LAYOUT_EDIT_SCOPE_BOSS:format(L.TWIN_FANGS_TITLE), scope.label)
         assert.same({
             ns.Callout.LAYOUT_ID,
             binding.LAYOUT_ID,

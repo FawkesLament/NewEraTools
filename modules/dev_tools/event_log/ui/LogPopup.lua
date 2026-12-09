@@ -119,7 +119,7 @@ local function Ensure()
     window:SetFrameStrata("DIALOG")
     table.insert(UISpecialFrames, window:GetName())
 
-    local title = Widgets.CreateLabel(window.header, Fonts.TITLE, L.EVENT_LOG_VIEW_WINDOW)
+    local title = Widgets.CreateLabel(window.header, Fonts.TITLE, L.EVENT_LOG_TITLE)
     title:SetJustifyH("LEFT")
     title:SetPoint("LEFT", window.header, "LEFT", Sizes.FLOATING_HEADER_PAD, 0)
     if window.closeButton then

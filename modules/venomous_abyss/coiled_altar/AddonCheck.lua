@@ -198,8 +198,8 @@ function CoiledAltar.FormatAddonCheckAssignment(value)
     if IsMismatch(value) then
         return string.format(
             L.COILED_ALTAR_ADDONCHECK_MISMATCH,
-            CoiledAltar.FormatAddonCheckAssignment(value.expected) or L.COILED_ALTAR_ADDONCHECK_UNASSIGNED,
-            CoiledAltar.FormatAddonCheckAssignment(value.reported) or L.COILED_ALTAR_ADDONCHECK_UNASSIGNED
+            CoiledAltar.FormatAddonCheckAssignment(value.expected) or L.COMMON_UNASSIGNED,
+            CoiledAltar.FormatAddonCheckAssignment(value.reported) or L.COMMON_UNASSIGNED
         )
     end
     local list = NormalizeAssignments(value)
@@ -207,13 +207,13 @@ function CoiledAltar.FormatAddonCheckAssignment(value)
         return nil
     end
     if #list == 0 then
-        return L.COILED_ALTAR_ADDONCHECK_UNASSIGNED
+        return L.COMMON_UNASSIGNED
     end
     local slots = {}
     for index = 1, #list do
         slots[#slots + 1] = tostring(list[index].slot)
     end
-    return table.concat(slots, L.COILED_ALTAR_ADDONCHECK_SLOT_JOIN)
+    return table.concat(slots, L.COMMON_LIST_JOIN)
 end
 
 ---@param value any

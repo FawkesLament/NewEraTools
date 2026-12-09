@@ -41,7 +41,7 @@ local function BuildContent(content)
 
     pageHeader = BossPanelHeader.Create(content, {
         editLayout = {
-            label = L.TWIN_FANGS_EDIT_POSITION,
+            label = L.LAYOUT_EDIT_BOSS,
             scopeId = SCOPE_ID,
         },
         addonCheck = {
@@ -87,9 +87,9 @@ local function BuildContent(content)
     groupLabel:SetJustifyH("LEFT")
     local groupControl
     groupControl = Widgets.CreateSegmentedControl(groupCell, {
-        { value = Schema.GROUP_LEFT, text = L.TWIN_FANGS_SOAK_GROUP_LEFT },
+        { value = Schema.GROUP_LEFT, text = L.COMMON_LEFT },
         { value = Schema.GROUP_MIDDLE, text = L.TWIN_FANGS_SOAK_GROUP_MIDDLE },
-        { value = Schema.GROUP_RIGHT, text = L.TWIN_FANGS_SOAK_GROUP_RIGHT },
+        { value = Schema.GROUP_RIGHT, text = L.COMMON_RIGHT },
     }, function(group)
         if not TwinFangs:IsSoakReminderEnabled() then
             return
@@ -133,7 +133,7 @@ local function BuildContent(content)
             end
         end,
     })
-    local testButton = Widgets.CreateButton(interrupt, L.TWIN_FANGS_TEST_INTERRUPT_STATUS, function()
+    local testButton = Widgets.CreateButton(interrupt, L.COMMON_START_TEST, function()
         if not TwinFangs:IsInterruptReminderEnabled() then
             return
         end
@@ -148,7 +148,7 @@ local function BuildContent(content)
     end
     Widgets.AttachTooltip(testButton, "ANCHOR_TOP", function(tooltip)
         if not ns.Api.Group.IsInRaid() and not TwinFangs:IsInterruptStatusTestMode() then
-            tooltip:SetText(L.TWIN_FANGS_INTERRUPT_NOT_IN_RAID)
+            tooltip:SetText(L.COMMON_NOT_IN_RAID)
         end
     end)
     local LayoutInterruptHeader
@@ -156,7 +156,7 @@ local function BuildContent(content)
         testButton:SetEnabled(TwinFangs:IsInterruptReminderEnabled())
         testButton:SetText(
             TwinFangs:IsInterruptStatusTestMode() and L.TWIN_FANGS_STOP_TEST_INTERRUPT_STATUS
-                or L.TWIN_FANGS_TEST_INTERRUPT_STATUS
+                or L.COMMON_START_TEST
         )
         if LayoutInterruptHeader then
             LayoutInterruptHeader(Internals.InterruptChain.CanEdit())
@@ -277,7 +277,7 @@ local function BuildContent(content)
     })
     local hintHeaderActions = CreateFrame("Frame", nil, hint)
     hintHeaderActions:SetHeight(Sizes.CONTROL_HEIGHT)
-    local previewButton = Widgets.CreateButton(hintHeaderActions, L.TWIN_FANGS_PREVIEW_NAMEPLATE, function()
+    local previewButton = Widgets.CreateButton(hintHeaderActions, L.COMMON_PREVIEW, function()
         if not TwinFangs:IsNameplateHintEnabled() then
             return
         end
@@ -297,8 +297,8 @@ local function BuildContent(content)
     local function SyncPreviewButton()
         previewButton:SetEnabled(TwinFangs:IsNameplateHintEnabled())
         previewButton:SetText(
-            TwinFangs:IsNameplateHintPreviewing() and L.TWIN_FANGS_STOP_PREVIEW_NAMEPLATE
-                or L.TWIN_FANGS_PREVIEW_NAMEPLATE
+            TwinFangs:IsNameplateHintPreviewing() and L.COMMON_END_PREVIEW
+                or L.COMMON_PREVIEW
         )
         previewButton:SetSize(
             math.max(previewButton:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),
@@ -332,14 +332,14 @@ local function BuildContent(content)
     local positionSizeRow = hintBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local positionCell, sizeCell = Layout.SplitRow(positionSizeRow, Spacing.MEDIUM)
 
-    local positionLabel = Widgets.CreateLabel(positionCell, Fonts.BODY, L.TWIN_FANGS_NAMEPLATE_HINT_POSITION)
+    local positionLabel = Widgets.CreateLabel(positionCell, Fonts.BODY, L.COMMON_DISPLAY_POSITION)
     positionLabel:SetJustifyH("LEFT")
     local positionControl
     positionControl = Widgets.CreateSegmentedControl(positionCell, {
-        { value = Schema.SIDE_LEFT, text = L.TWIN_FANGS_NAMEPLATE_HINT_SIDE_LEFT },
-        { value = Schema.SIDE_RIGHT, text = L.TWIN_FANGS_NAMEPLATE_HINT_SIDE_RIGHT },
-        { value = Schema.SIDE_TOP, text = L.TWIN_FANGS_NAMEPLATE_HINT_SIDE_TOP },
-        { value = Schema.SIDE_BOTTOM, text = L.TWIN_FANGS_NAMEPLATE_HINT_SIDE_BOTTOM },
+        { value = Schema.SIDE_LEFT, text = L.COMMON_LEFT },
+        { value = Schema.SIDE_RIGHT, text = L.COMMON_RIGHT },
+        { value = Schema.SIDE_TOP, text = L.COMMON_TOP },
+        { value = Schema.SIDE_BOTTOM, text = L.COMMON_BOTTOM },
     }, function(side)
         if not TwinFangs:IsNameplateHintEnabled() then
             return
@@ -364,7 +364,7 @@ local function BuildContent(content)
 
     local offsetRow = hintBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local offsetXCell, offsetYCell = Layout.SplitRow(offsetRow, Spacing.MEDIUM)
-    local offsetXLabel = Widgets.CreateLabel(offsetXCell, Fonts.BODY, L.TWIN_FANGS_NAMEPLATE_HINT_OFFSET_X)
+    local offsetXLabel = Widgets.CreateLabel(offsetXCell, Fonts.BODY, L.COMMON_OFFSET_X)
     offsetXLabel:SetJustifyH("LEFT")
     local offsetXStepper
     offsetXStepper = NumberStepper.Create(
@@ -383,7 +383,7 @@ local function BuildContent(content)
     offsetXStepper:SetValue(TwinFangs:GetNameplateHintOffsetX())
     Layout.Row(offsetXCell, { offsetXLabel, offsetXStepper }, Spacing.LARGE)
 
-    local offsetYLabel = Widgets.CreateLabel(offsetYCell, Fonts.BODY, L.TWIN_FANGS_NAMEPLATE_HINT_OFFSET_Y)
+    local offsetYLabel = Widgets.CreateLabel(offsetYCell, Fonts.BODY, L.COMMON_OFFSET_Y)
     offsetYLabel:SetJustifyH("LEFT")
     local offsetYStepper
     offsetYStepper = NumberStepper.Create(
@@ -427,7 +427,7 @@ local function BuildContent(content)
     local fontRow = advancedBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local fontCell, fontSizeCell = Layout.SplitRow(fontRow, Spacing.MEDIUM)
     local fontDropdown
-    fontDropdown = Dropdown.CreateFont(fontCell, L.TWIN_FANGS_NAMEPLATE_HINT_FONT, function(font)
+    fontDropdown = Dropdown.CreateFont(fontCell, L.COMMON_FONT, function(font)
         if not TwinFangs:IsNameplateHintEnabled() then
             return
         end
@@ -436,7 +436,7 @@ local function BuildContent(content)
     end)
     fontDropdown:SetSelected(TwinFangs:GetNameplateHintFont())
 
-    local fontSizeLabel = Widgets.CreateLabel(fontSizeCell, Fonts.BODY, L.TWIN_FANGS_NAMEPLATE_HINT_FONT_SIZE)
+    local fontSizeLabel = Widgets.CreateLabel(fontSizeCell, Fonts.BODY, L.COMMON_FONT_SIZE)
     fontSizeLabel:SetJustifyH("LEFT")
     local fontSizeSlider =
         Slider.Create(fontSizeCell, Schema.FONT_SIZE_MIN, Schema.FONT_SIZE_MAX, Schema.FONT_SIZE_STEP)
@@ -464,7 +464,7 @@ local function BuildContent(content)
     Layout.Row(fontColorRow, { fontColorLabel, fontColorSwatch }, Spacing.LARGE)
     advanced:SetContentHeight(advancedBody:GetHeight())
 
-    local resetButton = Widgets.CreateTextButton(hintHeaderActions, L.TWIN_FANGS_NAMEPLATE_HINT_RESET, function()
+    local resetButton = Widgets.CreateTextButton(hintHeaderActions, L.COMMON_RESTORE_DEFAULTS, function()
         if not TwinFangs:IsNameplateHintEnabled() then
             return
         end
@@ -553,7 +553,7 @@ local function BuildContent(content)
 
     local venomHeaderActions = CreateFrame("Frame", nil, venom)
     venomHeaderActions:SetHeight(Sizes.CONTROL_HEIGHT)
-    local venomResetButton = Widgets.CreateTextButton(venomHeaderActions, L.TWIN_FANGS_VENOM_ROSTER_RESET, function()
+    local venomResetButton = Widgets.CreateTextButton(venomHeaderActions, L.COMMON_RESTORE_DEFAULTS, function()
         if not TwinFangs:IsVenomRosterEnabled() then
             return
         end
@@ -586,7 +586,7 @@ end
 function TwinFangs:OnEnable()
     LayoutEditor.RegisterScope({
         id = SCOPE_ID,
-        label = L.TWIN_FANGS_LAYOUT_SCOPE,
+        label = L.LAYOUT_EDIT_SCOPE_BOSS:format(L.TWIN_FANGS_TITLE),
         order = 6,
         elementIds = {
             ns.Callout.LAYOUT_ID,

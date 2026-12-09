@@ -668,7 +668,7 @@ end
 ---@return string
 local function AutoAssignReasonText(reason)
     if reason == "not_in_raid" then
-        return L.TWIN_FANGS_INTERRUPT_AUTO_ASSIGN_NOT_IN_RAID
+        return L.COMMON_NOT_IN_RAID
     elseif reason == "roster_unavailable" then
         return L.TWIN_FANGS_INTERRUPT_AUTO_ASSIGN_ROSTER_UNAVAILABLE
     elseif reason == "groups_empty" then
@@ -717,7 +717,7 @@ local function PromptAutoAssign()
             name = ns.ADDON_NAME .. "TwinFangsAutoAssignConfirm",
             title = L.TWIN_FANGS_INTERRUPT_AUTO_ASSIGN_CONFIRM_TITLE,
             hint = L.TWIN_FANGS_INTERRUPT_AUTO_ASSIGN_CONFIRM_HINT,
-            actionText = L.TWIN_FANGS_INTERRUPT_AUTO_ASSIGN_CONFIRM,
+            actionText = L.TWIN_FANGS_INTERRUPT_AUTO_ASSIGN,
             onAction = ApplyAutoAssign,
             closable = true,
             onClose = HideAutoAssignConfirm,
@@ -860,7 +860,7 @@ function Editor.Mount(host, onHeightChanged)
     ui.editor:Hide()
 
     ui.footer = ActionFooter.Create(panel, {
-        text = L.TWIN_FANGS_INTERRUPT_SYNC,
+        text = L.COMMON_SYNC_TO_RAID,
         onClick = function()
             Chain.UseRaidRoster(session)
             Chain.Publish(session)

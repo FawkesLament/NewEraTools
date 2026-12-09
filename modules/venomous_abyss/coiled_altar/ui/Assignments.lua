@@ -68,7 +68,7 @@ local function SlotDisplay(slot, roster)
         end
         return ShortName(stored), Colors.TEXT
     end
-    return L.COILED_ALTAR_INTERRUPT_SLOT_EMPTY, Colors.TEXT_MUTED
+    return L.COMMON_UNASSIGNED, Colors.TEXT_MUTED
 end
 
 ---Raid members when grouped; otherwise only the local character.
@@ -495,7 +495,7 @@ local function PromptClearAll()
             name = ns.ADDON_NAME .. "CoiledAltarClearAssignmentsConfirm",
             title = L.COILED_ALTAR_INTERRUPT_CLEAR_ALL_TITLE,
             hint = L.COILED_ALTAR_INTERRUPT_CLEAR_ALL_HINT,
-            actionText = L.COILED_ALTAR_INTERRUPT_CLEAR_ALL_CONFIRM,
+            actionText = L.COILED_ALTAR_INTERRUPT_CLEAR_ALL,
             onAction = ApplyClearAll,
             closable = true,
             onClose = HideClearConfirm,

@@ -164,7 +164,7 @@ local function Refresh()
         chains[1] = ChainDisplay(mainAssignment, playerName, roster)
     end
     ui.chainView:SetData({
-        youText = L.TWIN_FANGS_INTERRUPT_YOU,
+        youText = L.COMMON_YOU,
         chains = chains,
     })
     ui.stack:SetEntryHeight(ui.cardsRow, ui.chainView:GetHeight())

@@ -195,7 +195,7 @@ local function FailureText(reason, detail)
         return detail
     end
     if reason == "not_in_raid" then
-        return L.TWIN_FANGS_INTERRUPT_AUTO_ASSIGN_NOT_IN_RAID
+        return L.COMMON_NOT_IN_RAID
     end
     if reason == "in_progress" then
         return L.TWIN_FANGS_INTERRUPT_SYNC_IN_PROGRESS

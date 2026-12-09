@@ -342,7 +342,7 @@ local function StyleGroupMarkers(canvas)
     local playerGroup = Sszorak:GetPlayerGroup()
     for group, marker in pairs(canvas.groupMarkers) do
         if group == playerGroup then
-            StyleMarker(canvas, marker, PLAYER_GROUP_STYLE, L.SSZORAK_YOU)
+            StyleMarker(canvas, marker, PLAYER_GROUP_STYLE, L.COMMON_YOU)
         else
             StyleMarker(canvas, marker, OTHER_GROUP_STYLE)
         end

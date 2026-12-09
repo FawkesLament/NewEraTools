@@ -222,7 +222,7 @@ describe("TwinFangs interrupt chain sync", function()
         Group.raidChatType = nil
         assert.is_false(Chain.Publish(state))
         assert.equals(0, #AddonMessage.sent)
-        assert.equals(ns.L.TWIN_FANGS_INTERRUPT_AUTO_ASSIGN_NOT_IN_RAID, printed[1])
+        assert.equals(ns.L.COMMON_NOT_IN_RAID, printed[1])
         assert.is_true(state.dirty)
     end)
 

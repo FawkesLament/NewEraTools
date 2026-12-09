@@ -13,7 +13,7 @@ local AuraTracker = ns.Modules.Get("AuraTracker")
 
 local TEXTURE_LABELS = {
     flat = L.AURA_TRACKER_TEXTURE_FLAT,
-    default = L.AURA_TRACKER_TEXTURE_DEFAULT,
+    default = L.COMMON_DEFAULT,
     raid = L.AURA_TRACKER_TEXTURE_RAID,
 }
 

@@ -315,16 +315,16 @@ describe("CoiledAltar AddonCheck", function()
         end)
 
         it("formats empty and assigned slots without chain prefixes", function()
-            assert.equals(L.COILED_ALTAR_ADDONCHECK_UNASSIGNED, CoiledAltar.FormatAddonCheckAssignment({}))
+            assert.equals(L.COMMON_UNASSIGNED, CoiledAltar.FormatAddonCheckAssignment({}))
             assert.equals(
-                table.concat({ "1", "3" }, L.COILED_ALTAR_ADDONCHECK_SLOT_JOIN),
+                table.concat({ "1", "3" }, L.COMMON_LIST_JOIN),
                 CoiledAltar.FormatAddonCheckAssignment({
                     Slot(Assignments.RANGED, 3),
                     Slot(Assignments.RANGED, 1),
                 })
             )
             assert.equals(
-                table.concat({ "1", "5" }, L.COILED_ALTAR_ADDONCHECK_SLOT_JOIN),
+                table.concat({ "1", "5" }, L.COMMON_LIST_JOIN),
                 CoiledAltar.FormatAddonCheckAssignment({
                     Slot(Assignments.RANGED, 5),
                     Slot(Assignments.MELEE, 1),
@@ -481,7 +481,7 @@ describe("CoiledAltar AddonCheck", function()
             })
             local byKey = AddonCheckPanel.IndexRowsByKey(model.rows)
             assert.equals(AddonCheckPanel.Category.OK, byKey.ok.category)
-            assert.equals(table.concat({ "1", "3" }, L.COILED_ALTAR_ADDONCHECK_SLOT_JOIN), byKey.ok.configValues[1])
+            assert.equals(table.concat({ "1", "3" }, L.COMMON_LIST_JOIN), byKey.ok.configValues[1])
             assert.equals(L.COILED_ALTAR_ADDONCHECK_REMINDER_ON, byKey.ok.configValues[2])
 
             assert.equals(AddonCheckPanel.Category.ATTENTION, byKey.both.category)
@@ -493,7 +493,7 @@ describe("CoiledAltar AddonCheck", function()
             assert.equals(L.ADDONCHECK_EM_DASH, byKey.missing.configValues[1])
 
             assert.equals(AddonCheckPanel.Category.OK, byKey.off.category)
-            assert.equals(L.COILED_ALTAR_ADDONCHECK_UNASSIGNED, byKey.off.configValues[1])
+            assert.equals(L.COMMON_UNASSIGNED, byKey.off.configValues[1])
             assert.equals(L.COILED_ALTAR_ADDONCHECK_REMINDER_OFF, byKey.off.configValues[2])
         end)
     end)

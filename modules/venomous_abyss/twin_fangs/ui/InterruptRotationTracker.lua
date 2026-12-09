@@ -97,7 +97,7 @@ local InterruptRotationTracker = ns.InterruptRotationTracker.Bind({
     layoutId = "TwinFangs:interrupt",
     name = ns.ADDON_NAME .. "TwinFangsInterruptRotationTracker",
     backupName = ns.ADDON_NAME .. "TwinFangsInterruptRotationTrackerBackup",
-    label = L.TWIN_FANGS_INTERRUPT_STATUS_TITLE,
+    label = L.INTERRUPT_CHAIN_HUD_PREVIEW_LABEL,
     -- Shared Common UI element; Twin Fangs scope follows the Interrupt Reminder toggle.
     global = true,
     isEnabled = function(scopeId)

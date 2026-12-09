@@ -200,7 +200,7 @@ describe("TwinFangs interrupt chain member view", function()
 
         it("shows the not-in-raid empty state without clearing saved assignments", function()
             local before = Snapshot(chain)
-            assert.equals(ns.L.TWIN_FANGS_INTERRUPT_NOT_IN_RAID, Labels.MemberViewEmptyText(chain, false))
+            assert.equals(ns.L.COMMON_NOT_IN_RAID, Labels.MemberViewEmptyText(chain, false))
             assert.equals(ns.L.TWIN_FANGS_INTERRUPT_NO_ASSIGNMENT, Labels.MemberViewEmptyText(chain, true))
             assert.equals(
                 ns.L.TWIN_FANGS_INTERRUPT_SYNC_NONE,

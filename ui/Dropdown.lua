@@ -318,7 +318,7 @@ function Dropdown.CreateFont(parent, labelText, onSelect)
         for _, fontId in ipairs(SharedMedia.ListFontIds()) do
             items[#items + 1] = {
                 value = fontId,
-                text = fontId == SharedMedia.FONT_DEFAULT and L.FONT_DEFAULT or fontId,
+                text = fontId == SharedMedia.FONT_DEFAULT and L.COMMON_DEFAULT or fontId,
             }
         end
         return items
@@ -354,7 +354,7 @@ end
 
 local STATUS_BAR_TEXTURE_LABELS = {
     flat = L.AURA_TRACKER_TEXTURE_FLAT,
-    default = L.AURA_TRACKER_TEXTURE_DEFAULT,
+    default = L.COMMON_DEFAULT,
     raid = L.AURA_TRACKER_TEXTURE_RAID,
 }
 

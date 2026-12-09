@@ -295,7 +295,7 @@ local function SyncTailLocatorPreviewButton()
         return
     end
     tailLocatorPreviewButton:SetText(
-        TailBeam.IsPreviewing() and L.ULATEK_TAIL_LOCATOR_STOP_PREVIEW or L.ULATEK_TAIL_LOCATOR_PREVIEW
+        TailBeam.IsPreviewing() and L.COMMON_END_PREVIEW or L.COMMON_PREVIEW
     )
     tailLocatorPreviewButton:SetSize(
         math.max(tailLocatorPreviewButton:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),
@@ -378,7 +378,7 @@ local function BuildContent(content)
 
     pageHeader = BossPanelHeader.Create(content, {
         editLayout = {
-            label = L.ULATEK_EDIT_POSITION,
+            label = L.LAYOUT_EDIT_BOSS,
             scopeId = SCOPE_ID,
         },
         addonCheck = {
@@ -403,8 +403,8 @@ local function BuildContent(content)
     p2Label:SetJustifyH("LEFT")
     local p2Control
     p2Control = Widgets.CreateSegmentedControl(p2Cell, {
-        { value = Ulatek.P2_GROUP_LEFT, text = L.ULATEK_P2_GROUP_LEFT },
-        { value = Ulatek.P2_GROUP_RIGHT, text = L.ULATEK_P2_GROUP_RIGHT },
+        { value = Ulatek.P2_GROUP_LEFT, text = L.COMMON_LEFT },
+        { value = Ulatek.P2_GROUP_RIGHT, text = L.COMMON_RIGHT },
     }, function(group)
         Ulatek:SetP2Group(group)
         p2Control:SetSelected(group)
@@ -573,7 +573,7 @@ local function BuildContent(content)
     tailLocatorHeaderActions = CreateFrame("Frame", nil, tailLocatorSection)
     tailLocatorHeaderActions:SetHeight(Sizes.CONTROL_HEIGHT)
 
-    tailLocatorPreviewButton = Widgets.CreateButton(tailLocatorHeaderActions, L.ULATEK_TAIL_LOCATOR_PREVIEW, function()
+    tailLocatorPreviewButton = Widgets.CreateButton(tailLocatorHeaderActions, L.COMMON_PREVIEW, function()
         if not Ulatek:IsTailLocatorEnabled() then
             return
         end
@@ -588,7 +588,7 @@ local function BuildContent(content)
         tooltip:SetText(L.ULATEK_TAIL_LOCATOR_PREVIEW_TOOLTIP)
     end)
 
-    tailLocatorResetButton = Widgets.CreateTextButton(tailLocatorHeaderActions, L.ULATEK_TAIL_LOCATOR_RESET, function()
+    tailLocatorResetButton = Widgets.CreateTextButton(tailLocatorHeaderActions, L.COMMON_RESTORE_DEFAULTS, function()
         if not Ulatek:IsTailLocatorEnabled() then
             return
         end
@@ -672,10 +672,10 @@ local function BuildContent(content)
     })
     local headerActions = CreateFrame("Frame", nil, markersSection)
     headerActions:SetHeight(Sizes.CONTROL_HEIGHT)
-    syncButton = Widgets.CreateButton(headerActions, L.ULATEK_BROADCAST, function()
+    syncButton = Widgets.CreateButton(headerActions, L.COMMON_SYNC_TO_RAID, function()
         Ulatek:BroadcastCornerMarkers()
     end, "accent")
-    resetButton = Widgets.CreateTextButton(headerActions, L.ULATEK_MARKERS_RESET, function()
+    resetButton = Widgets.CreateTextButton(headerActions, L.COMMON_RESTORE_DEFAULTS, function()
         Ulatek:ResetCornerMarkers()
     end)
     syncButton:SetPoint("RIGHT", headerActions, "RIGHT")
@@ -719,7 +719,7 @@ local function BuildContent(content)
         spacingBefore = 0,
         onStackHeightChanged = SyncTacticalPadVisibility,
     })
-    local startTest = Widgets.CreateButton(tacticalPad, L.ULATEK_START_TEST, Window.StartPreview)
+    local startTest = Widgets.CreateButton(tacticalPad, L.COMMON_START_TEST, Window.StartPreview)
     tacticalPad:SetHeaderAction(startTest)
 
     local padHint =
@@ -733,7 +733,7 @@ local function BuildContent(content)
     local sliderRow = padBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local scaleCell, rateCell = Layout.SplitRow(sliderRow, Spacing.MEDIUM)
 
-    local scaleLabel = Widgets.CreateLabel(scaleCell, Fonts.BODY, L.ULATEK_TACTICAL_PAD_SCALE)
+    local scaleLabel = Widgets.CreateLabel(scaleCell, Fonts.BODY, L.COMMON_SCALE)
     local scaleSlider = Slider.Create(
         scaleCell,
         Ulatek.PAD_SCALE_MIN,
@@ -773,7 +773,7 @@ end
 function Ulatek:OnEnable()
     LayoutEditor.RegisterScope({
         id = SCOPE_ID,
-        label = L.ULATEK_LAYOUT_SCOPE,
+        label = L.LAYOUT_EDIT_SCOPE_BOSS:format(L.ULATEK_TITLE),
         order = 8,
         elementIds = { Window.LAYOUT_ID, ns.Callout.LAYOUT_ID },
         prepare = function()

@@ -110,10 +110,10 @@ end
 ---@return string|nil
 function Ulatek.FormatAddonCheckP2Group(value)
     if value == Ulatek.P2_GROUP_LEFT then
-        return L.ULATEK_P2_GROUP_LEFT
+        return L.COMMON_LEFT
     end
     if value == Ulatek.P2_GROUP_RIGHT then
-        return L.ULATEK_P2_GROUP_RIGHT
+        return L.COMMON_RIGHT
     end
 end
 

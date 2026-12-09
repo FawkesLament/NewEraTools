@@ -165,7 +165,7 @@ describe("GearAlert UI", function()
         local row = shown[1][1]
         assert.equals(ns.L.GEAR_ALERT_TAG_SET, row.label)
         assert.equals(
-            ns.L.GEAR_ALERT_MISSING_SLOTS:format(table.concat(missingNames, ns.L.GEAR_ALERT_SLOT_JOIN)),
+            ns.L.GEAR_ALERT_MISSING_SLOTS:format(table.concat(missingNames, ns.L.COMMON_LIST_JOIN)),
             row.detail
         )
         assert.equals("3/4", row.status)
@@ -278,7 +278,7 @@ describe("GearAlert UI", function()
         assert.equals("danger", shown[1][2].severity)
         assert.equals(ns.L.GEAR_ALERT_TAG_SET, shown[1][3].label)
         assert.equals(
-            ns.L.GEAR_ALERT_MISSING_SLOTS:format(table.concat(missingNames, ns.L.GEAR_ALERT_SLOT_JOIN)),
+            ns.L.GEAR_ALERT_MISSING_SLOTS:format(table.concat(missingNames, ns.L.COMMON_LIST_JOIN)),
             shown[1][3].detail
         )
         assert.equals("3/4", shown[1][3].status)

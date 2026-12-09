@@ -108,7 +108,7 @@ local function BuildContent(content)
     })
 
     local callout = FeatureSection.Create(body, {
-        title = L.BOSS_ALERT_CALLOUT,
+        title = L.CALLOUT_TITLE,
         toggle = false,
         divider = true,
     })
@@ -119,7 +119,7 @@ local function BuildContent(content)
     local calloutBody = Layout.Stack(callout.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
 
     local scaleRow = calloutBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local scaleLabel = Widgets.CreateLabel(scaleRow, Fonts.BODY, L.BOSS_ALERT_CALLOUT_SCALE)
+    local scaleLabel = Widgets.CreateLabel(scaleRow, Fonts.BODY, L.COMMON_SCALE)
     local scaleSlider = Slider.Create(
         scaleRow,
         BossAlert.CALLOUT_SCALE_MIN,
@@ -200,7 +200,7 @@ local function BuildContent(content)
         ApplyCalloutAppearance()
     end)
 
-    local resetButton = Widgets.CreateTextButton(callout, L.BOSS_ALERT_CALLOUT_RESET, function()
+    local resetButton = Widgets.CreateTextButton(callout, L.COMMON_RESTORE_DEFAULTS, function()
         BossAlert:ResetCalloutAppearance()
         scaleSlider:SetValue(BossAlert:GetCalloutScale())
         countdownFontSizeSlider:SetValue(BossAlert:GetCalloutCountdownFontSize())
@@ -373,7 +373,7 @@ local function BuildContent(content)
     local monitorHeaderActions = CreateFrame("Frame", nil, debuffMonitor)
     monitorHeaderActions:SetHeight(Sizes.CONTROL_HEIGHT)
     local monitorResetButton =
-        Widgets.CreateTextButton(monitorHeaderActions, L.BOSS_ALERT_DEBUFF_MONITOR_RESET, function()
+        Widgets.CreateTextButton(monitorHeaderActions, L.COMMON_RESTORE_DEFAULTS, function()
             BossAlert:ResetDebuffMonitorAppearance()
             rowHeightSlider:SetValue(BossAlert:GetDebuffMonitorRowHeight())
             rowGapSlider:SetValue(BossAlert:GetDebuffMonitorRowGap())
@@ -388,7 +388,7 @@ local function BuildContent(content)
         end)
     local monitorPreviewButton = Widgets.CreateButton(
         monitorHeaderActions,
-        L.BOSS_ALERT_DEBUFF_MONITOR_PREVIEW,
+        L.COMMON_PREVIEW,
         function()
             if ns.Api.Combat.IsInCombat() or (ns.LayoutEditor and ns.LayoutEditor.IsEditing()) then
                 BossAlert:SetDebuffMonitorPreviewing(false)
@@ -399,8 +399,8 @@ local function BuildContent(content)
     )
     local function SyncPreviewButton()
         monitorPreviewButton:SetText(
-            BossAlert:IsDebuffMonitorPreviewing() and L.BOSS_ALERT_DEBUFF_MONITOR_STOP_PREVIEW
-                or L.BOSS_ALERT_DEBUFF_MONITOR_PREVIEW
+            BossAlert:IsDebuffMonitorPreviewing() and L.COMMON_END_PREVIEW
+                or L.COMMON_PREVIEW
         )
         monitorPreviewButton:SetSize(
             math.max(monitorPreviewButton:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),

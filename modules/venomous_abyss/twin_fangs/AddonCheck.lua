@@ -189,7 +189,7 @@ function TwinFangs.FormatAddonCheckAssignment(value)
     local region = KnownRegion(value.region)
     local backup = KnownRegion(value.backup)
     if not region and not backup then
-        return L.TWIN_FANGS_ADDONCHECK_UNASSIGNED
+        return L.COMMON_UNASSIGNED
     end
     local lines = {}
     local function WithChannel(line, channel)
@@ -227,13 +227,13 @@ function TwinFangs.FormatAddonCheckSoak(value)
         return L.TWIN_FANGS_ADDONCHECK_SOAK_DISABLED
     end
     if value == Schema.GROUP_LEFT then
-        return L.TWIN_FANGS_SOAK_GROUP_LEFT
+        return L.COMMON_LEFT
     end
     if value == Schema.GROUP_MIDDLE then
         return L.TWIN_FANGS_SOAK_GROUP_MIDDLE
     end
     if value == Schema.GROUP_RIGHT then
-        return L.TWIN_FANGS_SOAK_GROUP_RIGHT
+        return L.COMMON_RIGHT
     end
 end
 

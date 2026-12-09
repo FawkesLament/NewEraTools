@@ -71,7 +71,7 @@ local function BuildTextDisplayStyleContent(content, editor)
 
     local fontRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local fontCell, sizeCell = Layout.SplitRow(fontRow, Spacing.MEDIUM)
-    editor.fontDropdown = Dropdown.CreateFont(fontCell, L.AURA_TRACKER_TEXT_FONT, function(fontId)
+    editor.fontDropdown = Dropdown.CreateFont(fontCell, L.COMMON_FONT, function(fontId)
         if UI.refreshingControls or not UI.CanEditSelected() then
             return
         end
@@ -89,7 +89,7 @@ local function BuildTextDisplayStyleContent(content, editor)
     end
     editor.fontSizeSlider = Controls.AddSlider(
         sizeCell,
-        L.AURA_TRACKER_TEXT_FONT_SIZE,
+        L.COMMON_FONT_SIZE,
         Schema.FONT_SIZE_MIN,
         Schema.FONT_SIZE_MAX,
         Schema.FONT_SIZE_STEP,

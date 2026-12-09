@@ -584,8 +584,8 @@ describe("CoiledAltar mechanic reminder layout", function()
         local resetButton = headerActions.children[2]
         assert(previewButton ~= nil)
         assert(resetButton ~= nil)
-        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
-        assert.equals(L.COILED_ALTAR_GHOST_CHASE_RESET, resetButton.text)
+        assert.equals(L.COMMON_PREVIEW, previewButton.text)
+        assert.equals(L.COMMON_RESTORE_DEFAULTS, resetButton.text)
 
         local defaultColor = Module:GetGhostChaseVignetteColor()
         local defaultFrequency = Module:GetGhostChaseVignetteFrequency()
@@ -608,7 +608,7 @@ describe("CoiledAltar mechanic reminder layout", function()
         assert.same(defaultColor, previewState.config.color)
         assert(math.abs(previewState.config.vignette.pulseDuration - defaultPulseDuration) < 1e-6)
         assert(math.abs(previewState.config.vignette.maxAlpha - defaultMaxAlpha) < 1e-6)
-        assert.equals(L.COILED_ALTAR_STOP_PREVIEW_GHOST_CHASE, previewButton.text)
+        assert.equals(L.COMMON_END_PREVIEW, previewButton.text)
 
         -- Color picker, flash frequency slider, and intensity slider update settings and refresh active preview live.
         local ghostRow = ghostCard.content.children[1]
@@ -651,7 +651,7 @@ describe("CoiledAltar mechanic reminder layout", function()
 
         previewButton:Click()
         assert.is_nil(previewState.owner)
-        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
+        assert.equals(L.COMMON_PREVIEW, previewButton.text)
 
         -- Closing the settings panel stops an active preview.
         previewButton:Click()
@@ -660,13 +660,13 @@ describe("CoiledAltar mechanic reminder layout", function()
             hook(mainPanelFrame)
         end
         assert.is_nil(previewState.owner)
-        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
+        assert.equals(L.COMMON_PREVIEW, previewButton.text)
 
         -- Another module starting a preview resets this card's button via onStop.
         previewButton:Click()
-        assert.equals(L.COILED_ALTAR_STOP_PREVIEW_GHOST_CHASE, previewButton.text)
+        assert.equals(L.COMMON_END_PREVIEW, previewButton.text)
         ns.VignetteAlert.StartPreview("OtherModule")
-        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
+        assert.equals(L.COMMON_PREVIEW, previewButton.text)
 
         -- Turning the card off while previewing also stops the glow.
         previewButton:Click()
@@ -675,7 +675,7 @@ describe("CoiledAltar mechanic reminder layout", function()
         assert.is_false(Module:IsGhostChaseReminderEnabled())
         assert.is_nil(previewState.owner)
         assert.is_false(previewButton.enabled)
-        assert.equals(L.COILED_ALTAR_PREVIEW_GHOST_CHASE, previewButton.text)
+        assert.equals(L.COMMON_PREVIEW, previewButton.text)
     end)
 
     it("wraps soak phase checkboxes under the interrupt checkbox column", function()

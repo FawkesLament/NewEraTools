@@ -77,7 +77,7 @@ local function BuildContent(content)
     })
 
     local editLayout =
-        Widgets.CreateLayoutEditButton(content.header, L.THE_LOST_EXPLORERS_EDIT_POSITION, BeginEditPosition)
+        Widgets.CreateLayoutEditButton(content.header, L.LAYOUT_EDIT_BOSS, BeginEditPosition)
     content:SetHeaderAction(editLayout)
 
     local feedFish = FeatureSection.Create(body, {
@@ -185,7 +185,7 @@ end
 function TheLostExplorers:OnEnable()
     LayoutEditor.RegisterScope({
         id = LAYOUT_SCOPE_ID,
-        label = L.THE_LOST_EXPLORERS_LAYOUT_SCOPE,
+        label = L.LAYOUT_EDIT_SCOPE_BOSS:format(L.THE_LOST_EXPLORERS_TITLE),
         order = 3,
         elementIds = { ns.Callout.LAYOUT_ID },
         prepare = function()

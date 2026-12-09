@@ -136,7 +136,7 @@ describe("RaidLottery", function()
         RaidLottery:SetCount(2)
         RaidLottery:Draw()
         Timer.RunPending()
-        local header = string.format(ns.L.RAID_LOTTERY_RESULT_HEADER, ns.L.RAID_LOTTERY_ROLE_DAMAGER)
+        local header = string.format(ns.L.RAID_LOTTERY_RESULT_HEADER, ns.L.ROLE_DAMAGER)
         assert.same({ header, "Alpha", "Dps" }, {
             Chat.sent[1].message,
             Chat.sent[2].message,
@@ -152,7 +152,7 @@ describe("RaidLottery", function()
         RaidLottery:Draw()
         Timer.RunPending()
         assert.equals(
-            string.format(ns.L.RAID_LOTTERY_RESULT_HEADER_EXCLUDED, ns.L.RAID_LOTTERY_ROLE_DAMAGER, 1),
+            string.format(ns.L.RAID_LOTTERY_RESULT_HEADER_EXCLUDED, ns.L.ROLE_DAMAGER, 1),
             Chat.sent[1].message
         )
 
@@ -185,8 +185,8 @@ describe("RaidLottery", function()
         assert.equals(ns.L.RAID_LOTTERY_BLOCKED_NOT_LEADER, RaidLottery:GetAccessBlockedReason())
         assert.equals(ns.L.RAID_LOTTERY_BLOCKED_NOT_LEADER, RaidLottery:GetBlockedReason())
         Group.raidChatType = nil
-        assert.equals(ns.L.RAID_LOTTERY_BLOCKED_NOT_IN_RAID, RaidLottery:GetAccessBlockedReason())
-        assert.equals(ns.L.RAID_LOTTERY_BLOCKED_NOT_IN_RAID, RaidLottery:GetBlockedReason())
+        assert.equals(ns.L.COMMON_NOT_IN_RAID, RaidLottery:GetAccessBlockedReason())
+        assert.equals(ns.L.COMMON_NOT_IN_RAID, RaidLottery:GetBlockedReason())
     end)
 
     it("announces the header and each winner in raid chat", function()

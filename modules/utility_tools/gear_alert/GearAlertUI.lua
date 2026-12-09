@@ -65,7 +65,7 @@ local function FormatFinding(finding)
     local detail
     local names = finding.missingSlotNames
     if type(names) == "table" and #names > 0 then
-        detail = L.GEAR_ALERT_MISSING_SLOTS:format(table.concat(names, L.GEAR_ALERT_SLOT_JOIN))
+        detail = L.GEAR_ALERT_MISSING_SLOTS:format(table.concat(names, L.COMMON_LIST_JOIN))
     end
     return {
         label = L.GEAR_ALERT_TAG_SET,

@@ -105,7 +105,7 @@ local function BuildContent(content)
 
     local pageHeader = BossPanelHeader.Create(content, {
         editLayout = {
-            label = L.COILED_ALTAR_EDIT_POSITION,
+            label = L.LAYOUT_EDIT_BOSS,
             scopeId = SCOPE_ID,
         },
         addonCheck = {
@@ -126,7 +126,7 @@ local function BuildContent(content)
     local preferMemberView = false
     local assignmentsHeader = CreateFrame("Frame", nil, assignments)
     assignmentsHeader:SetHeight(Sizes.CONTROL_HEIGHT)
-    local interruptSyncButton = Widgets.CreateButton(assignmentsHeader, L.COILED_ALTAR_INTERRUPT_SYNC, function()
+    local interruptSyncButton = Widgets.CreateButton(assignmentsHeader, L.COMMON_SYNC_TO_RAID, function()
         local ok, reason, issue = Internals.InterruptSync.Publish()
         local text = Internals.InterruptSync.StatusText(ok, reason, issue)
         if text and text ~= "" then
@@ -397,7 +397,7 @@ local function BuildContent(content)
             ghostChaseResetButton:SetEnabled(enabled)
         end
         ghostChasePreviewButton:SetText(
-            IsGhostChasePreviewing() and L.COILED_ALTAR_STOP_PREVIEW_GHOST_CHASE or L.COILED_ALTAR_PREVIEW_GHOST_CHASE
+            IsGhostChasePreviewing() and L.COMMON_END_PREVIEW or L.COMMON_PREVIEW
         )
         ghostChasePreviewButton:SetSize(
             math.max(ghostChasePreviewButton:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),
@@ -455,7 +455,7 @@ local function BuildContent(content)
 
     ghostChasePreviewButton = Widgets.CreateButton(
         ghostChaseHeaderActions,
-        L.COILED_ALTAR_PREVIEW_GHOST_CHASE,
+        L.COMMON_PREVIEW,
         function()
             if not CoiledAltar:IsGhostChaseReminderEnabled() then
                 return
@@ -478,7 +478,7 @@ local function BuildContent(content)
 
     ghostChaseResetButton = Widgets.CreateTextButton(
         ghostChaseHeaderActions,
-        L.COILED_ALTAR_GHOST_CHASE_RESET,
+        L.COMMON_RESTORE_DEFAULTS,
         function()
             if not CoiledAltar:IsGhostChaseReminderEnabled() then
                 return
@@ -577,7 +577,7 @@ local function BuildContent(content)
         end,
     })
 
-    local previewButton = Widgets.CreateButton(hint, L.COILED_ALTAR_PREVIEW_NAMEPLATE, function()
+    local previewButton = Widgets.CreateButton(hint, L.COMMON_PREVIEW, function()
         if not CoiledAltar:IsNameplateHintEnabled() then
             return
         end
@@ -590,8 +590,8 @@ local function BuildContent(content)
     local function SyncPreviewButton()
         previewButton:SetEnabled(CoiledAltar:IsNameplateHintEnabled())
         previewButton:SetText(
-            CoiledAltar:IsNameplateHintPreviewing() and L.COILED_ALTAR_STOP_PREVIEW_NAMEPLATE
-                or L.COILED_ALTAR_PREVIEW_NAMEPLATE
+            CoiledAltar:IsNameplateHintPreviewing() and L.COMMON_END_PREVIEW
+                or L.COMMON_PREVIEW
         )
         previewButton:SetSize(
             math.max(previewButton:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),
@@ -619,12 +619,12 @@ local function BuildContent(content)
     local positionScaleRow = hintBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local positionCell, scaleCell = Layout.SplitRow(positionScaleRow, Spacing.MEDIUM)
 
-    local positionLabel = Widgets.CreateLabel(positionCell, Fonts.BODY, L.COILED_ALTAR_NAMEPLATE_HINT_POSITION)
+    local positionLabel = Widgets.CreateLabel(positionCell, Fonts.BODY, L.COMMON_DISPLAY_POSITION)
     positionLabel:SetJustifyH("LEFT")
     local positionControl
     positionControl = Widgets.CreateSegmentedControl(positionCell, {
-        { value = CoiledAltar.SIDE_TOP, text = L.COILED_ALTAR_NAMEPLATE_HINT_SIDE_TOP },
-        { value = CoiledAltar.SIDE_BOTTOM, text = L.COILED_ALTAR_NAMEPLATE_HINT_SIDE_BOTTOM },
+        { value = CoiledAltar.SIDE_TOP, text = L.COMMON_TOP },
+        { value = CoiledAltar.SIDE_BOTTOM, text = L.COMMON_BOTTOM },
     }, function(side)
         if not CoiledAltar:IsNameplateHintEnabled() then
             return
@@ -635,7 +635,7 @@ local function BuildContent(content)
     positionControl:SetSelected(CoiledAltar:GetNameplateHintSide())
     Layout.Row(positionCell, { positionLabel, positionControl }, Spacing.LARGE)
 
-    local scaleLabel = Widgets.CreateLabel(scaleCell, Fonts.BODY, L.COILED_ALTAR_NAMEPLATE_HINT_SCALE)
+    local scaleLabel = Widgets.CreateLabel(scaleCell, Fonts.BODY, L.COMMON_SCALE)
     local scaleSlider = Slider.Create(
         scaleCell,
         CoiledAltar.SCALE_MIN,
@@ -654,7 +654,7 @@ local function BuildContent(content)
 
     local offsetRow = hintBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local offsetXCell, offsetYCell = Layout.SplitRow(offsetRow, Spacing.MEDIUM)
-    local offsetXLabel = Widgets.CreateLabel(offsetXCell, Fonts.BODY, L.COILED_ALTAR_NAMEPLATE_HINT_OFFSET_X)
+    local offsetXLabel = Widgets.CreateLabel(offsetXCell, Fonts.BODY, L.COMMON_OFFSET_X)
     offsetXLabel:SetJustifyH("LEFT")
     local offsetXStepper
     offsetXStepper = NumberStepper.Create(
@@ -673,7 +673,7 @@ local function BuildContent(content)
     offsetXStepper:SetValue(CoiledAltar:GetNameplateHintOffsetX())
     Layout.Row(offsetXCell, { offsetXLabel, offsetXStepper }, Spacing.LARGE)
 
-    local offsetYLabel = Widgets.CreateLabel(offsetYCell, Fonts.BODY, L.COILED_ALTAR_NAMEPLATE_HINT_OFFSET_Y)
+    local offsetYLabel = Widgets.CreateLabel(offsetYCell, Fonts.BODY, L.COMMON_OFFSET_Y)
     offsetYLabel:SetJustifyH("LEFT")
     local offsetYStepper
     offsetYStepper = NumberStepper.Create(
@@ -751,7 +751,7 @@ end
 function CoiledAltar:OnEnable()
     LayoutEditor.RegisterScope({
         id = SCOPE_ID,
-        label = L.COILED_ALTAR_LAYOUT_SCOPE,
+        label = L.LAYOUT_EDIT_SCOPE_BOSS:format(L.COILED_ALTAR_TITLE),
         order = 7,
         elementIds = {
             ns.Callout.LAYOUT_ID,

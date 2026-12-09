@@ -235,7 +235,7 @@ local function BuildExcludedContent(content)
     ui.excludedBody = body
     ui.grid = body:Add(CreateFrame("Frame", nil, content), 0)
 
-    local emptyRoster = Widgets.CreateLabel(ui.grid, Fonts.MUTED, L.RAID_LOTTERY_EMPTY_ROSTER)
+    local emptyRoster = Widgets.CreateLabel(ui.grid, Fonts.MUTED, L.COMMON_NOT_IN_RAID)
     emptyRoster:SetPoint("TOPLEFT", ui.grid, "TOPLEFT", 0, -Spacing.TINY)
     ui.emptyRoster = emptyRoster
 end

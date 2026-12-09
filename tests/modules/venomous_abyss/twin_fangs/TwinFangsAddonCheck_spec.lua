@@ -334,7 +334,7 @@ describe("TwinFangs AddonCheck", function()
         end)
 
         it("formats primary, backup, and combined assignments", function()
-            assert.equals(L.TWIN_FANGS_ADDONCHECK_UNASSIGNED, TwinFangs.FormatAddonCheckAssignment({}))
+            assert.equals(L.COMMON_UNASSIGNED, TwinFangs.FormatAddonCheckAssignment({}))
             assert.equals(
                 string.format(L.TWIN_FANGS_ADDONCHECK_PRIMARY, L.TWIN_FANGS_INTERRUPT_REGION_FRONT_RIGHT, 4),
                 TwinFangs.FormatAddonCheckAssignment({ region = Chain.FRONT_RIGHT, index = 4 })
@@ -361,7 +361,7 @@ describe("TwinFangs AddonCheck", function()
 
         it("distinguishes disabled soak from a missing field", function()
             assert.equals(L.TWIN_FANGS_ADDONCHECK_SOAK_DISABLED, TwinFangs.FormatAddonCheckSoak(false))
-            assert.equals(L.TWIN_FANGS_SOAK_GROUP_LEFT, TwinFangs.FormatAddonCheckSoak("left"))
+            assert.equals(L.COMMON_LEFT, TwinFangs.FormatAddonCheckSoak("left"))
             assert.is_nil(TwinFangs.FormatAddonCheckSoak(nil))
         end)
 
@@ -439,7 +439,7 @@ describe("TwinFangs AddonCheck", function()
                 string.format(L.TWIN_FANGS_ADDONCHECK_PRIMARY, L.TWIN_FANGS_INTERRUPT_REGION_FRONT_LEFT, 2),
                 byKey.ok.configValues[1]
             )
-            assert.equals(L.TWIN_FANGS_SOAK_GROUP_LEFT, byKey.ok.configValues[2])
+            assert.equals(L.COMMON_LEFT, byKey.ok.configValues[2])
 
             assert.equals(AddonCheckPanel.Category.NO_RESPONSE, byKey.missing.category)
             assert.equals(L.ADDONCHECK_EM_DASH, byKey.missing.configValues[1])
