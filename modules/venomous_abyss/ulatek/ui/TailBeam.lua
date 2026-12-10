@@ -8,6 +8,7 @@ local Player = ns.Api.Player
 local Timer = ns.Api.Timer
 local Unit = ns.Api.Unit
 local Ulatek = ns.Modules.Get("Ulatek")
+local Timeline = Internals.Timeline
 
 local BEAM_TEXTURE = Assets.Textures.SOFT_BEAM
 local FLARE_TEXTURE = Assets.Textures.CASTING_SPARK
@@ -37,7 +38,6 @@ local BOSS_LEVEL_UNKNOWN = -1
 -- Ulatek main body uses Energy (3); Bloodied Rattle (tail) uses Rage (1).
 local TAIL_POWER_TYPE = 1
 local MAX_NAMEPLATE_SLOTS = 40
-local COMBAT_DURATION_SECONDS = 150
 
 local TailBeam = {}
 Internals.TailBeam = TailBeam
@@ -383,15 +383,17 @@ function TailBeam.Stop()
     StopInternal()
 end
 
----Starts encounter tracking for the boss tail for 150 seconds.
+---Starts encounter tracking for the boss tail for `durationSeconds`.
 ---Automatically ends any active preview session.
-function TailBeam.StartCombat()
+---@param durationSeconds number|nil
+function TailBeam.StartCombat(durationSeconds)
     StopInternal()
+    local duration = durationSeconds or Timeline.GetTailLocatorDuration(nil)
     mode = "combat"
     unitFinder = FindTailUnit
     SeedVisibleNameplates()
     SubscribeCombat()
-    combatTimer = Timer.NewTimer(COMBAT_DURATION_SECONDS, function()
+    combatTimer = Timer.NewTimer(duration, function()
         combatTimer = nil
         TailBeam.StopCombat()
     end)
@@ -423,6 +425,5 @@ function TailBeam.IsCombatActive()
 end
 
 TailBeam.FindTailUnit = FindTailUnit
-TailBeam.COMBAT_DURATION_SECONDS = COMBAT_DURATION_SECONDS
 
 Internals.BindTailBeam(TailBeam)

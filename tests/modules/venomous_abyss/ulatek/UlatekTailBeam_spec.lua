@@ -333,7 +333,7 @@ describe("Ulatek TailBeam", function()
         assert.is_nil(TailBeam.FindTailUnit())
     end)
 
-    it("runs combat mode during Ulatek encounters for 150s when enabled", function()
+    it("runs combat mode during Mythic Ulatek encounters for 2:23 when enabled", function()
         local plateMain = MakeNameplate()
         local plateTailA = MakeNameplate()
         local plateTailB = MakeNameplate()
@@ -367,15 +367,15 @@ describe("Ulatek TailBeam", function()
         assert.equals(UIParent, createdFrames[1].parent)
         assert.is_nil(createdFrames[1].allPointsTarget)
 
-        -- Tail reappears on a different nameplate slot before 150s.
-        Timer.Advance(149)
+        -- Tail reappears on a different nameplate slot before 2:23 (143s).
+        Timer.Advance(142)
         assert.is_true(TailBeam.IsCombatActive())
         Unit.SetForTests("nameplate4", { exists = true, level = -1, isBossMob = true, powerType = 1 })
         Nameplate.FireAdded("nameplate4", plateTailB)
         assert.equals(plateTailB, createdFrames[1].parent)
         assert.is_true(createdFrames[1].shown)
 
-        -- At 150s, combat mode stops automatically and cleans up listeners/overlay.
+        -- At 2:23 (143s), combat mode stops automatically and cleans up listeners/overlay.
         Timer.Advance(1)
         assert.is_false(TailBeam.IsCombatActive())
         assert.is_false(TailBeam.IsActive())
@@ -385,6 +385,31 @@ describe("Ulatek TailBeam", function()
         assert.equals(UIParent, createdFrames[1].parent)
 
         GameEvents.Fire("ENCOUNTER_END", Ulatek.ENCOUNTER_ID, "Ulatek", 16, 20, 1)
+    end)
+
+    it("runs combat mode during Heroic Ulatek encounters for 2:13", function()
+        local plateTail = MakeNameplate()
+        Unit.SetForTests("nameplate3", { exists = true, level = -1, isBossMob = true, powerType = 1 })
+        Nameplate.FireAdded("nameplate3", plateTail)
+        Ulatek:SetTailLocatorEnabled(true)
+
+        GameEvents.Fire("ENCOUNTER_START", Ulatek.ENCOUNTER_ID, "Ulatek", 15, 20)
+        assert.is_true(TailBeam.IsCombatActive())
+        assert.equals(plateTail, createdFrames[1].parent)
+
+        Timer.Advance(132)
+        assert.is_true(TailBeam.IsCombatActive())
+
+        -- At 2:13 (133s), combat mode stops automatically.
+        Timer.Advance(1)
+        assert.is_false(TailBeam.IsCombatActive())
+        assert.is_false(TailBeam.IsActive())
+        assert.equals(0, #Nameplate.added)
+        assert.equals(0, #Nameplate.removed)
+        assert.is_false(createdFrames[1].shown)
+        assert.equals(UIParent, createdFrames[1].parent)
+
+        GameEvents.Fire("ENCOUNTER_END", Ulatek.ENCOUNTER_ID, "Ulatek", 15, 20, 1)
     end)
 
     it("stops combat mode and cancels timer on early encounter end or toggle off", function()

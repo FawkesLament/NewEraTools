@@ -54,14 +54,14 @@ function Internals.BindPadTestUi(ui)
     padTestUi = ui
 end
 
----@type { StartCombat: fun(), StopCombat: fun() }
+---@type { StartCombat: fun(durationSeconds: number|nil), StopCombat: fun() }
 local tailBeamUi = {
     StartCombat = function() end,
     StopCombat = function() end,
 }
 
 ---TailBeam binds nameplate combat tracking after it loads. No-ops until then (logic-only tests).
----@param ui { StartCombat: fun(), StopCombat: fun() }
+---@param ui { StartCombat: fun(durationSeconds: number|nil), StopCombat: fun() }
 function Internals.BindTailBeam(ui)
     tailBeamUi = ui
 end
@@ -597,7 +597,7 @@ Internals.Encounter:SetHandlers({
         end
         NotifyEncounterChanged()
         if Ulatek:IsTailLocatorEnabled() then
-            tailBeamUi.StartCombat()
+            tailBeamUi.StartCombat(Timeline.GetTailLocatorDuration(pull.difficultyID))
             pull.scope:Add(Internals.StopTailLocatorCombat)
         end
         Internals.StartPull(pull)

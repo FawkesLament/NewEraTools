@@ -48,6 +48,9 @@ local VULNERABILITY_LEAD = 20
 -- Mythic potion-prepare hit. Heroic has no hits.
 local POTION_PREPARE_AT = 4 * 60 + 44.5
 local POTION_PREPARE_LEAD = 5
+-- Pull-elapsed seconds when the tail locator stops tracking the boss tail.
+local TAIL_LOCATOR_MYTHIC_DURATION = 2 * 60 + 23
+local TAIL_LOCATOR_HEROIC_DURATION = 2 * 60 + 13
 
 ---@param hits number[]
 ---@param delta number
@@ -93,6 +96,12 @@ local MYTHIC = {
 local schedules = {
     [Instance.DIFFICULTY_HEROIC_RAID] = HEROIC,
     [Instance.DIFFICULTY_MYTHIC_RAID] = MYTHIC,
+}
+
+---@type table<integer, number>
+local tailLocatorDurations = {
+    [Instance.DIFFICULTY_HEROIC_RAID] = TAIL_LOCATOR_HEROIC_DURATION,
+    [Instance.DIFFICULTY_MYTHIC_RAID] = TAIL_LOCATOR_MYTHIC_DURATION,
 }
 
 -- Mythic tactical-pad click windows, from ENCOUNTER_START.
@@ -166,7 +175,17 @@ local Timeline = {
     -- First two caustic-wave callouts stay this many extra seconds after the hit.
     CAUSTIC_WAVES_EARLY_COUNT = 2,
     CAUSTIC_WAVES_EARLY_HOLD = 9,
+    TAIL_LOCATOR_MYTHIC_DURATION = TAIL_LOCATOR_MYTHIC_DURATION,
+    TAIL_LOCATOR_HEROIC_DURATION = TAIL_LOCATOR_HEROIC_DURATION,
 }
+
+---Pull-elapsed seconds until tail locator stops tracking for `difficultyID`.
+---Falls back to Heroic duration on non-Mythic difficulties.
+---@param difficultyID number|nil
+---@return number
+function Timeline.GetTailLocatorDuration(difficultyID)
+    return tailLocatorDurations[difficultyID] or TAIL_LOCATOR_HEROIC_DURATION
+end
 
 ---Pull schedule for Heroic or Mythic. Nil on easier difficulties (no alerts).
 ---@param difficultyID number|nil
