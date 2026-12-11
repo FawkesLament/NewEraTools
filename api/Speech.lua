@@ -11,6 +11,33 @@ local SPEECH_RATE_MAX = 10
 
 -- StopSpeakingText does not apply until the next frame; a same-frame SpeakText overlaps.
 local speakGeneration = 0
+local awaitingFinish = false
+local eventsBound = false
+---@type fun()[]
+local playbackListeners = {}
+
+local function NotifyPlaybackFinished()
+    if not awaitingFinish then
+        return
+    end
+    awaitingFinish = false
+    for index = 1, #playbackListeners do
+        playbackListeners[index]()
+    end
+end
+
+local function EnsurePlaybackEvents()
+    if eventsBound then
+        return
+    end
+    local gameEvents = ns.Api and ns.Api.GameEvents
+    if not gameEvents or type(gameEvents.Listen) ~= "function" then
+        return
+    end
+    eventsBound = true
+    gameEvents.Listen("VOICE_CHAT_TTS_PLAYBACK_FINISHED", NotifyPlaybackFinished)
+    gameEvents.Listen("VOICE_CHAT_TTS_PLAYBACK_FAILED", NotifyPlaybackFinished)
+end
 
 ---False when the client's Dialog sound channel (`Sound_EnableDialog`) is `"0"`.
 ---TTS plays through the dialog channel, so disabling it mutes SpeakText.
@@ -243,10 +270,34 @@ end
 ---Stops the current TTS utterance, drops a pending Say, and clears the client queue.
 function Speech.Stop()
     speakGeneration = speakGeneration + 1
+    awaitingFinish = false
     if not C_VoiceChat or type(C_VoiceChat.StopSpeakingText) ~= "function" then
         return
     end
     C_VoiceChat.StopSpeakingText()
+end
+
+---Subscribes to TTS playback completion or failure for utterances started by `Speech.Say`.
+---Ignores stale completion events emitted after `Speech.Stop()`. Returns an unsubscribe function.
+---@param callback fun()
+---@return fun()
+function Speech.OnPlaybackFinished(callback)
+    assert(type(callback) == "function", "Speech.OnPlaybackFinished requires a callback")
+    EnsurePlaybackEvents()
+    playbackListeners[#playbackListeners + 1] = callback
+    local removed = false
+    return function()
+        if removed then
+            return
+        end
+        removed = true
+        for index = 1, #playbackListeners do
+            if playbackListeners[index] == callback then
+                table.remove(playbackListeners, index)
+                return
+            end
+        end
+    end
 end
 
 ---Speaks `text` on a voice that can read it. No-op when the client has no TTS API.
@@ -277,6 +328,7 @@ function Speech.Say(text, rateOffset)
         if not C_VoiceChat or type(C_VoiceChat.SpeakText) ~= "function" then
             return
         end
+        awaitingFinish = true
         C_VoiceChat.SpeakText(voiceID, text, rate, volume)
     end)
 end

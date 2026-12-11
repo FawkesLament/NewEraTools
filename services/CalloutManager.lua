@@ -15,8 +15,11 @@ ns.CalloutManager = CalloutManager
 ---@field appendTimer boolean|nil  When true, the HUD appends a countdown.
 ---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body.
 ---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
+---@field priority number|nil  Optional TTS arbitration priority (higher wins; defaults to 0).
 
 ---@class CalloutManagerMessage
+---@field id integer
+---@field order integer
 ---@field source string
 ---@field key string
 ---@field text any
@@ -24,6 +27,7 @@ ns.CalloutManager = CalloutManager
 ---@field appendTimer boolean
 ---@field wrap string|nil
 ---@field speechRateOffset number|nil
+---@field priority number
 
 ---@class CalloutManagerHandle
 ---@field Dismiss fun(self: CalloutManagerHandle)
@@ -37,6 +41,7 @@ ns.CalloutManager = CalloutManager
 ---@field appendTimer boolean|nil  When true, the HUD appends a countdown.
 ---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body.
 ---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
+---@field priority number|nil  Optional TTS arbitration priority (higher wins; defaults to 0).
 
 ---@class CalloutChannel
 ---@field Show fun(self: CalloutChannel, options: CalloutChannelShowOptions): CalloutManagerHandle
@@ -49,7 +54,7 @@ ns.CalloutManager = CalloutManager
 
 local nextId = 0
 local nextOrder = 0
----@type { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil }[]
+---@type { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number }[]
 local entries = {}
 local listeners = {}
 
@@ -70,10 +75,12 @@ local function EntryKey(options)
     return key
 end
 
----@param entry { source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil }
+---@param entry { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number }
 ---@return CalloutManagerMessage
 local function PublicCopy(entry)
     return {
+        id = entry.id,
+        order = entry.order,
         source = entry.source,
         key = entry.key,
         text = entry.text,
@@ -81,6 +88,7 @@ local function PublicCopy(entry)
         appendTimer = entry.appendTimer,
         wrap = entry.wrap,
         speechRateOffset = entry.speechRateOffset,
+        priority = entry.priority,
     }
 end
 
@@ -158,6 +166,9 @@ function CalloutManager.Show(options)
     if options.speechRateOffset ~= nil then
         assert(type(options.speechRateOffset) == "number", "CalloutManager.Show speechRateOffset must be a number")
     end
+    if options.priority ~= nil then
+        assert(type(options.priority) == "number", "CalloutManager.Show priority must be a number")
+    end
 
     local now = Timer.GetTime()
     local expiresAt = options.expiresAt
@@ -182,6 +193,7 @@ function CalloutManager.Show(options)
     end
 
     local _, existing = FindByKey(key)
+    local priority = options.priority or 0
     if existing then
         existing.id = id
         existing.source = options.source
@@ -190,6 +202,7 @@ function CalloutManager.Show(options)
         existing.appendTimer = options.appendTimer == true
         existing.wrap = options.wrap
         existing.speechRateOffset = options.speechRateOffset
+        existing.priority = priority
     else
         nextOrder = nextOrder + 1
         entries[#entries + 1] = {
@@ -202,6 +215,7 @@ function CalloutManager.Show(options)
             appendTimer = options.appendTimer == true,
             wrap = options.wrap,
             speechRateOffset = options.speechRateOffset,
+            priority = priority,
         }
     end
     Notify()
@@ -338,6 +352,7 @@ function CalloutManager.NewChannel(source)
             appendTimer = options.appendTimer,
             wrap = options.wrap,
             speechRateOffset = options.speechRateOffset,
+            priority = options.priority,
         })
         slots[fullKey] = {
             handle = handle,

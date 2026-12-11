@@ -339,6 +339,21 @@ function BossAlert:IsCalloutTtsEnabled()
     return CalloutSettings(self).tts == true
 end
 
+---@type CalloutSpeechScheduler|nil
+local calloutSpeechScheduler
+
+---@return CalloutSpeechScheduler
+local function SpeechScheduler()
+    if not calloutSpeechScheduler then
+        calloutSpeechScheduler = ns.CalloutSpeechScheduler.New({
+            isEnabled = function()
+                return BossAlert:IsCalloutTtsEnabled()
+            end,
+        })
+    end
+    return calloutSpeechScheduler
+end
+
 ---@param enabled boolean
 function BossAlert:SetCalloutTtsEnabled(enabled)
     enabled = enabled == true
@@ -347,58 +362,18 @@ function BossAlert:SetCalloutTtsEnabled(enabled)
         return
     end
     settings.tts = enabled
+    if calloutSpeechScheduler then
+        calloutSpeechScheduler:Sync()
+    end
 end
-
----Displayed callout body for speech: wrap applied, countdown omitted.
----@param current CalloutManagerMessage|nil
----@return string|nil
-local function CalloutSpeechText(current)
-    if not current then
-        return nil
-    end
-    local text = current.text
-    if not ns.Api.Speech.IsPlainText(text) then
-        return nil
-    end
-    if current.wrap then
-        text = current.wrap:format(text)
-    end
-    if not ns.Api.Speech.IsPlainText(text) then
-        return nil
-    end
-    return text
-end
-
-local lastSpokenKey
-local lastSpokenText
-local lastSpokenExpiresAt
 
 function BossAlert:SpeakCurrentCallout()
-    if not self:IsCalloutTtsEnabled() then
-        return
-    end
-    local current = ns.CalloutManager.GetCurrent()
-    local text = CalloutSpeechText(current)
-    if not current or not text then
-        lastSpokenKey, lastSpokenText, lastSpokenExpiresAt = nil, nil, nil
-        ns.Api.Speech.Stop()
-        return
-    end
-    if lastSpokenKey == current.key and lastSpokenText == text and lastSpokenExpiresAt == current.expiresAt then
-        return
-    end
-    lastSpokenKey = current.key
-    lastSpokenText = text
-    lastSpokenExpiresAt = current.expiresAt
-    ns.Api.Speech.Stop()
-    ns.Api.Speech.Say(text, current.speechRateOffset)
+    SpeechScheduler():Sync()
 end
 
----Stops current TTS and speaks whenever the primary callout changes. Called from OnEnable.
+---Starts callout TTS scheduling. Called from OnEnable.
 function BossAlert:ListenForCalloutTts()
-    ns.CalloutManager.OnChanged(function()
-        BossAlert:SpeakCurrentCallout()
-    end)
+    SpeechScheduler():Start()
 end
 
 ---Resolved callout look for CalloutMessage. Unset fields match the existing CALLOUT setup.

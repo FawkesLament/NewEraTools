@@ -155,18 +155,32 @@ describe("CalloutManager", function()
         assert.equals(1, #CalloutManager.GetActive())
     end)
 
-    it("stores wrap and appendTimer on the current message", function()
+    it("stores wrap, appendTimer, priority, id, and order on the current message", function()
         Show({
             text = "X",
             duration = 4,
             appendTimer = true,
             wrap = "Go %s drop",
+            priority = 2,
         })
         local current = CalloutManager.GetCurrent()
         assert.equals("X", current.text)
         assert.is_true(current.appendTimer)
         assert.equals("Go %s drop", current.wrap)
+        assert.equals(2, current.priority)
+        assert.is_true(type(current.id) == "number")
+        assert.is_true(type(current.order) == "number")
         assert.is_true(CalloutManager.GetAppendTimer())
+    end)
+
+    it("defaults priority to 0 and keeps visual order by expiresAt", function()
+        Show({ source = "alpha", key = "low", text = "SoonLow", duration = 2 })
+        Show({ source = "beta", key = "high", text = "LaterHigh", duration = 8, priority = 10 })
+        local active = CalloutManager.GetActive()
+        assert.equals("SoonLow", active[1].text)
+        assert.equals(0, active[1].priority)
+        assert.equals("LaterHigh", active[2].text)
+        assert.equals(10, active[2].priority)
     end)
 
     describe("NewChannel", function()

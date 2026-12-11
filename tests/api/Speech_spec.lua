@@ -25,9 +25,11 @@ describe("Speech", function()
     end)
 
     ---@param after fun(seconds: number, callback: fun())|nil
-    local function Load(after)
+    ---@param gameEvents table|nil
+    local function Load(after, gameEvents)
         local ns = {
             Api = {
+                GameEvents = gameEvents,
                 Timer = {
                     After = after or function(_, callback)
                         callback()
@@ -298,6 +300,67 @@ describe("Speech", function()
             C_CVar = nil
             SetCVar = nil
             Load().EnableDialogSound()
+        end)
+    end)
+
+    describe("OnPlaybackFinished", function()
+        local function FakeGameEvents()
+            local handlers = {}
+            return {
+                Listen = function(event, callback)
+                    handlers[event] = handlers[event] or {}
+                    handlers[event][#handlers[event] + 1] = callback
+                    return function() end
+                end,
+                Fire = function(event)
+                    local list = handlers[event]
+                    if not list then
+                        return
+                    end
+                    for index = 1, #list do
+                        list[index]()
+                    end
+                end,
+            }
+        end
+
+        it("notifies on finished or failed events after Say and ignores stale events after Stop", function()
+            CaptureSpeak({ { voiceID = 7, name = "Microsoft Zira Desktop - English (United States)" } }, "enUS")
+            C_VoiceChat.StopSpeakingText = function() end
+            local events = FakeGameEvents()
+            local Speech = Load(nil, events)
+            local finished = 0
+            local unsub = Speech.OnPlaybackFinished(function()
+                finished = finished + 1
+            end)
+
+            -- Unrelated playback event before any Say is ignored.
+            events.Fire("VOICE_CHAT_TTS_PLAYBACK_FINISHED")
+            assert.equals(0, finished)
+
+            Speech.Say("First")
+            events.Fire("VOICE_CHAT_TTS_PLAYBACK_FINISHED")
+            assert.equals(1, finished)
+
+            -- Duplicate finish without a new Say is ignored.
+            events.Fire("VOICE_CHAT_TTS_PLAYBACK_FINISHED")
+            assert.equals(1, finished)
+
+            -- Failed playback also advances listeners.
+            Speech.Say("Second")
+            events.Fire("VOICE_CHAT_TTS_PLAYBACK_FAILED")
+            assert.equals(2, finished)
+
+            -- Stop suppresses a stale finish event from the stopped utterance.
+            Speech.Say("Third")
+            Speech.Stop()
+            events.Fire("VOICE_CHAT_TTS_PLAYBACK_FINISHED")
+            assert.equals(2, finished)
+
+            unsub()
+            Speech.Say("Fourth")
+            events.Fire("VOICE_CHAT_TTS_PLAYBACK_FINISHED")
+            assert.equals(2, finished)
         end)
     end)
 end)
