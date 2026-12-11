@@ -1,6 +1,7 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("TwinFangs")
 local Assets = ns.Assets
+local Timer = ns.Api.Timer
 
 local Schema = Internals.Schema
 local SIZE = Schema.SIZE_DEFAULT
@@ -36,8 +37,36 @@ function InterruptBadge.Create(parent)
     label:SetShadowOffset(0, 0)
     label:SetShadowColor(0, 0, 0, 0)
 
+    local numberText = ""
+    local currentFontPath = STANDARD_TEXT_FONT
+    local currentFontSize = FONT_SIZE
+    local currentR, currentG, currentB = FONT_COLOR.r, FONT_COLOR.g, FONT_COLOR.b
+    local repaintGen = 0
+
+    local function ApplyLabel()
+        label:SetFont(currentFontPath, currentFontSize, "OUTLINE")
+        label:SetTextColor(currentR, currentG, currentB, 1)
+        -- Re-push text after SetFont so deferred layout repaints it even when a custom font
+        -- finishes loading after the first paint or a newly parented badge had an unresolved rect.
+        -- Clear first: an identical SetText may be skipped.
+        label:SetText("")
+        label:SetText(numberText)
+    end
+
+    local function ScheduleRepaint()
+        repaintGen = repaintGen + 1
+        local gen = repaintGen
+        Timer.After(0, function()
+            if gen ~= repaintGen then
+                return
+            end
+            ApplyLabel()
+        end)
+    end
+
     function frame:SetNumber(number)
-        label:SetText(tostring(number))
+        numberText = tostring(number)
+        label:SetText(numberText)
     end
 
     ---Resizes the ice-blue texture and applies the saved number font.
@@ -49,18 +78,32 @@ function InterruptBadge.Create(parent)
     function frame:ApplyAppearance(size, opacity, fontPath, fontSize, fontColor)
         size = size or SIZE
         opacity = opacity or 1
-        fontPath = fontPath or STANDARD_TEXT_FONT
-        fontSize = fontSize or FONT_SIZE
-        local r, g, b = FONT_COLOR.r, FONT_COLOR.g, FONT_COLOR.b
+        currentFontPath = fontPath or STANDARD_TEXT_FONT
+        currentFontSize = fontSize or FONT_SIZE
+        currentR, currentG, currentB = FONT_COLOR.r, FONT_COLOR.g, FONT_COLOR.b
         if type(fontColor) == "table" then
-            r = fontColor.r or r
-            g = fontColor.g or g
-            b = fontColor.b or b
+            currentR = fontColor.r or currentR
+            currentG = fontColor.g or currentG
+            currentB = fontColor.b or currentB
         end
         self:SetSize(size, size)
-        label:SetFont(fontPath, fontSize, "OUTLINE")
-        label:SetTextColor(r, g, b, 1)
         self:SetAlpha(opacity)
+        ApplyLabel()
+        if self:IsShown() then
+            ScheduleRepaint()
+        end
+    end
+
+    local rawShow = frame.Show
+    function frame:Show()
+        rawShow(self)
+        ScheduleRepaint()
+    end
+
+    local rawHide = frame.Hide
+    function frame:Hide()
+        repaintGen = repaintGen + 1
+        rawHide(self)
     end
 
     return frame

@@ -46,7 +46,9 @@ local function Acquire()
         return badge
     end
     EnsureHolder()
-    return InterruptBadge.Create(holder)
+    badge = InterruptBadge.Create(holder)
+    badge:Hide()
+    return badge
 end
 
 ---@param badge TwinFangsInterruptBadge
@@ -61,13 +63,6 @@ end
 ---@param nameplate Frame
 local function Attach(badge, nameplate)
     local anchor = ANCHORS[TwinFangs:GetNameplateHintSide()] or ANCHORS.left
-    badge:ApplyAppearance(
-        TwinFangs:GetNameplateHintSize(),
-        TwinFangs:GetNameplateHintOpacity(),
-        SharedMedia.ResolveFontPath(TwinFangs:GetNameplateHintFont()) or STANDARD_TEXT_FONT,
-        TwinFangs:GetNameplateHintFontSize(),
-        TwinFangs:GetNameplateHintFontColor()
-    )
     badge:SetParent(nameplate)
     badge:ClearAllPoints()
     badge:SetPoint(
@@ -76,6 +71,13 @@ local function Attach(badge, nameplate)
         anchor.relativePoint,
         anchor.x + TwinFangs:GetNameplateHintOffsetX(),
         anchor.y + TwinFangs:GetNameplateHintOffsetY()
+    )
+    badge:ApplyAppearance(
+        TwinFangs:GetNameplateHintSize(),
+        TwinFangs:GetNameplateHintOpacity(),
+        SharedMedia.ResolveFontPath(TwinFangs:GetNameplateHintFont()) or STANDARD_TEXT_FONT,
+        TwinFangs:GetNameplateHintFontSize(),
+        TwinFangs:GetNameplateHintFontColor()
     )
     badge:Show()
 end

@@ -44,14 +44,18 @@ local function FakeFrame(parent)
 
     function frame:CreateFontString()
         local label = FakeFrame(self)
+        label.fontCalls = {}
+        label.textCalls = {}
         function label:SetFont(path, size, flags)
             self.font = { path = path, size = size, flags = flags }
+            self.fontCalls[#self.fontCalls + 1] = self.font
         end
         function label:SetTextColor(r, g, b, a)
             self.color = { r = r, g = g, b = b, a = a }
         end
         function label:SetText(text)
             self.text = text
+            self.textCalls[#self.textCalls + 1] = text
         end
         function label:GetText()
             return self.text
@@ -548,5 +552,33 @@ describe("TwinFangs interrupt nameplate badges", function()
         assert.is_true(badges[1]:IsShown())
         Nameplates.Clear()
         assert.is_true(badges[1]:IsShown())
+    end)
+
+    it("repaints the number after SetFont on the next frame when first shown and skips stale repaints after hide", function()
+        local plate = MakePlate()
+        SetEnemy("nameplate1", true)
+        Nameplate.visible[1] = { unit = "nameplate1", frame = plate }
+        Nameplate.frames.nameplate1 = plate
+        Nameplates.SetActive(true)
+
+        local badge = Badges()[1]
+        local label = badge.fontString
+        local fontsBefore = #label.fontCalls
+        local textsBefore = #label.textCalls
+
+        ns.Api.Timer.Advance(0)
+        assert.equals(fontsBefore + 1, #label.fontCalls)
+        assert.equals(textsBefore + 2, #label.textCalls)
+        assert.equals("", label.textCalls[#label.textCalls - 1])
+        assert.equals("24", label.textCalls[#label.textCalls])
+
+        Nameplates.SetActive(false)
+        Nameplates.SetActive(true)
+        Nameplates.SetActive(false)
+        local fontsAfterHide = #label.fontCalls
+        local textsAfterHide = #label.textCalls
+        ns.Api.Timer.Advance(0)
+        assert.equals(fontsAfterHide, #label.fontCalls)
+        assert.equals(textsAfterHide, #label.textCalls)
     end)
 end)
