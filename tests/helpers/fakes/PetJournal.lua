@@ -4,6 +4,8 @@ return function()
         summonedGUID = nil,
         ---@type table<integer, boolean>  speciesID -> exists in pet database
         validSpecies = {},
+        ---@type table<string, integer>  pet name (exact or lowercased) -> speciesID
+        speciesByName = {},
         ---@type table<integer, string>  speciesID -> petGUID
         ownedBySpecies = {},
         ---@type table<string, integer>  petGUID -> speciesID
@@ -31,6 +33,27 @@ return function()
 
     function PetJournal.SpeciesExists(speciesID)
         return type(speciesID) == "number" and PetJournal.validSpecies[speciesID] == true
+    end
+
+    function PetJournal.FindSpeciesIDByName(petName)
+        if type(petName) ~= "string" then
+            return nil
+        end
+        local trimmed = petName:match("^%s*(.-)%s*$")
+        if trimmed == "" then
+            return nil
+        end
+        local direct = PetJournal.speciesByName[trimmed]
+        if direct ~= nil then
+            return direct
+        end
+        local needle = string.lower(trimmed)
+        for name, speciesID in pairs(PetJournal.speciesByName) do
+            if string.lower(name) == needle then
+                return speciesID
+            end
+        end
+        return nil
     end
 
     function PetJournal.GetPetLink(petGUID)

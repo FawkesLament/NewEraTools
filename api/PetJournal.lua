@@ -59,6 +59,48 @@ function PetJournal.SpeciesExists(speciesID)
     return type(speciesName) == "string" and speciesName ~= ""
 end
 
+---Resolves a battle pet name (localized species name, or an owned pet's custom name)
+---to its numeric species ID, or nil when no matching pet is found.
+---@param petName string
+---@return integer|nil
+function PetJournal.FindSpeciesIDByName(petName)
+    if type(petName) ~= "string" or not C_PetJournal then
+        return nil
+    end
+    local trimmed = petName:match("^%s*(.-)%s*$")
+    if trimmed == "" then
+        return nil
+    end
+    if type(C_PetJournal.FindPetIDByName) == "function" then
+        local speciesID = C_PetJournal.FindPetIDByName(trimmed)
+        if type(speciesID) == "number" and speciesID >= 1 and math.floor(speciesID) == speciesID then
+            return speciesID
+        end
+    end
+    if type(C_PetJournal.GetNumPets) == "function" and type(C_PetJournal.GetPetInfoByIndex) == "function" then
+        local numPets = C_PetJournal.GetNumPets()
+        if type(numPets) == "number" and numPets > 0 then
+            local needle = string.lower(trimmed)
+            for index = 1, numPets do
+                local _, entrySpeciesID, _, customName, _, _, _, speciesName = C_PetJournal.GetPetInfoByIndex(index)
+                if
+                    type(entrySpeciesID) == "number"
+                    and entrySpeciesID >= 1
+                    and math.floor(entrySpeciesID) == entrySpeciesID
+                then
+                    if
+                        (type(speciesName) == "string" and string.lower(speciesName) == needle)
+                        or (type(customName) == "string" and customName ~= "" and string.lower(customName) == needle)
+                    then
+                        return entrySpeciesID
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
 ---Finds a collected pet GUID for `speciesID`, or nil if the player does not own it.
 ---Tries localized species name lookup first (independent of Pet Journal UI filters),
 ---then falls back to scanning the journal in case the pet was renamed.

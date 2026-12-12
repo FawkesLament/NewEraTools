@@ -825,35 +825,20 @@ function Widgets.CreateCollapseButton(parent, onClick)
     return button
 end
 
----Creates a centered numeric input box sized to fit `maxDigits`. Enter clears focus.
----The border turns to the accent color while focused; add focus handlers with HookScript to keep that.
 ---@param parent Frame
----@param maxDigits integer
----@param options { signed: boolean|nil, decimal: boolean|nil }|nil
----  `signed` allows a leading minus; `decimal` allows one `.`. Callers validate on commit.
+---@param width number
+---@param maxLetters integer|nil
 ---@return EditBox
-function Widgets.CreateNumberBox(parent, maxDigits, options)
-    options = options or {}
-    local signed = options.signed == true
-    local decimal = options.decimal == true
+local function CreateBaseEditBox(parent, width, maxLetters)
     Widgets.EnsureFonts()
     local box = CreateFrame("EditBox", nil, parent, Assets.Templates.BACKDROP)
     Widgets.ApplyBackdrop(box, Colors.Surface.WELL, Colors.Border.DEFAULT)
     box:SetFontObject(Fonts.SUBTITLE)
-    local letterCount = maxDigits
-    if signed then
-        letterCount = letterCount + 1
-    end
-    if decimal then
-        letterCount = letterCount + 1
-    end
-    local width = letterCount * INPUT_DIGIT_WIDTH + INPUT_TEXT_PADDING
     box:SetSize(width, Sizes.INPUT_HEIGHT)
     box:SetAutoFocus(false)
-    -- SetNumeric only allows 0-9; signed/decimal need a free-form box with commit-time parsing.
-    box:SetNumeric(not signed and not decimal)
-    box:SetMaxLetters(letterCount)
-    box:SetJustifyH("CENTER")
+    if maxLetters then
+        box:SetMaxLetters(maxLetters)
+    end
     box:SetScript("OnEnterPressed", box.ClearFocus)
     box:SetScript("OnEscapePressed", box.ClearFocus)
     box:SetScript("OnEditFocusGained", function(self)
@@ -870,6 +855,45 @@ function Widgets.CreateNumberBox(parent, maxDigits, options)
             self:Disable()
         end
     end
+    return box
+end
+
+---Creates a centered numeric input box sized to fit `maxDigits`. Enter clears focus.
+---The border turns to the accent color while focused; add focus handlers with HookScript to keep that.
+---@param parent Frame
+---@param maxDigits integer
+---@param options { signed: boolean|nil, decimal: boolean|nil }|nil
+---  `signed` allows a leading minus; `decimal` allows one `.`. Callers validate on commit.
+---@return EditBox
+function Widgets.CreateNumberBox(parent, maxDigits, options)
+    options = options or {}
+    local signed = options.signed == true
+    local decimal = options.decimal == true
+    local letterCount = maxDigits
+    if signed then
+        letterCount = letterCount + 1
+    end
+    if decimal then
+        letterCount = letterCount + 1
+    end
+    local width = letterCount * INPUT_DIGIT_WIDTH + INPUT_TEXT_PADDING
+    local box = CreateBaseEditBox(parent, width, letterCount)
+    -- SetNumeric only allows 0-9; signed/decimal need a free-form box with commit-time parsing.
+    box:SetNumeric(not signed and not decimal)
+    box:SetJustifyH("CENTER")
+    return box
+end
+
+---Creates a left-aligned free-form text input box. Enter and Escape clear focus.
+---The border turns to the accent color while focused; add focus handlers with HookScript to keep that.
+---@param parent Frame
+---@param width number
+---@param maxLetters integer|nil
+---@return EditBox
+function Widgets.CreateTextBox(parent, width, maxLetters)
+    local box = CreateBaseEditBox(parent, width, maxLetters)
+    box:SetJustifyH("LEFT")
+    box:SetTextInsets(Spacing.SMALL, Spacing.SMALL, 0, 0)
     return box
 end
 

@@ -212,21 +212,63 @@ describe("CompanionPet", function()
             PetJournal.validSpecies[555] = true
             PetJournal.AddOwnedPet(297, "BattlePet-0-RAG", true, "|Hbattlepet:297|h[小拉格]|h")
 
-            local status, link = CompanionPet:ResolveSpecificPet("")
+            local status, link, speciesID = CompanionPet:ResolveSpecificPet("")
             assert.equals("EMPTY", status)
             assert.is_nil(link)
+            assert.is_nil(speciesID)
 
-            status, link = CompanionPet:ResolveSpecificPet("9999999")
+            status, link, speciesID = CompanionPet:ResolveSpecificPet("   ")
+            assert.equals("EMPTY", status)
+            assert.is_nil(link)
+            assert.is_nil(speciesID)
+
+            status, link, speciesID = CompanionPet:ResolveSpecificPet("9999999")
             assert.equals("INVALID_ID", status)
             assert.is_nil(link)
+            assert.is_nil(speciesID)
 
-            status, link = CompanionPet:ResolveSpecificPet("555")
+            status, link, speciesID = CompanionPet:ResolveSpecificPet("555")
             assert.equals("NOT_OWNED", status)
             assert.is_nil(link)
+            assert.equals(555, speciesID)
 
-            status, link = CompanionPet:ResolveSpecificPet("297")
+            status, link, speciesID = CompanionPet:ResolveSpecificPet(" 297 ")
             assert.equals("OK", status)
             assert.equals("|Hbattlepet:297|h[小拉格]|h", link)
+            assert.equals(297, speciesID)
+        end)
+
+        it("resolves pet names into speciesIDs with ownership checks or INVALID_NAME", function()
+            PetJournal.validSpecies[555] = true
+            PetJournal.speciesByName["未拥有宠物"] = 555
+            PetJournal.AddOwnedPet(297, "BattlePet-0-RAG", true, "|Hbattlepet:297|h[小拉格]|h")
+            PetJournal.speciesByName["小拉格"] = 297
+            PetJournal.speciesByName["Lil' Ragnaros"] = 297
+
+            local status, link, speciesID = CompanionPet:ResolveSpecificPet("小拉格")
+            assert.equals("OK", status)
+            assert.equals("|Hbattlepet:297|h[小拉格]|h", link)
+            assert.equals(297, speciesID)
+
+            status, link, speciesID = CompanionPet:ResolveSpecificPet("  lil' ragnaros  ")
+            assert.equals("OK", status)
+            assert.equals("|Hbattlepet:297|h[小拉格]|h", link)
+            assert.equals(297, speciesID)
+
+            status, link, speciesID = CompanionPet:ResolveSpecificPet("未拥有宠物")
+            assert.equals("NOT_OWNED", status)
+            assert.is_nil(link)
+            assert.equals(555, speciesID)
+
+            status, link, speciesID = CompanionPet:ResolveSpecificPet("不存在的宠物")
+            assert.equals("INVALID_NAME", status)
+            assert.is_nil(link)
+            assert.is_nil(speciesID)
+
+            status, link, speciesID = CompanionPet:ResolveSpecificPet("297abc")
+            assert.equals("INVALID_NAME", status)
+            assert.is_nil(link)
+            assert.is_nil(speciesID)
         end)
 
         it("summons the specified pet when petPool is SPECIFIC and avoids dismissing it", function()

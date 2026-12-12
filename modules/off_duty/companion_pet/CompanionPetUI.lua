@@ -17,6 +17,8 @@ local CompanionPet = ns.Modules.Get("CompanionPet")
 
 local DESC_FALLBACK_HEIGHT = Theme.FontStyles[Fonts.SMALL_MUTED].size + Spacing.TINY
 local RULE_LINE_HEIGHT = Theme.FontStyles[Fonts.BODY].size + Spacing.SMALL
+local SPECIFIC_PET_INPUT_WIDTH = 140
+local SPECIFIC_PET_MAX_LETTERS = 64
 
 ---Fills the feature body with grouped settings cards. Returns the content height.
 ---@param content Frame
@@ -42,7 +44,7 @@ local function BuildContent(content)
     local poolLabel = Widgets.CreateLabel(poolRow, Fonts.BODY, L.COMPANION_PET_PET_POOL)
     poolLabel:SetJustifyH("LEFT")
 
-    local speciesBox = Widgets.CreateNumberBox(poolRow, CompanionPet.SPECIES_ID_MAX_DIGITS)
+    local speciesBox = Widgets.CreateTextBox(poolRow, SPECIFIC_PET_INPUT_WIDTH, SPECIFIC_PET_MAX_LETTERS)
     local speciesPlaceholder = Widgets.CreateLabel(speciesBox, Fonts.SMALL_MUTED, L.COMPANION_PET_SPECIES_ID_PLACEHOLDER)
     speciesPlaceholder:SetPoint("CENTER", speciesBox, "CENTER")
     Widgets.AttachTooltip(speciesBox, "ANCHOR_TOP", function(tooltip)
@@ -62,13 +64,15 @@ local function BuildContent(content)
         end
     end
 
-    local function UpdateSpeciesStatus(rawText)
-        local status, petLink = CompanionPet:ResolveSpecificPet(rawText)
+    local function ApplySpeciesStatus(status, petLink)
         if status == "OK" then
             speciesStatus:SetText(petLink or "")
             speciesStatus:SetTextColor(Widgets.UnpackColor(Colors.Text.PRIMARY))
         elseif status == "INVALID_ID" then
             speciesStatus:SetText(L.COMPANION_PET_SPECIES_ID_INVALID)
+            speciesStatus:SetTextColor(Widgets.UnpackColor(Colors.Status.DANGER))
+        elseif status == "INVALID_NAME" then
+            speciesStatus:SetText(L.COMPANION_PET_SPECIES_NAME_INVALID)
             speciesStatus:SetTextColor(Widgets.UnpackColor(Colors.Status.DANGER))
         elseif status == "NOT_OWNED" then
             speciesStatus:SetText(L.COMPANION_PET_SPECIES_NOT_OWNED)
@@ -84,7 +88,8 @@ local function BuildContent(content)
         speciesStatus:SetShown(isSpecific)
         if isSpecific then
             UpdatePlaceholder()
-            UpdateSpeciesStatus(speciesBox:GetText())
+            local status, petLink = CompanionPet:ResolveSpecificPet(speciesBox:GetText())
+            ApplySpeciesStatus(status, petLink)
         end
     end
 
@@ -96,9 +101,18 @@ local function BuildContent(content)
     speciesBox:HookScript("OnTextChanged", UpdatePlaceholder)
     speciesBox:HookScript("OnEditFocusLost", function(self)
         local text = self:GetText() or ""
-        CompanionPet:SetSpecificSpeciesID(text)
+        local status, petLink, resolvedSpeciesID = CompanionPet:ResolveSpecificPet(text)
+        if resolvedSpeciesID then
+            local idText = tostring(resolvedSpeciesID)
+            if text ~= idText then
+                self:SetText(idText)
+            end
+            CompanionPet:SetSpecificSpeciesID(resolvedSpeciesID)
+        else
+            CompanionPet:SetSpecificSpeciesID(text)
+        end
         UpdatePlaceholder()
-        UpdateSpeciesStatus(text)
+        ApplySpeciesStatus(status, petLink)
     end)
 
     local poolControl

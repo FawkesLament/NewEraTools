@@ -16,10 +16,9 @@ local DEFAULT_COOLDOWN_MINUTES = 3
 local SECONDS_PER_MINUTE = 60
 local DELAYED_SUMMON_SECONDS = 1
 local RANDOM_ANNOUNCE_TIMEOUT = 2
-local SPECIES_ID_MAX_DIGITS = 7
 
 ---@alias CompanionPetPetPool "ALL"|"FAVORITES"|"SPECIFIC"
----@alias CompanionPetSpecificPetStatus "EMPTY"|"INVALID_ID"|"NOT_OWNED"|"OK"
+---@alias CompanionPetSpecificPetStatus "EMPTY"|"INVALID_ID"|"INVALID_NAME"|"NOT_OWNED"|"OK"
 
 local POOL_ALL = "ALL"
 local POOL_FAVORITES = "FAVORITES"
@@ -85,7 +84,6 @@ local CompanionPet = ns.Modules.New("CompanionPet", {
 CompanionPet.POOL_ALL = POOL_ALL
 CompanionPet.POOL_FAVORITES = POOL_FAVORITES
 CompanionPet.POOL_SPECIFIC = POOL_SPECIFIC
-CompanionPet.SPECIES_ID_MAX_DIGITS = SPECIES_ID_MAX_DIGITS
 CompanionPet.COOLDOWN_MINUTES_MIN = COOLDOWN_MINUTES_MIN
 CompanionPet.COOLDOWN_MINUTES_MAX = COOLDOWN_MINUTES_MAX
 CompanionPet.COOLDOWN_MINUTES_STEP = COOLDOWN_MINUTES_STEP
@@ -381,23 +379,52 @@ function CompanionPet:SetSpecificSpeciesID(speciesID)
     self.db.specificSpeciesID = NormalizeSpeciesID(speciesID)
 end
 
----Resolves `speciesID` for UI feedback: distinguishes invalid ID, unowned pet, and owned pet link.
----@param speciesID integer|string|nil
+---Resolves a specific pet input (numeric speciesID or pet name) for UI feedback and persistence.
+---Pure-digit strings (and numbers) are resolved as speciesIDs; other non-empty strings are
+---looked up by pet name and converted to their speciesID before checking ownership.
+---@param input integer|string|nil
 ---@return CompanionPetSpecificPetStatus status
 ---@return string|nil petLink
-function CompanionPet:ResolveSpecificPet(speciesID)
-    if speciesID == nil or speciesID == "" then
-        return "EMPTY", nil
+---@return integer|nil speciesID
+function CompanionPet:ResolveSpecificPet(input)
+    if input == nil then
+        return "EMPTY", nil, nil
     end
-    local normalized = NormalizeSpeciesID(speciesID)
-    if not normalized or not PetJournal.SpeciesExists(normalized) then
-        return "INVALID_ID", nil
+
+    local speciesID
+    if type(input) == "number" then
+        local normalized = NormalizeSpeciesID(input)
+        if not normalized or not PetJournal.SpeciesExists(normalized) then
+            return "INVALID_ID", nil, nil
+        end
+        speciesID = normalized
+    elseif type(input) == "string" then
+        local trimmed = input:match("^%s*(.-)%s*$")
+        if trimmed == "" then
+            return "EMPTY", nil, nil
+        end
+        if trimmed:match("^%d+$") then
+            local normalized = NormalizeSpeciesID(trimmed)
+            if not normalized or not PetJournal.SpeciesExists(normalized) then
+                return "INVALID_ID", nil, nil
+            end
+            speciesID = normalized
+        else
+            local resolved = NormalizeSpeciesID(PetJournal.FindSpeciesIDByName(trimmed))
+            if not resolved then
+                return "INVALID_NAME", nil, nil
+            end
+            speciesID = resolved
+        end
+    else
+        return "INVALID_ID", nil, nil
     end
-    local petGUID = PetJournal.FindOwnedPetGUID(normalized)
+
+    local petGUID = PetJournal.FindOwnedPetGUID(speciesID)
     if not petGUID then
-        return "NOT_OWNED", nil
+        return "NOT_OWNED", nil, speciesID
     end
-    return "OK", PetJournal.GetPetLink(petGUID)
+    return "OK", PetJournal.GetPetLink(petGUID), speciesID
 end
 
 ---@return integer
