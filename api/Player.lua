@@ -229,9 +229,73 @@ function Player.OnChanged(callback)
     end
 end
 
+---Whether the player is currently stealthed.
+---@return boolean
+function Player.IsStealthed()
+    return type(IsStealthed) == "function" and IsStealthed() == true
+end
+
+---Whether the player is dead or a ghost.
+---@return boolean
+function Player.IsDeadOrGhost()
+    return type(UnitIsDeadOrGhost) == "function" and UnitIsDeadOrGhost("player") == true
+end
+
+---Whether the player is currently flying.
+---@return boolean
+function Player.IsFlying()
+    return type(IsFlying) == "function" and IsFlying() == true
+end
+
+---Whether the player is currently on a flight path (taxi).
+---@return boolean
+function Player.IsOnTaxi()
+    return type(UnitOnTaxi) == "function" and UnitOnTaxi("player") == true
+end
+
+---Whether the player is currently casting or channeling a spell.
+---@return boolean
+function Player.IsCastingOrChanneling()
+    if type(UnitCastingInfo) == "function" and UnitCastingInfo("player") ~= nil then
+        return true
+    end
+    if type(UnitChannelInfo) == "function" and UnitChannelInfo("player") ~= nil then
+        return true
+    end
+    return false
+end
+
 ---Calls `handler` when the player's current target changes.
 ---@param handler fun()
 ---@return fun()  Unsubscribe.
 function Player.OnTargetChanged(handler)
     return ns.Api.GameEvents.Listen("PLAYER_TARGET_CHANGED", handler)
+end
+
+---Calls `handler` when the player turns in a quest.
+---@param handler fun()
+---@return fun()  Unsubscribe.
+function Player.OnQuestTurnedIn(handler)
+    return ns.Api.GameEvents.Listen("QUEST_TURNED_IN", handler)
+end
+
+---Calls `handler` when the player earns an achievement.
+---@param handler fun()
+---@return fun()  Unsubscribe.
+function Player.OnAchievementEarned(handler)
+    return ns.Api.GameEvents.Listen("ACHIEVEMENT_EARNED", handler)
+end
+
+---Calls `handler` when a player-to-player trade completes (ignoring cancelled trades).
+---@param handler fun()
+---@return fun()  Unsubscribe.
+function Player.OnTradeCompleted(handler)
+    return ns.Api.GameEvents.Listen("UI_INFO_MESSAGE", function(errorType, message)
+        if
+            (LE_GAME_ERR_TRADE_COMPLETE ~= nil and errorType == LE_GAME_ERR_TRADE_COMPLETE)
+            or (ERR_TRADE_COMPLETE ~= nil and message == ERR_TRADE_COMPLETE)
+        then
+            handler()
+        end
+    end)
 end

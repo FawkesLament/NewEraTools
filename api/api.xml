@@ -23,6 +23,8 @@
     <Script file="Nameplate.lua"/>
     <Script file="UnitFrame.lua"/>
     <Script file="Macro.lua"/>
+    <Script file="PetJournal.lua"/>
+    <Script file="Profession.lua"/>
     <Script file="AddonMessage.lua"/>
     <Script file="MessageProtocolComm.lua"/>
 </Ui>

@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 22
+local SCHEMA_VERSION = 24
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -195,6 +195,31 @@ migrations[22] = function(saved)
         end
         roster[from] = nil
     end
+end
+
+-- Chore Buddy pet pool expanded from boolean onlyFavorites to petPool ("ALL"|"FAVORITES"|"SPECIFIC").
+migrations[23] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.ChoreBuddy or nil
+    if type(settings) ~= "table" then
+        return
+    end
+    if settings.petPool == nil and settings.onlyFavorites ~= nil then
+        settings.petPool = settings.onlyFavorites == true and "FAVORITES" or "ALL"
+    end
+    settings.onlyFavorites = nil
+end
+
+-- Rename ChoreBuddy module settings to CompanionPet.
+migrations[24] = function(saved)
+    local modules = saved.modules
+    if type(modules) ~= "table" or type(modules.ChoreBuddy) ~= "table" then
+        return
+    end
+    if modules.CompanionPet == nil then
+        modules.CompanionPet = modules.ChoreBuddy
+    end
+    modules.ChoreBuddy = nil
 end
 
 ---Upgrades saved variables to the current schema, creating them if missing.

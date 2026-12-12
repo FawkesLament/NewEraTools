@@ -4,6 +4,7 @@
     <Include file="venomous_abyss\venomous_abyss.xml"/>
     <Include file="combat\combat.xml"/>
     <Include file="utility_tools\utility_tools.xml"/>
+    <Include file="off_duty\off_duty.xml"/>
     <Include file="dev_tools\dev_tools.xml"/>
 </Ui>
 

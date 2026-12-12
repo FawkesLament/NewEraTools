@@ -153,6 +153,12 @@ local function EnsureSeasonalCache()
     ResolveSeasonalNamesViaJournal(seasonalMythicNames, seasonalMythicIds)
 end
 
+---Whether the player is currently inside any instance (`IsInInstance`).
+---@return boolean
+function Instance.IsInInstance()
+    return type(IsInInstance) == "function" and IsInInstance() == true
+end
+
 ---Info for the instance the player is currently in.
 ---@return InstanceInfo
 function Instance.GetInfo()
@@ -229,8 +235,9 @@ end
 
 ---Calls `callback` when the player enters the world (login, reload, zoning).
 ---@param callback fun()
+---@return fun()  Unsubscribe.
 function Instance.OnEnteringWorld(callback)
-    ns.Api.GameEvents.Listen("PLAYER_ENTERING_WORLD", callback)
+    return ns.Api.GameEvents.Listen("PLAYER_ENTERING_WORLD", callback)
 end
 
 ---Calls `callback` when the subzone changes (outdoor / open-air areas).
@@ -247,8 +254,9 @@ end
 
 ---Calls `callback` when the player enters a new area (including instance zoning).
 ---@param callback fun()
+---@return fun()  Unsubscribe.
 function Instance.OnZoneChangedNewArea(callback)
-    ns.Api.GameEvents.Listen("ZONE_CHANGED_NEW_AREA", callback)
+    return ns.Api.GameEvents.Listen("ZONE_CHANGED_NEW_AREA", callback)
 end
 
 ---Calls `callback` when a Mythic+ run starts.

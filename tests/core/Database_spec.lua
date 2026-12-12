@@ -30,7 +30,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(22, saved.schemaVersion)
+            assert.equals(24, saved.schemaVersion)
             assert.is_true(saved.modules.Sszorak.mapRotated)
             assert.is_false(saved.modules.Sszorak.mapEnabled)
             assert.is_true(saved.modules.CombatTimer.enabled)
@@ -48,7 +48,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(22, saved.schemaVersion)
+            assert.equals(24, saved.schemaVersion)
             assert.is_nil(saved.modules.CoiledAltar.mechanicReminder.enabled)
             assert.is_true(saved.modules.CoiledAltar.mechanicReminder.interrupt)
         end)
@@ -65,7 +65,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(22, saved.schemaVersion)
+            assert.equals(24, saved.schemaVersion)
             assert.equals(48, saved.modules.BossAlert.callout.countdownFontSize)
             assert.is_nil(saved.modules.BossAlert.callout.fontSize)
             assert.equals(1.1, saved.modules.BossAlert.callout.scale)
@@ -129,7 +129,7 @@ describe("Database", function()
             })
 
             local coiled = saved.modules.CoiledAltar
-            assert.equals(22, saved.schemaVersion)
+            assert.equals(24, saved.schemaVersion)
             assert.equals("MELEE", coiled.markedChain)
             assert.same({}, coiled.assignments.MELEE)
             assert.same({ { type = "player", value = "Alice-TestRealm" } }, coiled.assignments.RANGED)
@@ -195,7 +195,7 @@ describe("Database", function()
 
             local roster = saved.modules.TwinFangs.venomRoster
             local monitor = saved.modules.BossAlert.debuffMonitor
-            assert.equals(22, saved.schemaVersion)
+            assert.equals(24, saved.schemaVersion)
             assert.equals(24, monitor.rowHeight)
             assert.equals(8, monitor.columnGap)
             assert.equals(2, monitor.rowGap)
@@ -249,7 +249,7 @@ describe("Database", function()
             })
 
             local reminder = saved.modules.Ulatek.mechanicReminder
-            assert.equals(22, saved.schemaVersion)
+            assert.equals(24, saved.schemaVersion)
             assert.is_true(reminder.wretchAoe)
             assert.is_nil(reminder.eggDeadline)
             assert.is_nil(reminder.addSoak)
@@ -290,7 +290,7 @@ describe("Database", function()
             })
 
             local reminder = saved.modules.Ulatek.mechanicReminder
-            assert.equals(22, saved.schemaVersion)
+            assert.equals(24, saved.schemaVersion)
             assert.is_nil(reminder.eggDeadline)
             assert.is_true(reminder.causticWaves)
             assert.is_false(reminder.wretchAoe)
@@ -306,7 +306,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(22, saved.schemaVersion)
+            assert.equals(24, saved.schemaVersion)
             assert.is_true(saved.modules.Sszorak.minimapEnabled)
             assert.is_true(saved.modules.Sszorak.mapEnabled)
         end)
@@ -336,7 +336,7 @@ describe("Database", function()
             })
 
             local settings = saved.modules.TheLostExplorers
-            assert.equals(22, saved.schemaVersion)
+            assert.equals(24, saved.schemaVersion)
             assert.is_nil(settings.enabled)
             assert.is_nil(settings.feedOrder)
             assert.is_true(settings.feedFish.enabled)
@@ -393,7 +393,7 @@ describe("Database", function()
 
             local roster = saved.modules.TwinFangs.venomRoster
             local monitor = saved.modules.BossAlert.debuffMonitor
-            assert.equals(22, saved.schemaVersion)
+            assert.equals(24, saved.schemaVersion)
             assert.is_true(roster.enabled)
             assert.equals(3, roster.columns)
             assert.same({ r = 0.1, g = 0.2, b = 0.3 }, roster.barColor)
@@ -447,6 +447,54 @@ describe("Database", function()
             assert.is_nil(roster.rowHeight)
             assert.is_nil(roster.stackFontSize)
             assert.is_nil(roster.columnGap)
+        end)
+    end)
+
+    describe("ChoreBuddy to CompanionPet migrations", function()
+        it("migrates v22 onlyFavorites through to v24 CompanionPet.petPool", function()
+            local savedFav = Database.Load({
+                schemaVersion = 22,
+                modules = {
+                    ChoreBuddy = { enabled = true, onlyFavorites = true },
+                },
+            })
+            assert.equals(24, savedFav.schemaVersion)
+            assert.is_nil(savedFav.modules.ChoreBuddy)
+            assert.equals("FAVORITES", savedFav.modules.CompanionPet.petPool)
+            assert.is_nil(savedFav.modules.CompanionPet.onlyFavorites)
+
+            local savedAll = Database.Load({
+                schemaVersion = 22,
+                modules = {
+                    ChoreBuddy = { enabled = true, onlyFavorites = false },
+                },
+            })
+            assert.is_nil(savedAll.modules.ChoreBuddy)
+            assert.equals("ALL", savedAll.modules.CompanionPet.petPool)
+            assert.is_nil(savedAll.modules.CompanionPet.onlyFavorites)
+        end)
+
+        it("renames v23 ChoreBuddy settings to CompanionPet without overwriting existing CompanionPet", function()
+            local saved = Database.Load({
+                schemaVersion = 23,
+                modules = {
+                    ChoreBuddy = { enabled = true, petPool = "SPECIFIC", specificSpeciesID = 297 },
+                },
+            })
+            assert.equals(24, saved.schemaVersion)
+            assert.is_nil(saved.modules.ChoreBuddy)
+            assert.equals("SPECIFIC", saved.modules.CompanionPet.petPool)
+            assert.equals(297, saved.modules.CompanionPet.specificSpeciesID)
+
+            local preserved = Database.Load({
+                schemaVersion = 23,
+                modules = {
+                    ChoreBuddy = { enabled = false, petPool = "ALL" },
+                    CompanionPet = { enabled = true, petPool = "FAVORITES" },
+                },
+            })
+            assert.is_nil(preserved.modules.ChoreBuddy)
+            assert.equals("FAVORITES", preserved.modules.CompanionPet.petPool)
         end)
     end)
 end)

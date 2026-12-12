@@ -11,6 +11,7 @@ return function()
             instanceID = 0,
         },
         challengeModeActive = false,
+        inInstance = false,
         currentRaidIds = {},
         currentDungeonIds = {},
         seasonalMythicIds = {},
@@ -24,6 +25,10 @@ return function()
         challengeModeResetCallbacks = {},
         subZoneText = "",
     }
+
+    function Instance.IsInInstance()
+        return Instance.inInstance == true or Instance.info.instanceType ~= "none"
+    end
 
     function Instance.GetInfo()
         return {
@@ -63,20 +68,37 @@ return function()
 
     function Instance.RefreshCaches() end
 
+    local function SubscribeList(list, callback)
+        table.insert(list, callback)
+        local removed = false
+        return function()
+            if removed then
+                return
+            end
+            removed = true
+            for index, candidate in ipairs(list) do
+                if candidate == callback then
+                    table.remove(list, index)
+                    return
+                end
+            end
+        end
+    end
+
     function Instance.OnEnteringWorld(callback)
-        table.insert(Instance.enteringWorldCallbacks, callback)
+        return SubscribeList(Instance.enteringWorldCallbacks, callback)
     end
 
     function Instance.OnZoneChanged(callback)
-        table.insert(Instance.zoneChangedCallbacks, callback)
+        return SubscribeList(Instance.zoneChangedCallbacks, callback)
     end
 
     function Instance.OnZoneChangedIndoors(callback)
-        table.insert(Instance.zoneChangedIndoorsCallbacks, callback)
+        return SubscribeList(Instance.zoneChangedIndoorsCallbacks, callback)
     end
 
     function Instance.OnZoneChangedNewArea(callback)
-        table.insert(Instance.zoneChangedNewAreaCallbacks, callback)
+        return SubscribeList(Instance.zoneChangedNewAreaCallbacks, callback)
     end
 
     function Instance.OnChallengeModeStart(callback)

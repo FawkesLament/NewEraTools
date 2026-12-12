@@ -22,6 +22,14 @@ return function()
         },
         changeCallbacks = {},
         targetChangeCallbacks = {},
+        questTurnedInCallbacks = {},
+        achievementEarnedCallbacks = {},
+        tradeCompletedCallbacks = {},
+        stealthed = false,
+        deadOrGhost = false,
+        flying = false,
+        onTaxi = false,
+        castingOrChanneling = false,
         releaseCount = 0,
     }
 
@@ -121,21 +129,67 @@ return function()
         table.insert(Player.changeCallbacks, callback)
     end
 
-    function Player.OnTargetChanged(callback)
-        table.insert(Player.targetChangeCallbacks, callback)
+    function Player.IsStealthed()
+        return Player.stealthed == true
+    end
+
+    function Player.IsDeadOrGhost()
+        return Player.deadOrGhost == true
+    end
+
+    function Player.IsFlying()
+        return Player.flying == true
+    end
+
+    function Player.IsOnTaxi()
+        return Player.onTaxi == true
+    end
+
+    function Player.IsCastingOrChanneling()
+        return Player.castingOrChanneling == true
+    end
+
+    local function SubscribeList(list, callback)
+        table.insert(list, callback)
         local removed = false
         return function()
             if removed then
                 return
             end
             removed = true
-            for index, candidate in ipairs(Player.targetChangeCallbacks) do
+            for index, candidate in ipairs(list) do
                 if candidate == callback then
-                    table.remove(Player.targetChangeCallbacks, index)
+                    table.remove(list, index)
                     return
                 end
             end
         end
+    end
+
+    local function FireList(list)
+        local snapshot = {}
+        for index = 1, #list do
+            snapshot[index] = list[index]
+        end
+        for index = 1, #snapshot do
+            snapshot[index]()
+        end
+    end
+
+    function Player.OnTargetChanged(callback)
+        return SubscribeList(Player.targetChangeCallbacks, callback)
+    end
+
+    function Player.OnQuestTurnedIn(callback)
+        return SubscribeList(Player.questTurnedInCallbacks, callback)
+    end
+
+    function Player.OnAchievementEarned(callback)
+        return SubscribeList(Player.achievementEarnedCallbacks, callback)
+    end
+
+    function Player.OnTradeCompleted(callback)
+        return SubscribeList(Player.tradeCompletedCallbacks, callback)
     end
 
     ---Test helper: replace the fake player's class / spec / role context.
@@ -179,14 +233,19 @@ return function()
     end
 
     function Player.FireTargetChanged()
-        local list = Player.targetChangeCallbacks
-        local snapshot = {}
-        for index = 1, #list do
-            snapshot[index] = list[index]
-        end
-        for index = 1, #snapshot do
-            snapshot[index]()
-        end
+        FireList(Player.targetChangeCallbacks)
+    end
+
+    function Player.FireQuestTurnedIn()
+        FireList(Player.questTurnedInCallbacks)
+    end
+
+    function Player.FireAchievementEarned()
+        FireList(Player.achievementEarnedCallbacks)
+    end
+
+    function Player.FireTradeCompleted()
+        FireList(Player.tradeCompletedCallbacks)
     end
 
     return Player
