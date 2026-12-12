@@ -37,8 +37,10 @@ describe("AuraTracker bar runtime", function()
         function frame:SetClampedToScreen()
             Mark("SetClampedToScreen")
         end
-        function frame:SetSize()
+        function frame:SetSize(width, height)
             Mark("SetSize")
+            self.width = width
+            self.height = height
         end
         function frame:SetAllPoints()
             Mark("SetAllPoints")
@@ -215,7 +217,10 @@ describe("AuraTracker bar runtime", function()
         InstallFrameStub()
         ns.LayoutEditor = {
             unregistered = 0,
-            Register = function() end,
+            registered = {},
+            Register = function(def)
+                ns.LayoutEditor.registered[def.id] = def
+            end,
             Unregister = function()
                 ns.LayoutEditor.unregistered = ns.LayoutEditor.unregistered + 1
             end,
@@ -523,5 +528,131 @@ describe("AuraTracker bar runtime", function()
             assert.equals(2, paints.count)
             assert.is_nil(Bar.PendingAppearanceKeys(id).width)
         end)
+
+        it("unbinds and rebinds the progress bar when showBar is toggled", function()
+            local id = ShownPlayer()
+            assert.equals(1, Calls(containers[1].slotButton, "SetDurationBar"))
+            assert.equals(0, Calls(containers[1].slotButton, "ClearDurationBar"))
+
+            AuraTracker:SetShowBar(id, false)
+            Bar.ApplyAppearance(id)
+            assert.equals(1, Calls(containers[1].slotButton, "ClearDurationBar"))
+            assert.equals(1, Calls(containers[1].slotButton, "SetDurationBar"))
+
+            -- Once unbound, text-only updates do not require access to the hidden StatusBar.
+            Deny(statusBars[1])
+            AuraTracker:SetTextDisplayFontSize(id, Schema.TEXT_DURATION, 40)
+            Bar.ApplyAppearance(id)
+            assert.is_nil(Bar.PendingAppearanceKeys(id)["text.duration.fontSize"])
+
+            -- Re-enabling showBar rebinds the bar once StatusBar access is available.
+            Allow(statusBars[1])
+            AuraTracker:SetShowBar(id, true)
+            Bar.ApplyAppearance(id)
+            assert.equals(2, Calls(containers[1].slotButton, "SetDurationBar"))
+        end)
+
+        it("repaints the live bar on edit end after appearance changes made in preview mode", function()
+            local id = ShownPlayer()
+            assert.equals(1, paints.count)
+
+            local def = ns.LayoutEditor.registered["AuraTracker:" .. id]
+            assert.equals("table", type(def))
+            def.onEditBegin()
+
+            AuraTracker:SetTextDisplayFontSize(id, Schema.TEXT_DURATION, 40)
+            Bar.ApplyAppearance(id)
+            assert.equals(1, paints.count)
+            assert.same({}, Bar.PendingAppearanceKeys(id))
+
+            def.onEditEnd()
+            assert.equals(2, paints.count)
+            assert.same({}, Bar.PendingAppearanceKeys(id))
+        end)
+
+        it("refreshes layout label and triggers LayoutEditor.Refresh when spell ID changes while editing", function()
+            local editing = false
+            local refreshCalls = 0
+            ns.LayoutEditor.IsEditing = function()
+                return editing
+            end
+            ns.LayoutEditor.Refresh = function()
+                refreshCalls = refreshCalls + 1
+            end
+
+            local id = AuraTracker:AddTracker()
+            AuraTracker:SetEnabled(true)
+            AuraTracker:SetActivationScope(id, Activation.ALWAYS, nil)
+            Bar.Update(id)
+
+            local def = ns.LayoutEditor.registered["AuraTracker:" .. id]
+            assert.equals("table", type(def))
+            assert.equals(ns.L.AURA_TRACKER_UNTITLED, def.label)
+
+            editing = true
+            def.onEditBegin()
+            AuraTracker:SetSpellId(id, 774)
+            Bar.Update(id)
+
+            assert.equals("774", ns.LayoutEditor.registered["AuraTracker:" .. id].label)
+            assert.equals(1, refreshCalls)
+        end)
+    end)
+end)
+
+describe("AuraTracker bar chrome", function()
+    local ns, AuraTracker, Schema, Chrome
+
+    before_each(function()
+        local _
+        ns, AuraTracker, _, Schema = Harness.Start()
+        assert(loadfile("modules/combat/aura_tracker/ui/bar/Chrome.lua"))("NewEraTools", ns)
+        Chrome = ns.Modules.Internals("AuraTracker").BarChromeUI
+    end)
+
+    it("auto-sizes text-only trackers and hides bar chrome when showBar is false", function()
+        local id = AuraTracker:AddTracker()
+        assert.same({ 200, 18 }, { Chrome.BarSize(id) })
+
+        AuraTracker:SetShowBar(id, false)
+        AuraTracker:SetTextDisplayFontSize(id, Schema.TEXT_DURATION, 40)
+        assert.same({ 100, 50 }, { Chrome.BarSize(id) })
+
+        -- Small font respects minimum grab box (48x32).
+        AuraTracker:SetTextDisplayFontSize(id, Schema.TEXT_DURATION, 12)
+        assert.same({ 48, 32 }, { Chrome.BarSize(id) })
+
+        local bar = { shown = true }
+        function bar:Hide()
+            self.shown = false
+        end
+        local border = { shown = true }
+        function border:Hide()
+            self.shown = false
+        end
+        Chrome.ApplyBarChrome(id, bar, {}, border, nil, nil)
+        assert.is_false(bar.shown)
+        assert.is_false(border.shown)
+
+        local appliedFont, appliedSize, appliedFlags, appliedColor
+        local fontString = {}
+        function fontString:SetFont(path, size, flags)
+            appliedFont, appliedSize, appliedFlags = path, size, flags
+        end
+        function fontString:SetTextColor(r, g, b, a)
+            appliedColor = { r = r, g = g, b = b, a = a }
+        end
+        function fontString:ClearAllPoints() end
+        function fontString:SetJustifyH() end
+        function fontString:SetJustifyV() end
+        function fontString:SetPoint() end
+
+        AuraTracker:SetTextDisplayColor(id, Schema.TEXT_DURATION, { r = 1, g = 0.25, b = 0.5 })
+        AuraTracker:SetTextDisplayOutline(id, Schema.TEXT_DURATION, Schema.TEXT_OUTLINE_THICK)
+        Chrome.ApplyTextDisplayAppearance(id, Schema.TEXT_DURATION, fontString)
+        assert.equals(12, appliedSize)
+        assert.equals("THICKOUTLINE", appliedFlags)
+        assert.same({ r = 1, g = 0.25, b = 0.5, a = 1 }, appliedColor)
+        assert.is_nil(appliedFont)
     end)
 end)

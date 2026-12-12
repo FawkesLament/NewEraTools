@@ -19,6 +19,8 @@ local Media = Internals.Media
 ---@field enabled boolean
 ---@field font string
 ---@field fontSize number
+---@field color AuraTrackerColor
+---@field outline string  `none`, `outline`, or `thick`.
 ---@field offsetX number  Pixels from bar center; positive moves right.
 ---@field offsetY number  Pixels from bar center; positive moves up.
 
@@ -30,6 +32,7 @@ local Media = Internals.Media
 ---@field auraType string  `HELPFUL` or `HARMFUL`.
 ---@field activationScope string  `always`, `specialization`, `class`, or `role`.
 ---@field activationTarget integer|string|nil  Spec ID, class file, or role; nil for `always`.
+---@field showBar boolean  Whether the progress bar (and its chrome/border) is shown.
 ---@field progressMode string  Progress-bar fill source: `duration` or `stacks`.
 ---@field maxStacks integer  StatusBar scale for stacks progress (`current / maxStacks`).
 ---@field width number
@@ -49,6 +52,9 @@ local Media = Internals.Media
 
 local DURATION = "duration"
 local STACKS = "stacks"
+local OUTLINE_NONE = "none"
+local OUTLINE_OUTLINE = "outline"
+local OUTLINE_THICK = "thick"
 local UNIT_PLAYER = "player"
 local UNIT_TARGET = "target"
 local UNIT_FOCUS = "focus"
@@ -64,6 +70,15 @@ local Schema = {
     TEXT_KINDS = {
         [DURATION] = true,
         [STACKS] = true,
+    },
+    TEXT_OUTLINE_NONE = OUTLINE_NONE,
+    TEXT_OUTLINE_OUTLINE = OUTLINE_OUTLINE,
+    TEXT_OUTLINE_THICK = OUTLINE_THICK,
+    TEXT_OUTLINE_DEFAULT = OUTLINE_OUTLINE,
+    TEXT_OUTLINES = {
+        [OUTLINE_NONE] = true,
+        [OUTLINE_OUTLINE] = true,
+        [OUTLINE_THICK] = true,
     },
 
     UNIT_PLAYER = UNIT_PLAYER,
@@ -82,10 +97,11 @@ local Schema = {
         [HARMFUL] = true,
     },
 
-    -- Match Theme.Colors.Accent.HUD / SURFACE / BORDER at the time the bar was first shipped.
+    -- Match Theme.Colors.Accent.HUD / SURFACE / BORDER / Text.OVERLAY at the time the bar was first shipped.
     DEFAULT_FILL = { r = 0.310, g = 0.765, b = 0.710 },
     DEFAULT_BACKGROUND = { r = 0.102, g = 0.110, b = 0.133 },
     DEFAULT_LINE = { r = 0.180, g = 0.196, b = 0.231 },
+    DEFAULT_TEXT_COLOR = { r = 0.902, g = 0.910, b = 0.922 },
     DEFAULT_TEXTURE = Media.DEFAULT_TEXTURE,
     TEXT_FONT_DEFAULT = Media.DEFAULT_TIME_FONT,
 
@@ -107,7 +123,7 @@ local Schema = {
     OPACITY_MAX = 1,
     OPACITY_STEP = 0.05,
     FONT_SIZE_MIN = 8,
-    FONT_SIZE_MAX = 32,
+    FONT_SIZE_MAX = 72,
     FONT_SIZE_STEP = 1,
     LINE_THICKNESS_MIN = 1,
     LINE_THICKNESS_MAX = 4,
@@ -130,6 +146,7 @@ function Schema.NewTracker()
         spellId = 0,
         unit = Schema.UNIT_PLAYER,
         auraType = Schema.AURA_HELPFUL,
+        showBar = true,
         progressMode = Schema.PROGRESS_MODE_DURATION,
         maxStacks = Schema.DEFAULT_MAX_STACKS,
         width = Schema.DEFAULT_BAR_WIDTH,
@@ -153,6 +170,12 @@ function Schema.NewTracker()
                 enabled = true,
                 font = Schema.TEXT_FONT_DEFAULT,
                 fontSize = Schema.DEFAULT_FONT_SIZE,
+                color = {
+                    r = Schema.DEFAULT_TEXT_COLOR.r,
+                    g = Schema.DEFAULT_TEXT_COLOR.g,
+                    b = Schema.DEFAULT_TEXT_COLOR.b,
+                },
+                outline = Schema.TEXT_OUTLINE_DEFAULT,
                 offsetX = 0,
                 offsetY = 0,
             },
@@ -160,6 +183,12 @@ function Schema.NewTracker()
                 enabled = false,
                 font = Schema.TEXT_FONT_DEFAULT,
                 fontSize = Schema.DEFAULT_FONT_SIZE,
+                color = {
+                    r = Schema.DEFAULT_TEXT_COLOR.r,
+                    g = Schema.DEFAULT_TEXT_COLOR.g,
+                    b = Schema.DEFAULT_TEXT_COLOR.b,
+                },
+                outline = Schema.TEXT_OUTLINE_DEFAULT,
                 offsetX = 0,
                 offsetY = 0,
             },

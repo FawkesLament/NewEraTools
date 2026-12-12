@@ -30,7 +30,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(24, saved.schemaVersion)
+            assert.equals(25, saved.schemaVersion)
             assert.is_true(saved.modules.Sszorak.mapRotated)
             assert.is_false(saved.modules.Sszorak.mapEnabled)
             assert.is_true(saved.modules.CombatTimer.enabled)
@@ -48,7 +48,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(24, saved.schemaVersion)
+            assert.equals(25, saved.schemaVersion)
             assert.is_nil(saved.modules.CoiledAltar.mechanicReminder.enabled)
             assert.is_true(saved.modules.CoiledAltar.mechanicReminder.interrupt)
         end)
@@ -65,7 +65,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(24, saved.schemaVersion)
+            assert.equals(25, saved.schemaVersion)
             assert.equals(48, saved.modules.BossAlert.callout.countdownFontSize)
             assert.is_nil(saved.modules.BossAlert.callout.fontSize)
             assert.equals(1.1, saved.modules.BossAlert.callout.scale)
@@ -129,7 +129,7 @@ describe("Database", function()
             })
 
             local coiled = saved.modules.CoiledAltar
-            assert.equals(24, saved.schemaVersion)
+            assert.equals(25, saved.schemaVersion)
             assert.equals("MELEE", coiled.markedChain)
             assert.same({}, coiled.assignments.MELEE)
             assert.same({ { type = "player", value = "Alice-TestRealm" } }, coiled.assignments.RANGED)
@@ -195,7 +195,7 @@ describe("Database", function()
 
             local roster = saved.modules.TwinFangs.venomRoster
             local monitor = saved.modules.BossAlert.debuffMonitor
-            assert.equals(24, saved.schemaVersion)
+            assert.equals(25, saved.schemaVersion)
             assert.equals(24, monitor.rowHeight)
             assert.equals(8, monitor.columnGap)
             assert.equals(2, monitor.rowGap)
@@ -249,7 +249,7 @@ describe("Database", function()
             })
 
             local reminder = saved.modules.Ulatek.mechanicReminder
-            assert.equals(24, saved.schemaVersion)
+            assert.equals(25, saved.schemaVersion)
             assert.is_true(reminder.wretchAoe)
             assert.is_nil(reminder.eggDeadline)
             assert.is_nil(reminder.addSoak)
@@ -290,7 +290,7 @@ describe("Database", function()
             })
 
             local reminder = saved.modules.Ulatek.mechanicReminder
-            assert.equals(24, saved.schemaVersion)
+            assert.equals(25, saved.schemaVersion)
             assert.is_nil(reminder.eggDeadline)
             assert.is_true(reminder.causticWaves)
             assert.is_false(reminder.wretchAoe)
@@ -306,7 +306,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(24, saved.schemaVersion)
+            assert.equals(25, saved.schemaVersion)
             assert.is_true(saved.modules.Sszorak.minimapEnabled)
             assert.is_true(saved.modules.Sszorak.mapEnabled)
         end)
@@ -336,7 +336,7 @@ describe("Database", function()
             })
 
             local settings = saved.modules.TheLostExplorers
-            assert.equals(24, saved.schemaVersion)
+            assert.equals(25, saved.schemaVersion)
             assert.is_nil(settings.enabled)
             assert.is_nil(settings.feedOrder)
             assert.is_true(settings.feedFish.enabled)
@@ -393,7 +393,7 @@ describe("Database", function()
 
             local roster = saved.modules.TwinFangs.venomRoster
             local monitor = saved.modules.BossAlert.debuffMonitor
-            assert.equals(24, saved.schemaVersion)
+            assert.equals(25, saved.schemaVersion)
             assert.is_true(roster.enabled)
             assert.equals(3, roster.columns)
             assert.same({ r = 0.1, g = 0.2, b = 0.3 }, roster.barColor)
@@ -458,7 +458,7 @@ describe("Database", function()
                     ChoreBuddy = { enabled = true, onlyFavorites = true },
                 },
             })
-            assert.equals(24, savedFav.schemaVersion)
+            assert.equals(25, savedFav.schemaVersion)
             assert.is_nil(savedFav.modules.ChoreBuddy)
             assert.equals("FAVORITES", savedFav.modules.CompanionPet.petPool)
             assert.is_nil(savedFav.modules.CompanionPet.onlyFavorites)
@@ -481,7 +481,7 @@ describe("Database", function()
                     ChoreBuddy = { enabled = true, petPool = "SPECIFIC", specificSpeciesID = 297 },
                 },
             })
-            assert.equals(24, saved.schemaVersion)
+            assert.equals(25, saved.schemaVersion)
             assert.is_nil(saved.modules.ChoreBuddy)
             assert.equals("SPECIFIC", saved.modules.CompanionPet.petPool)
             assert.equals(297, saved.modules.CompanionPet.specificSpeciesID)
@@ -495,6 +495,47 @@ describe("Database", function()
             })
             assert.is_nil(preserved.modules.ChoreBuddy)
             assert.equals("FAVORITES", preserved.modules.CompanionPet.petPool)
+        end)
+    end)
+
+    describe("AuraTracker v25 migration", function()
+        it("populates showBar and per-text color/outline defaults on existing trackers", function()
+            local saved = Database.Load({
+                schemaVersion = 24,
+                modules = {
+                    AuraTracker = {
+                        trackers = {
+                            {
+                                id = 1,
+                                spellId = 774,
+                                textDisplays = {
+                                    duration = { enabled = true, fontSize = 14 },
+                                    stacks = {
+                                        enabled = true,
+                                        color = { r = 1, g = 0, b = 0 },
+                                        outline = "thick",
+                                    },
+                                },
+                            },
+                            {
+                                id = 2,
+                                spellId = 8936,
+                                showBar = false,
+                            },
+                        },
+                    },
+                },
+            })
+
+            assert.equals(25, saved.schemaVersion)
+            local first = saved.modules.AuraTracker.trackers[1]
+            local second = saved.modules.AuraTracker.trackers[2]
+            assert.is_true(first.showBar)
+            assert.same({ r = 0.902, g = 0.910, b = 0.922 }, first.textDisplays.duration.color)
+            assert.equals("outline", first.textDisplays.duration.outline)
+            assert.same({ r = 1, g = 0, b = 0 }, first.textDisplays.stacks.color)
+            assert.equals("thick", first.textDisplays.stacks.outline)
+            assert.is_false(second.showBar)
         end)
     end)
 end)

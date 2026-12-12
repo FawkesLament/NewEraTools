@@ -421,6 +421,10 @@ end
 local function EnsureOverlay(def)
     local overlay = overlays[def.id]
     if overlay then
+        overlay.def = def
+        if overlay.label then
+            overlay.label:SetText(def.label)
+        end
         return overlay
     end
 
@@ -431,6 +435,7 @@ local function EnsureOverlay(def)
     overlay:EnableMouse(true)
     overlay:RegisterForDrag("RightButton")
     overlay.elementId = def.id
+    overlay.def = def
     ApplyOverlayBorder(overlay)
 
     local label = Widgets.CreateLabel(overlay, Fonts.SMALL_MUTED, def.label)
@@ -443,20 +448,22 @@ local function EnsureOverlay(def)
             LayoutEditor.End()
             return
         end
-        def.frame:SetMovable(true)
-        def.frame:SetClampedToScreen(true)
-        def.frame:StartMoving()
+        local current = overlay.def
+        current.frame:SetMovable(true)
+        current.frame:SetClampedToScreen(true)
+        current.frame:StartMoving()
     end)
     overlay:SetScript("OnDragStop", function()
-        def.frame:StopMovingOrSizing()
+        local current = overlay.def
+        current.frame:StopMovingOrSizing()
         if Combat.IsLockedDown() then
             LayoutEditor.End()
             return
         end
         -- StartMoving leaves arbitrary anchors; normalize so inspector X/Y share CENTER/CENTER space.
-        local position = FloatingWindow.NormalizePosition(def.frame)
-        def.setPosition(position)
-        if selectedId == def.id then
+        local position = FloatingWindow.NormalizePosition(current.frame)
+        current.setPosition(position)
+        if selectedId == current.id then
             LayoutCoordinateInspector.RefreshCoordinates()
         end
     end)
@@ -468,7 +475,7 @@ local function EnsureOverlay(def)
             LayoutEditor.End()
             return
         end
-        SelectElement(def)
+        SelectElement(overlay.def)
     end)
     -- Below the widget so it does not cover the name label above the outline.
     Widgets.AttachTooltip(overlay, "ANCHOR_BOTTOM", function(tooltip)
@@ -694,6 +701,17 @@ function LayoutEditor.Refresh()
     for _, def in ipairs(desired) do
         if not previousById[def.id] then
             AttachElement(def)
+        else
+            local overlay = overlays[def.id]
+            if overlay then
+                overlay.def = def
+                if overlay.label then
+                    overlay.label:SetText(def.label)
+                end
+            end
+            if selectedId == def.id then
+                LayoutCoordinateInspector.Show(def)
+            end
         end
     end
 

@@ -180,7 +180,7 @@ local function ApplyValueText(inst, button)
     end
 end
 
----Switches the shared StatusBar between SetDurationBar and SetApplicationBar.
+---Switches the shared StatusBar between SetDurationBar, SetApplicationBar, or unbound.
 ---@param inst AuraTrackerBarInstance
 ---@param button Frame
 local function SyncBarBinding(inst, button)
@@ -189,7 +189,8 @@ local function SyncBarBinding(inst, button)
         return
     end
     local trackerId = inst.trackerId
-    local desiredMode = AuraTracker:GetProgressMode(trackerId)
+    local showBar = AuraTracker:GetShowBar(trackerId)
+    local desiredMode = showBar and AuraTracker:GetProgressMode(trackerId) or nil
     local maxStacks = AuraTracker:GetMaxStacks(trackerId)
     if
         inst.barBoundMode == desiredMode
@@ -209,6 +210,10 @@ local function SyncBarBinding(inst, button)
     end
     inst.barBoundMode = nil
     inst.barBoundMaxStacks = nil
+
+    if not desiredMode then
+        return
+    end
 
     local ok = pcall(function()
         if desiredMode == Schema.PROGRESS_MODE_STACKS then
@@ -238,6 +243,8 @@ function Appearance.Apply(inst)
         Preview.ApplyAppearance(inst)
         -- Restart so mode / maxStacks changes take effect while layout-editing.
         Preview.StartAnimation(inst)
+        -- Mark the live bar dirty so leaving Layout Editor flushes these changes onto it.
+        inst.appearanceReady = false
         Profile.Stop("bar.applyAppearance", started)
         return
     end
@@ -247,9 +254,10 @@ function Appearance.Apply(inst)
     end
 
     ApplyLayout(inst, inst.slotFrame)
+    local needsBarAccess = AuraTracker:GetShowBar(trackerId) or inst.barBoundMode ~= nil
     -- The fill bar is bound to secret aura progress, so texture and color calls fail the same
     -- way SetSize does on the slot. Host size is already updated; the rest waits until access returns.
-    if not CanTouchAuraButton(inst, inst.slotFrame) or not Aura.CanAccessObject(inst.durationBar) then
+    if not CanTouchAuraButton(inst, inst.slotFrame) or (needsBarAccess and not Aura.CanAccessObject(inst.durationBar)) then
         -- Secret aura access can block the first paint. A later refresh retries until it sticks.
         inst.appearanceReady = false
         Profile.Stop("bar.applyAppearance", started)
@@ -281,7 +289,7 @@ end
 ---@param inst AuraTrackerBarInstance|nil
 ---@return table<string, boolean>
 function Appearance.PendingKeys(inst)
-    if not inst or inst.appearanceReady ~= false or not inst.appliedAppearance then
+    if not inst or inst.editing or inst.appearanceReady ~= false or not inst.appliedAppearance then
         return {}
     end
     local trackerId = inst.trackerId
@@ -301,7 +309,9 @@ function Appearance.Flush(inst)
         Profile.Inc("bar.flushBlocked")
         return
     end
-    if not Aura.CanAccessObject(inst.durationBar) then
+    local needsBarAccess = AuraTracker:HasTracker(inst.trackerId)
+        and (AuraTracker:GetShowBar(inst.trackerId) or inst.barBoundMode ~= nil)
+    if needsBarAccess and not Aura.CanAccessObject(inst.durationBar) then
         Profile.Inc("bar.flushBlocked")
         return
     end

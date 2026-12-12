@@ -25,6 +25,8 @@ local Controls = UI.Controls
 ---@field feature FeatureSection
 ---@field fontDropdown FontDropdown
 ---@field fontSizeSlider Slider
+---@field colorSwatch ColorSwatch
+---@field outlineDropdown Dropdown
 ---@field offsetXStepper NumberStepper
 ---@field offsetYStepper NumberStepper
 
@@ -43,6 +45,16 @@ function UI.RefreshTextFontDropdowns()
     end
 end
 
+---Sets each text section's expanded state to match whether that text display is enabled.
+---@param trackerId integer
+function UI.SyncTextSectionsExpanded(trackerId)
+    for _, editor in pairs(textDisplayEditors) do
+        if editor.collapsible then
+            editor.collapsible:SetExpanded(AuraTracker:IsTextDisplayEnabled(trackerId, editor.kind))
+        end
+    end
+end
+
 function UI.RefreshTextDisplayControls()
     local trackerId = UI.ResolveSelectedTrackerId()
     if not trackerId then
@@ -56,6 +68,12 @@ function UI.RefreshTextDisplayControls()
             editor.fontDropdown:SetSelected(AuraTracker:GetTextDisplayFont(trackerId, editor.kind))
         end
         Controls.SyncSlider(editor.fontSizeSlider, trackerId)
+        if editor.colorSwatch then
+            editor.colorSwatch:SetColor(AuraTracker:GetTextDisplayColor(trackerId, editor.kind))
+        end
+        if editor.outlineDropdown then
+            editor.outlineDropdown:SetSelected(AuraTracker:GetTextDisplayOutline(trackerId, editor.kind))
+        end
         Controls.SyncOffsetStepper(editor.offsetXStepper, trackerId)
         Controls.SyncOffsetStepper(editor.offsetYStepper, trackerId)
     end
@@ -103,6 +121,23 @@ local function BuildTextDisplayStyleContent(content, editor)
         "text." .. kind .. ".fontSize"
     )
 
+    local styleRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local colorCell, outlineCell = Layout.SplitRow(styleRow, Spacing.MEDIUM)
+    editor.colorSwatch = Controls.AddColor(colorCell, L.AURA_TRACKER_TEXT_COLOR, function(trackerId)
+        return AuraTracker:GetTextDisplayColor(trackerId, kind)
+    end, function(trackerId, color)
+        AuraTracker:SetTextDisplayColor(trackerId, kind, color)
+    end, "text." .. kind .. ".color")
+    editor.outlineDropdown = Controls.AddDropdown(outlineCell, L.AURA_TRACKER_TEXT_OUTLINE, {
+        { value = Schema.TEXT_OUTLINE_NONE, text = L.AURA_TRACKER_TEXT_OUTLINE_NONE },
+        { value = Schema.TEXT_OUTLINE_OUTLINE, text = L.AURA_TRACKER_TEXT_OUTLINE_OUTLINE },
+        { value = Schema.TEXT_OUTLINE_THICK, text = L.AURA_TRACKER_TEXT_OUTLINE_THICK },
+    }, function(trackerId)
+        return AuraTracker:GetTextDisplayOutline(trackerId, kind)
+    end, function(trackerId, outline)
+        AuraTracker:SetTextDisplayOutline(trackerId, kind, outline)
+    end, "text." .. kind .. ".outline")
+
     local offsetRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local offsetXCell, offsetYCell = Layout.SplitRow(offsetRow, Spacing.MEDIUM)
     editor.offsetXStepper = Controls.AddOffsetStepper(offsetXCell, L.AURA_TRACKER_TEXT_OFFSET_X, function(trackerId)
@@ -123,29 +158,26 @@ end
 ---@param parentStack LayoutStack
 ---@param title string
 ---@param kind string
----@param expandedKey string
 ---@param onEditorHeightChanged fun()
 ---@return AuraTrackerTextDisplayEditor
-local function CreateTextDisplaySection(parentStack, title, kind, expandedKey, onEditorHeightChanged)
+local function CreateTextDisplaySection(parentStack, title, kind, onEditorHeightChanged)
     ---@type AuraTrackerTextDisplayEditor
     local editor = { kind = kind }
     textDisplayEditors[kind] = editor
 
+    local selectedId = UI.ResolveSelectedTrackerId()
+    local enabled = selectedId ~= nil and AuraTracker:IsTextDisplayEnabled(selectedId, kind) or false
     editor.collapsible = CollapsibleSection.Create(parentStack, {
         title = title,
-        expanded = UI[expandedKey] == true,
+        expanded = enabled,
         spacingBefore = Spacing.MEDIUM,
         onStackHeightChanged = onEditorHeightChanged,
-        onExpandedChanged = function(expanded)
-            UI[expandedKey] = expanded
-        end,
     })
 
     local body = Layout.Stack(editor.collapsible.content, { spacing = Spacing.SMALL })
-    local selectedId = UI.ResolveSelectedTrackerId()
     editor.feature = FeatureSection.Create(body, {
         title = L.AURA_TRACKER_TEXT_SHOW,
-        enabled = selectedId ~= nil and AuraTracker:IsTextDisplayEnabled(selectedId, kind) or false,
+        enabled = enabled,
         onStackHeightChanged = function()
             editor.collapsible:SetContentHeight(body:GetHeight())
             onEditorHeightChanged()
@@ -176,14 +208,12 @@ function UI.BuildTextSections(parentStack, onEditorHeightChanged)
         parentStack,
         L.AURA_TRACKER_SECTION_DURATION_TEXT,
         Schema.TEXT_DURATION,
-        "editorDurationTextExpanded",
         onEditorHeightChanged
     )
     CreateTextDisplaySection(
         parentStack,
         L.AURA_TRACKER_SECTION_STACKS_TEXT,
         Schema.TEXT_STACKS,
-        "editorStacksTextExpanded",
         onEditorHeightChanged
     )
 end

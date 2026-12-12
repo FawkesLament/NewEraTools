@@ -68,6 +68,15 @@ local function NormalizeProgressMode(mode)
     return Schema.PROGRESS_MODE_DURATION
 end
 
+---@param outline any
+---@return string
+local function NormalizeTextOutline(outline)
+    if Schema.TEXT_OUTLINES[outline] then
+        return outline
+    end
+    return Schema.TEXT_OUTLINE_DEFAULT
+end
+
 ---@param kind any
 ---@return string
 local function RequireTextKind(kind)
@@ -139,6 +148,7 @@ function Settings.Normalize(tracker)
     tracker.unit = NormalizeUnit(tracker.unit)
     tracker.auraType = NormalizeAuraType(tracker.auraType)
     Activation.Normalize(tracker)
+    tracker.showBar = tracker.showBar ~= false
     tracker.progressMode = NormalizeProgressMode(tracker.progressMode)
     tracker.maxStacks = Util.Snap(
         tracker.maxStacks or defaults.maxStacks,
@@ -179,6 +189,13 @@ function Settings.Normalize(tracker)
             Schema.FONT_SIZE_MAX,
             Schema.FONT_SIZE_STEP
         )
+        local normalizedColor = Color.Normalize(display.color) or kindDefaults.color
+        if type(display.color) ~= "table" then
+            display.color = { r = normalizedColor.r, g = normalizedColor.g, b = normalizedColor.b }
+        else
+            Color.Copy(display.color, normalizedColor)
+        end
+        display.outline = NormalizeTextOutline(display.outline)
         display.offsetX = Util.Snap(
             display.offsetX or kindDefaults.offsetX,
             Schema.TEXT_OFFSET_MIN,
@@ -282,15 +299,19 @@ function AuraTracker:CaptureDeferredAppearance(trackerId)
     local line = self:GetLineColor(trackerId)
     local textDisplays = {}
     for _, kind in ipairs({ Schema.TEXT_DURATION, Schema.TEXT_STACKS }) do
+        local textColor = self:GetTextDisplayColor(trackerId, kind)
         textDisplays[kind] = {
             enabled = self:IsTextDisplayEnabled(trackerId, kind),
             font = self:GetTextDisplayFont(trackerId, kind),
             fontSize = self:GetTextDisplayFontSize(trackerId, kind),
+            color = { r = textColor.r, g = textColor.g, b = textColor.b },
+            outline = self:GetTextDisplayOutline(trackerId, kind),
             offsetX = self:GetTextDisplayOffsetX(trackerId, kind),
             offsetY = self:GetTextDisplayOffsetY(trackerId, kind),
         }
     end
     return {
+        showBar = self:GetShowBar(trackerId),
         width = self:GetWidth(trackerId),
         height = self:GetHeight(trackerId),
         vertical = self:GetVertical(trackerId),
@@ -323,6 +344,7 @@ function AuraTracker.DiffDeferredAppearance(applied, current)
             pending[key] = true
         end
     end
+    Mark("showBar", applied.showBar ~= current.showBar)
     Mark("width", applied.width ~= current.width)
     Mark("height", applied.height ~= current.height)
     Mark("vertical", applied.vertical ~= current.vertical)
@@ -347,6 +369,8 @@ function AuraTracker.DiffDeferredAppearance(applied, current)
             Mark(prefix .. "enabled", previous.enabled ~= saved.enabled)
             Mark(prefix .. "font", previous.font ~= saved.font)
             Mark(prefix .. "fontSize", previous.fontSize ~= saved.fontSize)
+            Mark(prefix .. "color", not Color.Equal(previous.color, saved.color))
+            Mark(prefix .. "outline", previous.outline ~= saved.outline)
             Mark(prefix .. "offsetX", previous.offsetX ~= saved.offsetX)
             Mark(prefix .. "offsetY", previous.offsetY ~= saved.offsetY)
         end
@@ -455,6 +479,18 @@ function AuraTracker:SetActivationScope(trackerId, scope, target)
     tracker.activationScope = normalizedScope
     tracker.activationTarget = normalizedTarget
     NotifyTrackerChanged(trackerId)
+end
+
+---@param trackerId integer
+---@return boolean
+function AuraTracker:GetShowBar(trackerId)
+    return RequireTracker(self, trackerId).showBar ~= false
+end
+
+---@param trackerId integer
+---@param show boolean
+function AuraTracker:SetShowBar(trackerId, show)
+    SetFlag(self, trackerId, "showBar", show)
 end
 
 ---`duration` (SetDurationBar) or `stacks` (SetApplicationBar). Controls progress fill only.
@@ -828,6 +864,60 @@ end
 
 ---@param trackerId integer
 ---@param kind string
+---@return AuraTrackerColor
+function AuraTracker:GetTextDisplayColor(trackerId, kind)
+    local display = RequireTextDisplay(RequireTracker(self, trackerId), kind)
+    return Color.Normalize(display.color)
+        or {
+            r = Schema.DEFAULT_TEXT_COLOR.r,
+            g = Schema.DEFAULT_TEXT_COLOR.g,
+            b = Schema.DEFAULT_TEXT_COLOR.b,
+        }
+end
+
+---@param trackerId integer
+---@param kind string
+---@param color AuraTrackerColor
+function AuraTracker:SetTextDisplayColor(trackerId, kind, color)
+    local next = Color.Normalize(color)
+    assert(next ~= nil, "Bad text color")
+    local display = RequireTextDisplay(RequireTracker(self, trackerId), kind)
+    local saved = display.color
+    if type(saved) ~= "table" then
+        display.color = { r = next.r, g = next.g, b = next.b }
+        NotifyAppearanceChanged(trackerId)
+        return
+    end
+    if Color.Equal(saved, next) then
+        return
+    end
+    Color.Copy(saved, next)
+    NotifyAppearanceChanged(trackerId)
+end
+
+---@param trackerId integer
+---@param kind string
+---@return string
+function AuraTracker:GetTextDisplayOutline(trackerId, kind)
+    local display = RequireTextDisplay(RequireTracker(self, trackerId), kind)
+    return NormalizeTextOutline(display.outline)
+end
+
+---@param trackerId integer
+---@param kind string
+---@param outline string
+function AuraTracker:SetTextDisplayOutline(trackerId, kind, outline)
+    assert(Schema.TEXT_OUTLINES[outline] == true, "Bad text outline")
+    local display = RequireTextDisplay(RequireTracker(self, trackerId), kind)
+    if display.outline == outline then
+        return
+    end
+    display.outline = outline
+    NotifyAppearanceChanged(trackerId)
+end
+
+---@param trackerId integer
+---@param kind string
 ---@param field "offsetX"|"offsetY"
 ---@param fallback number
 ---@return number
@@ -934,6 +1024,9 @@ function AuraTracker:UpdateTracker(trackerId, settings)
         end
         self:SetActivationScope(trackerId, scope, target)
     end
+    if settings.showBar ~= nil then
+        self:SetShowBar(trackerId, settings.showBar)
+    end
     if settings.progressMode ~= nil then
         self:SetProgressMode(trackerId, settings.progressMode)
     end
@@ -987,6 +1080,12 @@ function AuraTracker:UpdateTracker(trackerId, settings)
                 end
                 if displaySettings.fontSize ~= nil then
                     self:SetTextDisplayFontSize(trackerId, kind, displaySettings.fontSize)
+                end
+                if displaySettings.color ~= nil then
+                    self:SetTextDisplayColor(trackerId, kind, displaySettings.color)
+                end
+                if displaySettings.outline ~= nil then
+                    self:SetTextDisplayOutline(trackerId, kind, displaySettings.outline)
                 end
                 if displaySettings.offsetX ~= nil then
                     self:SetTextDisplayOffsetX(trackerId, kind, displaySettings.offsetX)

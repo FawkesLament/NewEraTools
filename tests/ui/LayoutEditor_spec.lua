@@ -932,4 +932,54 @@ describe("LayoutEditor", function()
         LayoutEditor.End()
         assert.same({ true, false }, seen)
     end)
+
+    it("updates overlay label and selected inspector immediately on Refresh when re-registered", function()
+        local frame = FakeFrame(UIParent)
+        local position = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 }
+        local function RegisterWithLabel(label)
+            LayoutEditor.Register({
+                id = "AuraTracker:1",
+                label = label,
+                frame = frame,
+                global = true,
+                isEnabled = function()
+                    return true
+                end,
+                getPosition = function()
+                    return position
+                end,
+                setPosition = function() end,
+                getDefaultPosition = function()
+                    return { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 }
+                end,
+                onEditBegin = function() end,
+                onEditEnd = function() end,
+            })
+        end
+
+        RegisterWithLabel("Untitled")
+        assert.is_true(LayoutEditor.BeginGlobal())
+        local overlay = frame.children[#frame.children]
+        assert.equals("Untitled", overlay.label.text)
+
+        -- Select the overlay so the coordinate inspector shows its label.
+        overlay.scripts.OnMouseUp(overlay, "LeftButton")
+        assert.equals("Untitled", Inspector.selected.label)
+
+        -- Re-register with a new display name and refresh while still editing.
+        RegisterWithLabel("Rejuvenation")
+        LayoutEditor.Refresh()
+        assert.equals("Rejuvenation", overlay.label.text)
+        assert.equals("Rejuvenation", Inspector.selected.label)
+
+        -- Re-entering edit mode also picks up any newer label.
+        LayoutEditor.End()
+        RegisterWithLabel("Lifebloom")
+        assert.is_true(LayoutEditor.BeginGlobal())
+        local nextOverlay = frame.children[#frame.children]
+        assert.equals("Lifebloom", nextOverlay.label.text)
+        nextOverlay.scripts.OnMouseUp(nextOverlay, "LeftButton")
+        assert.equals("Lifebloom", Inspector.selected.label)
+        LayoutEditor.End()
+    end)
 end)

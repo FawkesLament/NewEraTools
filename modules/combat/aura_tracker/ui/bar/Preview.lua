@@ -28,12 +28,14 @@ local function EnsurePreviewBorder(inst, parent)
 end
 
 ---Child frames paint over the bar's own font strings, so preview text needs a host above the dividers.
+---Parented to layoutHost so text stays visible and animated when the progress bar is hidden.
 ---@param inst AuraTrackerBarInstance
 local function EnsurePreviewValueTexts(inst)
     if not inst.previewTextHost then
-        local host = CreateFrame("Frame", nil, inst.previewBar)
-        host:SetAllPoints(inst.previewBar)
+        local host = CreateFrame("Frame", nil, inst.layoutHost)
+        host:SetAllPoints(inst.layoutHost)
         host:EnableMouse(false)
+        host:Hide()
         inst.previewTextHost = host
     end
     if not inst.previewDurationText then
@@ -105,15 +107,16 @@ local function EnsurePreviewBar(inst)
     return previewBar
 end
 
----Builds the fake bar on `inst.layoutHost`, paints it, and shows it. Does not start the animation.
+---Builds the fake bar and text host on `inst.layoutHost`, paints them, and shows them.
 ---@param inst AuraTrackerBarInstance
 function Preview.Show(inst)
     if not inst.layoutHost then
         return
     end
     EnsurePreviewBar(inst)
+    EnsurePreviewValueTexts(inst)
     Preview.ApplyAppearance(inst)
-    inst.previewBar:Show()
+    inst.previewTextHost:Show()
 end
 
 ---Loops a mode-aware preview: progress follows tracking mode; texts update independently.
@@ -123,18 +126,21 @@ function Preview.StartAnimation(inst)
         return
     end
     local trackerId = inst.trackerId
+    local showBar = AuraTracker:GetShowBar(trackerId)
     local stacksMode = AuraTracker:IsStacksMode(trackerId)
     local maxStacks = AuraTracker:GetMaxStacks(trackerId)
     EnsurePreviewValueTexts(inst)
     inst.previewElapsed = 0
-    if stacksMode then
-        inst.previewBar:SetMinMaxValues(0, maxStacks)
-        inst.previewBar:SetValue(0)
-    else
-        inst.previewBar:SetMinMaxValues(0, 1)
-        inst.previewBar:SetValue(1)
+    if showBar then
+        if stacksMode then
+            inst.previewBar:SetMinMaxValues(0, maxStacks)
+            inst.previewBar:SetValue(0)
+        else
+            inst.previewBar:SetMinMaxValues(0, 1)
+            inst.previewBar:SetValue(1)
+        end
     end
-    inst.previewBar:SetScript("OnUpdate", function(self, elapsed)
+    inst.previewTextHost:SetScript("OnUpdate", function(_, elapsed)
         inst.previewElapsed = inst.previewElapsed + elapsed
         local progress = (inst.previewElapsed % PREVIEW_DURATION) / PREVIEW_DURATION
         local remaining = PREVIEW_DURATION * (1 - progress)
@@ -143,24 +149,31 @@ function Preview.StartAnimation(inst)
         if stackCount > maxStacks then
             stackCount = maxStacks
         end
-        if stacksMode then
-            self:SetValue(stackCount)
-        else
-            self:SetValue(1 - progress)
+        if showBar then
+            if stacksMode then
+                inst.previewBar:SetValue(stackCount)
+            else
+                inst.previewBar:SetValue(1 - progress)
+            end
         end
         if inst.previewDurationText and AuraTracker:IsTextDisplayEnabled(trackerId, Schema.TEXT_DURATION) then
             inst.previewDurationText:SetText(AuraTracker:FormatRemainingTime(remaining))
         end
         if inst.previewStacksText and AuraTracker:IsTextDisplayEnabled(trackerId, Schema.TEXT_STACKS) then
-            local shownStacks = stacksMode and stackCount or math.max(1, math.floor(progress * maxStacks + 0.5))
+            local shownStacks = (showBar and stacksMode) and stackCount
+                or math.max(1, math.floor(progress * maxStacks + 0.5))
             inst.previewStacksText:SetText(tostring(shownStacks))
         end
     end)
 end
 
----Stops the loop and hides the fake bar. Leaves the layout host alone.
+---Stops the loop and hides the fake bar and text host. Leaves the layout host alone.
 ---@param inst AuraTrackerBarInstance
 function Preview.Hide(inst)
+    if inst.previewTextHost then
+        inst.previewTextHost:SetScript("OnUpdate", nil)
+        inst.previewTextHost:Hide()
+    end
     if not inst.previewBar then
         return
     end

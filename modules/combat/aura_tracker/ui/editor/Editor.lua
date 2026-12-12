@@ -3,6 +3,7 @@ local Internals = ns.Modules.Internals("AuraTracker")
 local L = ns.L
 local Theme = ns.Theme
 local CollapsibleSection = ns.CollapsibleSection
+local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
@@ -282,38 +283,45 @@ function UI.BuildEditorContent(content)
     })
     UI.basicSection:SetContentHeight(UI.BuildBasicSection(UI.basicSection.content))
 
-    UI.trackingSection = CollapsibleSection.Create(body, {
+    local selectedId = UI.ResolveSelectedTrackerId()
+    local showBar = selectedId ~= nil and AuraTracker:GetShowBar(selectedId) or false
+    UI.progressBarSection = CollapsibleSection.Create(body, {
         title = L.AURA_TRACKER_SECTION_TRACKING,
-        expanded = UI.editorTrackingExpanded ~= false,
+        expanded = showBar,
         spacingBefore = Spacing.MEDIUM,
         onStackHeightChanged = OnEditorHeightChanged,
-        onExpandedChanged = function(expanded)
-            UI.editorTrackingExpanded = expanded
+    })
+    local progressBarBody = Layout.Stack(UI.progressBarSection.content, { spacing = Spacing.SMALL })
+    UI.progressBarFeature = FeatureSection.Create(progressBarBody, {
+        title = L.AURA_TRACKER_TEXT_SHOW,
+        enabled = showBar,
+        onStackHeightChanged = function()
+            UI.progressBarSection:SetContentHeight(progressBarBody:GetHeight())
+            OnEditorHeightChanged()
+        end,
+        onEnabledChanged = function(enabled)
+            if UI.refreshingControls or not UI.CanEditSelected() then
+                return
+            end
+            local trackerId = UI.ResolveSelectedTrackerId()
+            if trackerId then
+                AuraTracker:SetShowBar(trackerId, enabled)
+            end
         end,
     })
-    UI.trackingSection:SetContentHeight(UI.BuildTrackingSection(UI.trackingSection.content))
-
-    UI.appearanceSection = CollapsibleSection.Create(body, {
-        title = L.AURA_TRACKER_SECTION_BAR_APPEARANCE,
-        expanded = UI.editorAppearanceExpanded ~= false,
-        spacingBefore = Spacing.MEDIUM,
-        onStackHeightChanged = OnEditorHeightChanged,
-        onExpandedChanged = function(expanded)
-            UI.editorAppearanceExpanded = expanded
-        end,
-    })
-    UI.appearanceSection:SetContentHeight(UI.BuildAppearanceSection(UI.appearanceSection.content))
-
-    UI.borderSection = CollapsibleSection.Create(body, {
-        title = L.AURA_TRACKER_SECTION_BORDER,
-        expanded = UI.editorBorderExpanded == true,
-        spacingBefore = Spacing.MEDIUM,
-        onStackHeightChanged = OnEditorHeightChanged,
-        onExpandedChanged = function(expanded)
-            UI.editorBorderExpanded = expanded
-        end,
-    })
-    UI.borderSection:SetContentHeight(UI.BuildBorderSection(UI.borderSection.content))
+    local barContentStack = Layout.Stack(UI.progressBarFeature.content, { spacing = Spacing.MEDIUM })
+    local trackingHost = CreateFrame("Frame", nil, UI.progressBarFeature.content)
+    barContentStack:Add(trackingHost, UI.BuildTrackingSection(trackingHost))
+    local appearanceHost = CreateFrame("Frame", nil, UI.progressBarFeature.content)
+    barContentStack:Add(appearanceHost, UI.BuildAppearanceSection(appearanceHost))
+    local borderHost = CreateFrame("Frame", nil, UI.progressBarFeature.content)
+    barContentStack:Add(borderHost, UI.BuildBorderSection(borderHost))
+    UI.progressBarFeature:SetContentHeight(barContentStack:GetHeight())
+    if UI.progressBarFeature.titleLabel then
+        Controls.AttachPendingClock(UI.progressBarFeature.titleLabel, "showBar")
+    end
+    UI.progressBarFeature:RefreshContentInteractive()
+    UI.progressBarSection:SetContentHeight(progressBarBody:GetHeight())
 
     UI.BuildTextSections(body, OnEditorHeightChanged)
 
@@ -334,6 +342,7 @@ end
 function UI.RefreshSelectedEditor()
     local trackerId = UI.ResolveSelectedTrackerId()
     if not trackerId then
+        UI.lastExpandedTrackerId = nil
         UI.RefreshPendingClocks()
         UI.RelayoutSettings()
         return
@@ -344,6 +353,9 @@ function UI.RefreshSelectedEditor()
         UI.editorBuilt = true
     end
 
+    local trackerChanged = UI.lastExpandedTrackerId ~= trackerId
+    UI.lastExpandedTrackerId = trackerId
+
     UI.refreshingControls = true
 
     UI.RefreshEditorHeader(trackerId)
@@ -353,6 +365,13 @@ function UI.RefreshSelectedEditor()
     end
     UI.RefreshSourceControls()
     UI.RefreshActivationScopeControl()
+    local showBar = AuraTracker:GetShowBar(trackerId)
+    if UI.progressBarFeature then
+        UI.progressBarFeature:SetEnabled(showBar)
+    end
+    if trackerChanged and UI.progressBarSection then
+        UI.progressBarSection:SetExpanded(showBar)
+    end
     if UI.fillSwatch then
         UI.fillSwatch:SetColor(AuraTracker:GetFillColor(trackerId))
     end
@@ -383,6 +402,9 @@ function UI.RefreshSelectedEditor()
     end
     UI.RefreshTrackingModeControls()
     UI.RefreshTextDisplayControls()
+    if trackerChanged then
+        UI.SyncTextSectionsExpanded(trackerId)
+    end
     UI.RefreshSizeLabels()
 
     UI.refreshingControls = false

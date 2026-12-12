@@ -530,15 +530,17 @@ UpdateInstance = function(trackerId)
     end
 
     local inst = EnsureInstance(trackerId)
-    if inst.editing then
-        FinishUpdate(started, "bar.editing")
-        return
-    end
 
-    -- Keep layout registration alive for enabled trackers even when not currently tracking.
+    -- Keep layout registration (and its label) alive for enabled trackers even while editing
+    -- or not currently tracking.
     if AuraTracker:IsEnabled() and AuraTracker:IsTrackerEnabled(trackerId) then
         EnsureLayoutHost(trackerId)
         RefreshLayoutLabel(inst)
+    end
+
+    if inst.editing then
+        FinishUpdate(started, "bar.editing")
+        return
     end
 
     -- Global auto-hide is situational visibility only; layout-edit preview skips this path via

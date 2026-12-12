@@ -107,6 +107,40 @@ describe("appearance", function()
         assert.is_true(AuraTracker:GetShowStackDividers(b))
     end)
 
+    it("supports toggling showBar and per-text color, outline, and large font sizes", function()
+        local id = AuraTracker:AddTracker()
+        assert.is_true(AuraTracker:GetShowBar(id))
+        assert.equals(Schema.TEXT_OUTLINE_OUTLINE, AuraTracker:GetTextDisplayOutline(id, Schema.TEXT_DURATION))
+        assert.same(Schema.DEFAULT_TEXT_COLOR, AuraTracker:GetTextDisplayColor(id, Schema.TEXT_DURATION))
+
+        AuraTracker:SetProgressMode(id, Schema.PROGRESS_MODE_STACKS)
+        AuraTracker:SetShowBar(id, false)
+        assert.is_false(AuraTracker:GetShowBar(id))
+        -- Preserves progressMode when bar is hidden and re-enabled.
+        assert.equals(Schema.PROGRESS_MODE_STACKS, AuraTracker:GetProgressMode(id))
+
+        AuraTracker:SetTextDisplayFontSize(id, Schema.TEXT_DURATION, 64)
+        assert.equals(64, AuraTracker:GetTextDisplayFontSize(id, Schema.TEXT_DURATION))
+        AuraTracker:SetTextDisplayFontSize(id, Schema.TEXT_DURATION, 200)
+        assert.equals(Schema.FONT_SIZE_MAX, AuraTracker:GetTextDisplayFontSize(id, Schema.TEXT_DURATION))
+
+        AuraTracker:SetTextDisplayColor(id, Schema.TEXT_DURATION, { r = 1, g = 0.5, b = 0 })
+        AuraTracker:SetTextDisplayOutline(id, Schema.TEXT_DURATION, Schema.TEXT_OUTLINE_THICK)
+        assert.same({ r = 1, g = 0.5, b = 0 }, AuraTracker:GetTextDisplayColor(id, Schema.TEXT_DURATION))
+        assert.equals(Schema.TEXT_OUTLINE_THICK, AuraTracker:GetTextDisplayOutline(id, Schema.TEXT_DURATION))
+        -- Stacks text stays independent.
+        assert.same(Schema.DEFAULT_TEXT_COLOR, AuraTracker:GetTextDisplayColor(id, Schema.TEXT_STACKS))
+        assert.equals(Schema.TEXT_OUTLINE_OUTLINE, AuraTracker:GetTextDisplayOutline(id, Schema.TEXT_STACKS))
+        assert.is_false(pcall(AuraTracker.SetTextDisplayOutline, AuraTracker, id, Schema.TEXT_DURATION, "shadow"))
+
+        -- All three display toggles can be turned off independently.
+        AuraTracker:SetTextDisplayEnabled(id, Schema.TEXT_DURATION, false)
+        AuraTracker:SetTextDisplayEnabled(id, Schema.TEXT_STACKS, false)
+        assert.is_false(AuraTracker:GetShowBar(id))
+        assert.is_false(AuraTracker:IsTextDisplayEnabled(id, Schema.TEXT_DURATION))
+        assert.is_false(AuraTracker:IsTextDisplayEnabled(id, Schema.TEXT_STACKS))
+    end)
+
     it("clamps line thickness", function()
         local id = AuraTracker:AddTracker()
         local tracker = AuraTracker.db.trackers[1]
@@ -305,15 +339,29 @@ describe("AuraTracker deferred appearance", function()
         assert.same({}, AuraTracker.DiffDeferredAppearance(painted, AuraTracker:CaptureDeferredAppearance(id)))
 
         AuraTracker:SetWidth(id, 240)
+        AuraTracker:SetShowBar(id, false)
         AuraTracker:SetFillColor(id, { r = 1, g = 0, b = 0 })
         AuraTracker:SetProgressMode(id, ns.Modules.Internals("AuraTracker").Schema.PROGRESS_MODE_STACKS)
         AuraTracker:SetTextDisplayEnabled(id, ns.Modules.Internals("AuraTracker").Schema.TEXT_STACKS, true)
+        AuraTracker:SetTextDisplayColor(id, ns.Modules.Internals("AuraTracker").Schema.TEXT_DURATION, {
+            r = 1,
+            g = 0,
+            b = 0,
+        })
+        AuraTracker:SetTextDisplayOutline(
+            id,
+            ns.Modules.Internals("AuraTracker").Schema.TEXT_DURATION,
+            ns.Modules.Internals("AuraTracker").Schema.TEXT_OUTLINE_NONE
+        )
         AuraTracker:SetSpellId(id, 774)
         local pending = AuraTracker.DiffDeferredAppearance(painted, AuraTracker:CaptureDeferredAppearance(id))
+        assert.is_true(pending.showBar)
         assert.is_true(pending.width)
         assert.is_true(pending.fillColor)
         assert.is_true(pending.progressMode)
         assert.is_true(pending["text.stacks.enabled"])
+        assert.is_true(pending["text.duration.color"])
+        assert.is_true(pending["text.duration.outline"])
         assert.is_nil(pending.spellId)
         assert.is_nil(pending.height)
 

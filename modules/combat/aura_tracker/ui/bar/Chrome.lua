@@ -1,15 +1,18 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("AuraTracker")
 local Assets = ns.Assets
-local Theme = ns.Theme
-local Widgets = ns.Widgets
-
-local Colors = Theme.Colors
 
 local AuraTracker = ns.Modules.Get("AuraTracker")
 local Schema = Internals.Schema
 
-local TIME_OUTLINE = "OUTLINE"
+local TEXT_ONLY_MIN_WIDTH = 48
+local TEXT_ONLY_MIN_HEIGHT = 32
+
+local OUTLINE_FLAGS = {
+    [Schema.TEXT_OUTLINE_NONE] = "",
+    [Schema.TEXT_OUTLINE_OUTLINE] = "OUTLINE",
+    [Schema.TEXT_OUTLINE_THICK] = "THICKOUTLINE",
+}
 
 local Chrome = {}
 Internals.BarChromeUI = Chrome
@@ -27,6 +30,17 @@ end
 ---@param trackerId integer
 ---@return number width, number height
 function Chrome.BarSize(trackerId)
+    if not AuraTracker:GetShowBar(trackerId) then
+        local maxFontSize = 0
+        for _, kind in ipairs({ Schema.TEXT_DURATION, Schema.TEXT_STACKS }) do
+            if AuraTracker:IsTextDisplayEnabled(trackerId, kind) then
+                maxFontSize = math.max(maxFontSize, AuraTracker:GetTextDisplayFontSize(trackerId, kind))
+            end
+        end
+        local width = math.max(TEXT_ONLY_MIN_WIDTH, math.ceil(maxFontSize * 2.5))
+        local height = math.max(TEXT_ONLY_MIN_HEIGHT, math.ceil(maxFontSize * 1.25))
+        return width, height
+    end
     local width = AuraTracker:GetWidth(trackerId)
     local height = AuraTracker:GetHeight(trackerId)
     if AuraTracker:GetVertical(trackerId) then
@@ -53,8 +67,10 @@ end
 ---@param fontString FontString
 function Chrome.ApplyTextDisplayAppearance(trackerId, kind, fontString)
     local fontPath = AuraTracker:GetTextDisplayFontPath(trackerId, kind) or STANDARD_TEXT_FONT
-    fontString:SetFont(fontPath, AuraTracker:GetTextDisplayFontSize(trackerId, kind), TIME_OUTLINE)
-    fontString:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
+    local outline = OUTLINE_FLAGS[AuraTracker:GetTextDisplayOutline(trackerId, kind)] or "OUTLINE"
+    fontString:SetFont(fontPath, AuraTracker:GetTextDisplayFontSize(trackerId, kind), outline)
+    local color = AuraTracker:GetTextDisplayColor(trackerId, kind)
+    fontString:SetTextColor(color.r, color.g, color.b, 1)
     Chrome.ApplyTextOffsetLayout(
         fontString,
         AuraTracker:GetTextDisplayOffsetX(trackerId, kind),
@@ -84,7 +100,11 @@ end
 ---@return Texture[]
 function Chrome.ApplyStackDividers(trackerId, host, pool, bar)
     host:SetFrameLevel(bar:GetFrameLevel() + 1)
-    if not AuraTracker:IsStacksMode(trackerId) or not AuraTracker:GetShowStackDividers(trackerId) then
+    if
+        not AuraTracker:GetShowBar(trackerId)
+        or not AuraTracker:IsStacksMode(trackerId)
+        or not AuraTracker:GetShowStackDividers(trackerId)
+    then
         for i = 1, #pool do
             pool[i]:Hide()
         end
@@ -139,33 +159,39 @@ end
 ---@param durationText FontString|nil  Preview duration; live binds via ApplyValueText.
 ---@param stacksText FontString|nil  Preview stacks; live binds via ApplyValueText.
 function Chrome.ApplyBarChrome(trackerId, bar, background, border, durationText, stacksText)
-    local fill = AuraTracker:GetFillColor(trackerId)
-    local vertical = AuraTracker:GetVertical(trackerId)
-    -- Texture first, then color, so tint applies to whatever fill is selected.
-    bar:SetStatusBarTexture(AuraTracker:GetTexturePath(trackerId))
-    bar:SetStatusBarColor(fill.r, fill.g, fill.b, 1)
-    bar:SetOrientation(vertical and "VERTICAL" or "HORIZONTAL")
-    -- Rotate the fill texture with the bar; otherwise vertical bars stretch the texture sideways.
-    bar:SetRotatesTexture(vertical)
-    bar:SetReverseFill(AuraTracker:GetReverseFill(trackerId))
+    if AuraTracker:GetShowBar(trackerId) then
+        local fill = AuraTracker:GetFillColor(trackerId)
+        local vertical = AuraTracker:GetVertical(trackerId)
+        -- Texture first, then color, so tint applies to whatever fill is selected.
+        bar:SetStatusBarTexture(AuraTracker:GetTexturePath(trackerId))
+        bar:SetStatusBarColor(fill.r, fill.g, fill.b, 1)
+        bar:SetOrientation(vertical and "VERTICAL" or "HORIZONTAL")
+        -- Rotate the fill texture with the bar; otherwise vertical bars stretch the texture sideways.
+        bar:SetRotatesTexture(vertical)
+        bar:SetReverseFill(AuraTracker:GetReverseFill(trackerId))
 
-    local backgroundColor = AuraTracker:GetBackgroundColor(trackerId)
-    background:SetColorTexture(
-        backgroundColor.r,
-        backgroundColor.g,
-        backgroundColor.b,
-        AuraTracker:GetBackgroundOpacity(trackerId)
-    )
+        local backgroundColor = AuraTracker:GetBackgroundColor(trackerId)
+        background:SetColorTexture(
+            backgroundColor.r,
+            backgroundColor.g,
+            backgroundColor.b,
+            AuraTracker:GetBackgroundOpacity(trackerId)
+        )
+        bar:Show()
 
-    border:SetFrameLevel(bar:GetFrameLevel() + 1)
-    if AuraTracker:GetShowBorder(trackerId) then
-        local lineColor = AuraTracker:GetLineColor(trackerId)
-        -- Fresh backdrop table: BackdropTemplate ignores in-place edgeSize edits.
-        border:SetBackdrop(Chrome.LineBackdrop(AuraTracker:GetLineThickness(trackerId)))
-        border:SetBackdropColor(0, 0, 0, 0)
-        border:SetBackdropBorderColor(lineColor.r, lineColor.g, lineColor.b, 1)
-        border:Show()
+        border:SetFrameLevel(bar:GetFrameLevel() + 1)
+        if AuraTracker:GetShowBorder(trackerId) then
+            local lineColor = AuraTracker:GetLineColor(trackerId)
+            -- Fresh backdrop table: BackdropTemplate ignores in-place edgeSize edits.
+            border:SetBackdrop(Chrome.LineBackdrop(AuraTracker:GetLineThickness(trackerId)))
+            border:SetBackdropColor(0, 0, 0, 0)
+            border:SetBackdropBorderColor(lineColor.r, lineColor.g, lineColor.b, 1)
+            border:Show()
+        else
+            border:Hide()
+        end
     else
+        bar:Hide()
         border:Hide()
     end
 

@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 24
+local SCHEMA_VERSION = 25
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -220,6 +220,36 @@ migrations[24] = function(saved)
         modules.CompanionPet = modules.ChoreBuddy
     end
     modules.ChoreBuddy = nil
+end
+
+-- AuraTracker: add showBar toggle and per-text color/outline defaults.
+migrations[25] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.AuraTracker or nil
+    local trackers = type(settings) == "table" and settings.trackers or nil
+    if type(trackers) ~= "table" then
+        return
+    end
+    for _, tracker in ipairs(trackers) do
+        if type(tracker) == "table" then
+            if tracker.showBar == nil then
+                tracker.showBar = true
+            end
+            if type(tracker.textDisplays) == "table" then
+                for _, kind in ipairs({ "duration", "stacks" }) do
+                    local display = tracker.textDisplays[kind]
+                    if type(display) == "table" then
+                        if display.color == nil then
+                            display.color = { r = 0.902, g = 0.910, b = 0.922 }
+                        end
+                        if display.outline == nil then
+                            display.outline = "outline"
+                        end
+                    end
+                end
+            end
+        end
+    end
 end
 
 ---Upgrades saved variables to the current schema, creating them if missing.
