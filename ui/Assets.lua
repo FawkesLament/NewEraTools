@@ -215,6 +215,11 @@ Assets.Colors = {
     TEXT_BODY = { r = 0.68, g = 0.72, b = 0.78 },
     TEXT_HINT = { r = 0.48, g = 0.52, b = 0.58 },
     TEXT_MUTED = { r = 0.545, g = 0.565, b = 0.604 },
+    -- Low-saturation cool slate-teal (#6B8A8E) for category labels and quiet accents.
+    TEXT_TEAL_MUTED = { r = 0.420, g = 0.541, b = 0.557 },
+    TEXT_TEAL_MUTED_HOVER = { r = 0.580, g = 0.710, b = 0.730 },
+    NAV_ITEM_TEXT = { r = 0.722, g = 0.753, b = 0.800 },
+    NAV_ITEM_TEXT_SELECTED = { r = 1, g = 1, b = 1 },
     -- Light gold for prominent readouts (e.g. combat timers).
     TEXT_GOLD = { r = 0.93, g = 0.82, b = 0.48 },
 
@@ -263,6 +268,9 @@ Assets.Icons = {
     PATH_ARROW = "Interface\\Minimap\\MinimapArrow",
     -- Neutral clock (auction-house atlas). Not a warning mark.
     CLOCK = "auctionhouse-icon-clock",
+    -- Native disclosure chevrons for collapsible sidebar groups.
+    CHEVRON_DOWN = "uitools-icon-chevron-down",
+    CHEVRON_RIGHT = "uitools-icon-chevron-right",
     -- Raid ready-check marks (AddonCheck status column).
     READY_CHECK_READY = "Interface\\RaidFrame\\ReadyCheck-Ready",
     READY_CHECK_NOT_READY = "Interface\\RaidFrame\\ReadyCheck-NotReady",
@@ -277,6 +285,7 @@ Assets.Fonts = {
     TITLE = FONT_PREFIX .. "Title",
     HEADER = FONT_PREFIX .. "Header",
     NAV_GROUP = FONT_PREFIX .. "NavGroup",
+    NAV_ITEM = FONT_PREFIX .. "NavItem",
     SUBTITLE = FONT_PREFIX .. "Subtitle",
     BODY = FONT_PREFIX .. "Body",
     MUTED = FONT_PREFIX .. "Muted",
@@ -312,7 +321,8 @@ Assets.FontStyles = {
     -- Menu / Settings UI
     [Assets.Fonts.TITLE] = { size = 16, color = Assets.Colors.TEXT_PRIMARY },
     [Assets.Fonts.HEADER] = { size = 16, color = Assets.Colors.TEXT_PRIMARY },
-    [Assets.Fonts.NAV_GROUP] = { size = 12, color = Assets.Colors.TEXT_HINT },
+    [Assets.Fonts.NAV_GROUP] = { size = 11, color = Assets.Colors.TEXT_TEAL_MUTED },
+    [Assets.Fonts.NAV_ITEM] = { size = 13, color = Assets.Colors.NAV_ITEM_TEXT },
     [Assets.Fonts.SUBTITLE] = { size = 13, color = Assets.Colors.TEXT_HEADING },
     [Assets.Fonts.BODY] = { size = 12, color = Assets.Colors.TEXT_BODY },
     [Assets.Fonts.MUTED] = { size = 12, color = Assets.Colors.TEXT_HINT },
@@ -374,8 +384,10 @@ Assets.Sizes = {
     SLIDER_THUMB_HEIGHT = 14,
     -- Fits the widest scale readout ("150%") so the header slider doesn't shift as it changes.
     SLIDER_VALUE_WIDTH = 36,
-    NAV_ROW_HEIGHT = 28,
-    NAV_GROUP_HEIGHT = 24,
+    NAV_ROW_HEIGHT = 26,
+    NAV_GROUP_HEIGHT = 22,
+    NAV_GROUP_CHEVRON = 10,
+    NAV_GROUP_GAP = 4,
     NAV_ACCENT_WIDTH = 2,
     SCROLL_BAR_WIDTH = 8,
     CONTROL_HEIGHT = 22,

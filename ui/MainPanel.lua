@@ -19,6 +19,9 @@ local PANEL_WIDTH = 700
 local PANEL_HEIGHT = 600
 local SIDEBAR_WIDTH = 160
 local SIDEBAR_SCROLL_GUTTER = Sizes.SCROLL_BAR_WIDTH + Spacing.SMALL
+local NAV_GROUP_LEFT_INSET = Spacing.SMALL
+local NAV_GROUP_CHEVRON_GAP = Spacing.TINY
+local NAV_GROUP_TEXT_LEFT = NAV_GROUP_LEFT_INSET + Sizes.NAV_GROUP_CHEVRON + NAV_GROUP_CHEVRON_GAP
 -- Title/toggle band, plus gap above the divider so the line sits clearly below the title.
 local PAGE_HEADER_HEIGHT = Sizes.CONTROL_ROW_HEIGHT + Spacing.LARGE
 -- Compact gap between the title band and an optional full-width description.
@@ -31,8 +34,10 @@ local SCALE_MAX = 1.5
 local SCALE_STEP = 0.05
 
 ---@class PanelGroup
+---@field id string  Stable SavedVariables key for UI state (e.g. collapsed groups).
 ---@field order integer  Position in the sidebar; unique per group.
 ---@field title string
+---@field defaultCollapsed boolean|nil  Whether the group starts collapsed when unset in SavedVariables. Defaults to false.
 
 ---@class PanelSectionDef
 ---@field title string  Shown in the sidebar. Also used as the page header unless `headerTitle` is set.
@@ -55,6 +60,34 @@ ns.MainPanel = MainPanel
 
 local sectionDefs = {}
 local panel
+---@type table<string, boolean>|nil
+local savedCollapsedGroups
+
+---@return table<string, boolean>
+local function GetCollapsedGroups()
+    if not savedCollapsedGroups then
+        savedCollapsedGroups = {}
+    end
+    return savedCollapsedGroups
+end
+
+---Binds sidebar UI state to account-wide `saved.ui.collapsedGroups`, separate from module settings.
+---@param saved table|nil
+local function BindUiState(saved)
+    if type(saved) ~= "table" then
+        savedCollapsedGroups = {}
+        return
+    end
+    if type(saved.ui) ~= "table" then
+        saved.ui = {}
+    end
+    if type(saved.ui.collapsedGroups) ~= "table" then
+        saved.ui.collapsedGroups = {}
+    end
+    savedCollapsedGroups = saved.ui.collapsedGroups
+end
+
+ns.Modules.BeforeInit(BindUiState)
 
 ---@type fun(scale: number)[]
 local scaleListeners = {}
@@ -97,18 +130,42 @@ local function NotifyScaleChanged(scale)
     end
 end
 
-local function CreateGroupHeader(sidebar, group)
-    local header = CreateFrame("Frame", nil, sidebar)
+local function ApplyGroupHeaderVisual(header)
+    local color = header.hovered and Colors.TEXT_TEAL_MUTED_HOVER or Colors.TEXT_TEAL_MUTED
+    local r, g, b = Widgets.UnpackColor(color)
+    header.label:SetTextColor(r, g, b)
+    header.chevron:SetAtlas(header.collapsed and Assets.Icons.CHEVRON_RIGHT or Assets.Icons.CHEVRON_DOWN)
+    header.chevron:SetVertexColor(r, g, b)
+end
+
+local function CreateGroupHeader(sidebar, group, onClick)
+    local header = CreateFrame("Button", nil, sidebar)
+    Widgets.AddHoverHighlight(header)
+
+    local chevron = header:CreateTexture(nil, "ARTWORK")
+    chevron:SetSize(Sizes.NAV_GROUP_CHEVRON, Sizes.NAV_GROUP_CHEVRON)
+    chevron:SetPoint("LEFT", NAV_GROUP_LEFT_INSET, 0)
+    header.chevron = chevron
 
     local label = Widgets.CreateLabel(header, Fonts.NAV_GROUP, group.title)
-    label:SetPoint("LEFT", Spacing.LARGE, 0)
+    label:SetPoint("LEFT", NAV_GROUP_TEXT_LEFT, 0)
+    label:SetPoint("RIGHT", -Spacing.MEDIUM, 0)
+    label:SetJustifyH("LEFT")
     label:SetWordWrap(false)
+    header.label = label
 
-    local line = header:CreateTexture(nil, "ARTWORK")
-    line:SetHeight(Sizes.BORDER)
-    line:SetPoint("LEFT", label, "RIGHT", Spacing.MEDIUM, 0)
-    line:SetPoint("RIGHT", -Spacing.LARGE, 0)
-    line:SetColorTexture(Widgets.UnpackColor(Colors.MENU_DIVIDER))
+    header.collapsed = false
+    header.hovered = false
+    header:SetScript("OnEnter", function()
+        header.hovered = true
+        ApplyGroupHeaderVisual(header)
+    end)
+    header:SetScript("OnLeave", function()
+        header.hovered = false
+        ApplyGroupHeaderVisual(header)
+    end)
+    header:SetScript("OnClick", onClick)
+    ApplyGroupHeaderVisual(header)
 
     return header
 end
@@ -129,9 +186,9 @@ local function CreateNavButton(sidebar, def)
     accent:SetColorTexture(Widgets.UnpackColor(Colors.MENU_ACCENT_GOLD))
     button.accent = accent
 
-    local label = Widgets.CreateLabel(button, Fonts.BODY, def.title)
-    label:SetPoint("LEFT", Spacing.LARGE, 0)
-    label:SetPoint("RIGHT", -Spacing.LARGE, 0)
+    local label = Widgets.CreateLabel(button, Fonts.NAV_ITEM, def.title)
+    label:SetPoint("LEFT", NAV_GROUP_TEXT_LEFT, 0)
+    label:SetPoint("RIGHT", -Spacing.MEDIUM, 0)
     label:SetJustifyH("LEFT")
     label:SetWordWrap(false)
     button.label = label
@@ -142,7 +199,9 @@ end
 local function SetNavSelected(button, isSelected)
     button.selected:SetShown(isSelected)
     button.accent:SetShown(isSelected)
-    button.label:SetTextColor(Widgets.UnpackColor(isSelected and Colors.TEXT_HEADING or Colors.TEXT_HINT))
+    button.label:SetTextColor(
+        Widgets.UnpackColor(isSelected and Colors.NAV_ITEM_TEXT_SELECTED or Colors.NAV_ITEM_TEXT)
+    )
 end
 
 ---@param text any
@@ -439,33 +498,101 @@ local function SelectSection(frame, section)
     UpdateNavSelection(frame)
 end
 
--- The nav stack is ordered by group, so a new entry goes after everything in its own and earlier groups.
-local function CountEntriesThrough(frame, group)
-    local headers, sections = 0, 0
-    for other in pairs(frame.groupHeaders) do
-        if other.order <= group.order then
-            headers = headers + 1
+---Precedence: runtime temporary expand > saved boolean preference > group defaultCollapsed.
+---@param frame Frame
+---@param group PanelGroup
+---@return boolean
+local function IsGroupCollapsed(frame, group)
+    local groupId = group.id
+    if frame.tempExpandedGroups[groupId] then
+        return false
+    end
+    local saved = GetCollapsedGroups()[groupId]
+    if type(saved) == "boolean" then
+        return saved
+    end
+    return group.defaultCollapsed == true
+end
+
+---Temporarily expands `section`'s group without overwriting the saved preference.
+---@param frame Frame
+---@param section Frame|nil
+---@return boolean changed
+local function EnsureGroupVisibleForSection(frame, section)
+    if not section or not section.group then
+        return false
+    end
+    if not IsGroupCollapsed(frame, section.group) then
+        return false
+    end
+    frame.tempExpandedGroups[section.group.id] = true
+    return true
+end
+
+local function RebuildNavLayout(frame)
+    local stack = frame.navStack
+    stack:BeginUpdate()
+    stack:Clear()
+    for _, group in ipairs(frame.orderedGroups) do
+        local header = frame.groupHeaders[group]
+        local collapsed = IsGroupCollapsed(frame, group)
+        header.collapsed = collapsed
+        ApplyGroupHeaderVisual(header)
+        stack:Add(header, Sizes.NAV_GROUP_HEIGHT, Sizes.NAV_GROUP_GAP)
+        for _, section in ipairs(frame.sections) do
+            if section.group == group then
+                if collapsed then
+                    section.navButton:Hide()
+                else
+                    stack:Add(section.navButton, Sizes.NAV_ROW_HEIGHT, Spacing.TINY)
+                end
+            end
         end
     end
+    stack:EndUpdate()
+    SyncNavScroll(frame)
+end
+
+local function ToggleGroup(frame, group)
+    local groupId = group.id
+    local nextCollapsed = not IsGroupCollapsed(frame, group)
+    frame.tempExpandedGroups[groupId] = nil
+    GetCollapsedGroups()[groupId] = nextCollapsed
+    RebuildNavLayout(frame)
+end
+
+local function InsertGroupOrdered(orderedGroups, group)
+    for index, existing in ipairs(orderedGroups) do
+        if group.order < existing.order then
+            table.insert(orderedGroups, index, group)
+            return
+        end
+    end
+    table.insert(orderedGroups, group)
+end
+
+local function CountSectionsThrough(frame, group)
+    local sections = 0
     for _, section in ipairs(frame.sections) do
         if section.group.order <= group.order then
             sections = sections + 1
         end
     end
-    return headers, sections
+    return sections
 end
 
 local function AddSection(frame, def)
     local group = def.group
     if not frame.groupHeaders[group] then
-        local headers, sections = CountEntriesThrough(frame, group)
-        local header = CreateGroupHeader(frame.navContent, group)
-        frame.navStack:Insert(headers + sections + 1, header, Sizes.NAV_GROUP_HEIGHT, Spacing.LARGE)
+        local header = CreateGroupHeader(frame.navContent, group, function()
+            ToggleGroup(frame, group)
+        end)
         ForwardMouseWheel(header, frame.navScrollFrame)
         frame.groupHeaders[group] = header
+        InsertGroupOrdered(frame.orderedGroups, group)
     end
 
-    local headers, sections = CountEntriesThrough(frame, group)
+    local sections = CountSectionsThrough(frame, group)
     local section = CreateSection(frame, def)
     section.group = group
     section.def = def
@@ -481,12 +608,11 @@ local function AddSection(frame, def)
     table.insert(frame.sections, sections + 1, section)
 
     local navButton = CreateNavButton(frame.navContent, def)
-    section.navButton = frame.navStack:Insert(headers + sections + 1, navButton, Sizes.NAV_ROW_HEIGHT)
+    section.navButton = navButton
     ForwardMouseWheel(navButton, frame.navScrollFrame)
     navButton:SetScript("OnClick", function()
         SelectSection(frame, section)
     end)
-    SyncNavScroll(frame)
 
     -- The page exists before `build`, so it may call SetContentHeight right away.
     local body = section.body
@@ -500,6 +626,7 @@ local function AddSection(frame, def)
     else
         UpdateNavSelection(frame)
     end
+    RebuildNavLayout(frame)
 end
 
 local function CreateDivider(parent)
@@ -751,7 +878,17 @@ local function CreatePanel()
 
     frame.sections = {}
     frame.groupHeaders = {}
+    frame.orderedGroups = {}
+    frame.tempExpandedGroups = {}
     frame.activeSection = nil
+
+    frame:HookScript("OnShow", function()
+        EnsureGroupVisibleForSection(frame, frame.activeSection)
+        RebuildNavLayout(frame)
+    end)
+    frame:HookScript("OnHide", function()
+        frame.tempExpandedGroups = {}
+    end)
 
     -- Lets the Escape key close the panel.
     table.insert(UISpecialFrames, frame:GetName())
@@ -780,8 +917,12 @@ function MainPanel:RegisterSection(def)
     assert(type(def) == "table" and type(def.title) == "string", "RegisterSection requires a title")
     local group = def.group
     assert(
-        type(group) == "table" and type(group.order) == "number" and type(group.title) == "string",
-        "RegisterSection requires a group with an order and a title"
+        type(group) == "table"
+            and type(group.id) == "string"
+            and group.id ~= ""
+            and type(group.order) == "number"
+            and type(group.title) == "string",
+        "RegisterSection requires a group with an id, an order, and a title"
     )
     table.insert(sectionDefs, def)
     if panel then
@@ -814,10 +955,13 @@ function MainPanel:SelectSection(key)
     end
     for _, section in ipairs(panel.sections) do
         if section.def.id == key or section.def.title == key then
+            SelectSection(panel, section)
+            if EnsureGroupVisibleForSection(panel, section) then
+                RebuildNavLayout(panel)
+            end
             if not panel:IsShown() then
                 panel:Show()
             end
-            SelectSection(panel, section)
             panel:Raise()
             return true
         end

@@ -236,6 +236,7 @@ function Database.Load(saved)
     end
     saved.schemaVersion = SCHEMA_VERSION
     saved.modules = saved.modules or {}
+    saved.ui = type(saved.ui) == "table" and saved.ui or {}
     return saved
 end
 
