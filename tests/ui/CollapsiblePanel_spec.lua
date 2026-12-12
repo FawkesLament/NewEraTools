@@ -90,12 +90,11 @@ describe("CollapsiblePanel", function()
         _G.UIParent = UIParent
 
         local ns = {
-            Assets = {
+            Theme = {
                 Sizes = {
                     BORDER = 1,
                     HEADER_HEIGHT = 48,
                     COLLAPSED_PANEL_HEIGHT = 40,
-                    COLLAPSED_PANEL_WIDTH = 300,
                 },
             },
         }

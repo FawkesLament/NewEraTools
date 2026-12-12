@@ -1,7 +1,7 @@
 local _, ns = ...
-local Assets = ns.Assets
+local Theme = ns.Theme
 
-local Sizes = Assets.Sizes
+local Sizes = Theme.Sizes
 
 local CollapsiblePanel = {}
 ns.CollapsiblePanel = CollapsiblePanel

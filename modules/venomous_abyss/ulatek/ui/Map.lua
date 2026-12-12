@@ -3,13 +3,14 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("Ulatek")
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Combat = ns.Api.Combat
 local Timer = ns.Api.Timer
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Spacing = Theme.Spacing
 
 local Ulatek = ns.Modules.Get("Ulatek")
 
@@ -84,7 +85,7 @@ local CORNER_MARKER_HIT_SIZE = 56
 -- Gap from a vertex inward to the near side of its marker icon.
 local CORNER_MARKER_GAP = Spacing.MEDIUM
 -- Entrance caption sits just outside the bottom wall.
-local ENTRANCE_LABEL_REACH = Spacing.MEDIUM + Assets.FontStyles[Fonts.BODY].size
+local ENTRANCE_LABEL_REACH = Spacing.MEDIUM + Theme.FontStyles[Fonts.BODY].size
 
 ---@param markerSize number
 ---@return number
@@ -742,9 +743,9 @@ local function CreateArenaCanvas(parent, options)
     for index, from in ipairs(vertices) do
         local to = vertices[index % #vertices + 1]
         if index == Ulatek.ENTRANCE_EDGE then
-            DrawEdge(canvas, from, to, GATE_THICKNESS, Colors.ACCENT, 1)
+            DrawEdge(canvas, from, to, GATE_THICKNESS, Colors.Accent.HUD, 1)
         else
-            DrawEdge(canvas, from, to, WALL_THICKNESS, Colors.TEXT_MUTED, 0)
+            DrawEdge(canvas, from, to, WALL_THICKNESS, Colors.Text.MUTED, 0)
         end
     end
 
@@ -754,7 +755,7 @@ end
 
 local function CreateEntranceLabel(parent)
     local label = Widgets.CreateLabel(parent, Fonts.BODY, L.ULATEK_ENTRANCE)
-    label:SetTextColor(Widgets.UnpackColor(Colors.ACCENT))
+    label:SetTextColor(Widgets.UnpackColor(Colors.Accent.HUD))
     label:SetWordWrap(false)
     label:SetJustifyH("CENTER")
     return label
@@ -766,7 +767,7 @@ end
 local function PlaceEntranceLabel(canvas, label)
     local mid = Ulatek:GetEdgeMidpoint(Ulatek.ENTRANCE_EDGE)
     local halfW = label:GetStringWidth() / 2
-    local halfH = Assets.FontStyles[Fonts.BODY].size / 2
+    local halfH = Theme.FontStyles[Fonts.BODY].size / 2
     local reach = math.abs(mid.x) * halfW + math.abs(mid.y) * halfH
     local dist = canvas.scale + Spacing.MEDIUM + reach
     label:ClearAllPoints()

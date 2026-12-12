@@ -1,6 +1,7 @@
 local _, ns = ...
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Binding = ns.Api.Binding
 local Combat = ns.Api.Combat
 local Encounter = ns.Api.Encounter
@@ -14,10 +15,10 @@ local Layout = ns.Layout
 local Checkbox = ns.Checkbox
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local InterruptClaim = ns.Modules.Get("InterruptClaim")
 
@@ -446,7 +447,7 @@ end
 local function RefreshMarkerSelection()
     local selected = InterruptClaim:GetMarkIndex()
     for index, cell in ipairs(markerCells) do
-        Widgets.ApplyBackdrop(cell, Colors.SURFACE, index == selected and Colors.MENU_ACCENT or Colors.BORDER)
+        Widgets.ApplyBackdrop(cell, Colors.Surface.WELL, index == selected and Colors.Accent.MENU or Colors.Border.DEFAULT)
     end
 end
 
@@ -498,7 +499,7 @@ end
 ---@return EditBox
 local function CreateAnnounceBox(parent)
     local box = CreateFrame("EditBox", nil, parent, Assets.Templates.BACKDROP)
-    Widgets.ApplyBackdrop(box, Colors.SURFACE, Colors.BORDER)
+    Widgets.ApplyBackdrop(box, Colors.Surface.WELL, Colors.Border.DEFAULT)
     Widgets.EnsureFonts()
     box:SetFontObject(Fonts.SUBTITLE)
     box:SetHeight(Sizes.INPUT_HEIGHT)
@@ -509,10 +510,10 @@ local function CreateAnnounceBox(parent)
     box:SetScript("OnEnterPressed", box.ClearFocus)
     box:SetScript("OnEscapePressed", box.ClearFocus)
     box:SetScript("OnEditFocusGained", function(self)
-        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.MENU_ACCENT))
+        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
     end)
     box:SetScript("OnEditFocusLost", function(self)
-        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.BORDER))
+        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Border.DEFAULT))
         if
             not InterruptClaim:IsEnabled()
             or not InterruptClaim:IsMarkEnabled()

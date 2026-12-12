@@ -31,7 +31,9 @@ describe("PendingClock", function()
             L = { SETTINGS_PENDING_COMBAT = "after combat" },
             Assets = {
                 Icons = { CLOCK = "clock" },
-                Colors = { TEXT_MUTED = { r = 1, g = 1, b = 1 } },
+            },
+            Theme = {
+                Colors = { Text = { MUTED = { r = 1, g = 1, b = 1 } } },
             },
             Widgets = { AttachTooltip = function() end },
             Api = { Combat = Combat },

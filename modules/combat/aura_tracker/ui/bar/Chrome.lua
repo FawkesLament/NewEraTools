@@ -1,9 +1,10 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("AuraTracker")
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
+local Colors = Theme.Colors
 
 local AuraTracker = ns.Modules.Get("AuraTracker")
 local Schema = Internals.Schema
@@ -53,7 +54,7 @@ end
 function Chrome.ApplyTextDisplayAppearance(trackerId, kind, fontString)
     local fontPath = AuraTracker:GetTextDisplayFontPath(trackerId, kind) or STANDARD_TEXT_FONT
     fontString:SetFont(fontPath, AuraTracker:GetTextDisplayFontSize(trackerId, kind), TIME_OUTLINE)
-    fontString:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
+    fontString:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
     Chrome.ApplyTextOffsetLayout(
         fontString,
         AuraTracker:GetTextDisplayOffsetX(trackerId, kind),

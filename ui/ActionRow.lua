@@ -1,17 +1,17 @@
 local _, ns = ...
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local ActionRow = {}
 ns.ActionRow = ActionRow
 
-local TITLE_SIZE = Assets.FontStyles[Fonts.BODY].size
-local DESCRIPTION_SIZE = Assets.FontStyles[Fonts.SMALL_MUTED].size
+local TITLE_SIZE = Theme.FontStyles[Fonts.BODY].size
+local DESCRIPTION_SIZE = Theme.FontStyles[Fonts.SMALL_MUTED].size
 -- A wrapped sentence stays inside the row. Panel scale changes the window, not this text width.
 local DESCRIPTION_LINES = 2
 

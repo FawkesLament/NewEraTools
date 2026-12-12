@@ -1,9 +1,9 @@
 local _, ns = ...
-local Assets = ns.Assets
+local Theme = ns.Theme
 local FloatingWindow = ns.FloatingWindow
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
+local Colors = Theme.Colors
 
 -- Compact list toast: header plus single-line three-column rows. Callers own strings, visibility, and lifetime.
 local AlertToast = {}
@@ -27,8 +27,8 @@ local OUT_DURATION = 0.15
 local IN_OFFSET_Y = 6
 
 local SEVERITY_COLORS = {
-    danger = Colors.DANGER,
-    warning = Colors.WARNING,
+    danger = Colors.Status.DANGER,
+    warning = Colors.Status.WARNING,
 }
 
 ---@alias AlertToastSeverity "danger"|"warning"
@@ -167,7 +167,7 @@ function AlertToast.Create(options)
 
     local frame = FloatingWindow.Create({
         name = options.name,
-        fill = Colors.FEATURE_CARD_BG,
+        fill = Colors.Surface.CARD,
         scale = scale,
         position = options.position,
         draggable = true,
@@ -175,19 +175,19 @@ function AlertToast.Create(options)
         onPositionChanged = options.onPositionChanged,
     }) --[[@as AlertToast]]
 
-    Widgets.ApplyBackdrop(frame, Colors.FEATURE_CARD_BG, Colors.FEATURE_CARD_BORDER)
+    Widgets.ApplyBackdrop(frame, Colors.Surface.CARD, Colors.Border.CARD)
     frame:SetSize(TOAST_WIDTH, ToastHeight(0))
     if frame.header and frame.header.SetHeight then
         frame.header:SetHeight(HEADER_HEIGHT)
     end
 
     local titleBar = frame:CreateTexture(nil, "BACKGROUND")
-    titleBar:SetColorTexture(Widgets.UnpackColor(Colors.MENU_TITLE_BAR))
+    titleBar:SetColorTexture(Widgets.UnpackColor(Colors.Surface.TITLE_BAR))
     titleBar:SetPoint("TOPLEFT")
     titleBar:SetPoint("TOPRIGHT")
     titleBar:SetHeight(HEADER_HEIGHT)
 
-    local title = CreateToastLabel(frame, FONT_SIZE, Colors.TEXT_MUTED)
+    local title = CreateToastLabel(frame, FONT_SIZE, Colors.Text.MUTED)
     title:SetJustifyH("LEFT")
     title:SetPoint("LEFT", frame, "TOPLEFT", PAD_X, -HEADER_HEIGHT / 2)
     title:SetText(options.title)
@@ -261,7 +261,7 @@ function AlertToast.Create(options)
     title:SetPoint("RIGHT", closeButton, "LEFT", -DETAIL_GAP, 0)
 
     local divider = frame:CreateTexture(nil, "ARTWORK")
-    divider:SetColorTexture(Widgets.UnpackColor(Colors.DIVIDER))
+    divider:SetColorTexture(Widgets.UnpackColor(Colors.Border.DEFAULT))
     divider:SetHeight(DIVIDER_HEIGHT)
     divider:SetPoint("TOPLEFT", 0, -HEADER_HEIGHT)
     divider:SetPoint("TOPRIGHT", 0, -HEADER_HEIGHT)
@@ -279,14 +279,14 @@ function AlertToast.Create(options)
         local marker = frame:CreateTexture(nil, "ARTWORK")
         marker:SetSize(SEVERITY_WIDTH, SEVERITY_HEIGHT)
 
-        local label = CreateToastLabel(frame, FONT_SIZE, Colors.TEXT)
+        local label = CreateToastLabel(frame, FONT_SIZE, Colors.Text.OVERLAY)
         label:SetJustifyH("LEFT")
         label:SetWidth(LABEL_WIDTH)
 
-        local detail = CreateToastLabel(frame, FONT_SIZE, Colors.TEXT_MUTED)
+        local detail = CreateToastLabel(frame, FONT_SIZE, Colors.Text.MUTED)
         detail:SetJustifyH("LEFT")
 
-        local status = CreateToastLabel(frame, FONT_SIZE, Colors.TEXT)
+        local status = CreateToastLabel(frame, FONT_SIZE, Colors.Text.OVERLAY)
         status:SetJustifyH("RIGHT")
 
         row = { marker = marker, label = label, detail = detail, status = status }
@@ -331,7 +331,7 @@ function AlertToast.Create(options)
 
             row.status:ClearAllPoints()
             row.status:SetPoint("RIGHT", frame, "TOPRIGHT", -PAD_X, midY)
-            row.status:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
+            row.status:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
             row.status:SetText(spec.status)
             local statusWidth = StatusWidth(row.status)
             row.status:SetWidth(statusWidth)
@@ -340,7 +340,7 @@ function AlertToast.Create(options)
             if HasDetail(spec) then
                 row.detail:SetPoint("LEFT", frame, "TOPLEFT", labelLeft + LABEL_WIDTH, midY)
                 row.detail:SetPoint("RIGHT", frame, "TOPRIGHT", -PAD_X - statusWidth - DETAIL_GAP, midY)
-                row.detail:SetTextColor(Widgets.UnpackColor(Colors.TEXT_MUTED))
+                row.detail:SetTextColor(Widgets.UnpackColor(Colors.Text.MUTED))
                 row.detail:SetText(spec.detail)
                 ShowWidget(row.detail)
             else

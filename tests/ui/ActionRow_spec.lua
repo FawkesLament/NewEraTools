@@ -39,7 +39,7 @@ describe("ActionRow", function()
         originalCreateFrame = CreateFrame
         ns = {
             L = { FEATURE_ON = "On", FEATURE_OFF = "Off" },
-            Assets = {
+            Theme = {
                 Fonts = { BODY = "Body", SMALL_MUTED = "SmallMuted" },
                 FontStyles = { Body = { size = 12 }, SmallMuted = { size = 11 } },
                 Sizes = { CONTROL_HEIGHT = 22 },

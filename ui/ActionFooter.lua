@@ -1,11 +1,12 @@
 local _, ns = ...
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local ActionFooter = {}
 ns.ActionFooter = ActionFooter
@@ -16,13 +17,13 @@ local ICON_GAP = Spacing.SMALL
 local BUTTON_GAP = Spacing.LARGE
 -- Air between the hairline and the button, and between a wrapped message and the button.
 local CONTENT_GAP = Spacing.MEDIUM
-local MESSAGE_LINE = Assets.FontStyles[Fonts.SMALL_MUTED].size
+local MESSAGE_LINE = Theme.FontStyles[Fonts.SMALL_MUTED].size
 
 local SEVERITY = {
-    warning = { color = Colors.WARNING, icon = Assets.Icons.WARNING },
-    error = { color = Colors.ERROR, icon = Assets.Icons.READY_CHECK_NOT_READY },
-    success = { color = Colors.SUCCESS, icon = Assets.Icons.READY_CHECK_READY },
-    info = { color = Colors.TEXT_MUTED, icon = Assets.Icons.INFO },
+    warning = { color = Colors.Status.WARNING, icon = Assets.Icons.WARNING },
+    error = { color = Colors.Status.ERROR, icon = Assets.Icons.READY_CHECK_NOT_READY },
+    success = { color = Colors.Status.SUCCESS, icon = Assets.Icons.READY_CHECK_READY },
+    info = { color = Colors.Text.MUTED, icon = Assets.Icons.INFO },
 }
 
 ---@alias ActionFooterSeverity "warning"|"error"|"success"|"info"
@@ -68,7 +69,7 @@ function ActionFooter.Create(parent, options)
     divider:SetHeight(DIVIDER_HEIGHT)
     divider:SetPoint("TOPLEFT", footer, "TOPLEFT", 0, 0)
     divider:SetPoint("TOPRIGHT", footer, "TOPRIGHT", 0, 0)
-    divider:SetColorTexture(Widgets.UnpackColor(Colors.DIVIDER))
+    divider:SetColorTexture(Widgets.UnpackColor(Colors.Border.DEFAULT))
 
     local icon = footer:CreateTexture(nil, "ARTWORK")
     icon:SetSize(ICON_SIZE, ICON_SIZE)

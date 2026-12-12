@@ -134,13 +134,15 @@ describe("CollapsibleSection", function()
 
         local ns = {
             Assets = {
-                Sizes = { CONTROL_ROW_HEIGHT = 32, CONTROL_HEIGHT = 24, EXPAND_ARROW = 10 },
+                Textures = { CIRCLE_MASK = "circle-mask" },
+            },
+            Theme = {
+                Sizes = { CONTROL_ROW_HEIGHT = 32, CONTROL_HEIGHT = 24 },
                 Spacing = { SMALL = 4, MEDIUM = 8 },
                 Fonts = { BODY = "Body", TINY_MUTED = "TinyMuted", SMALL_MUTED = "SmallMuted" },
                 Colors = {
-                    SURFACE_RAISED = { r = 0.1, g = 0.1, b = 0.1, a = 1 },
+                    Surface = { RAISED = { r = 0.1, g = 0.1, b = 0.1, a = 1 } },
                 },
-                Textures = { CIRCLE_MASK = "circle-mask" },
             },
         }
         assert(loadfile("ui/Layout.lua"))(Loader.ADDON_NAME, ns)

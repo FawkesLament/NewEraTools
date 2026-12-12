@@ -82,7 +82,7 @@ local Schema = {
         [HARMFUL] = true,
     },
 
-    -- Match Assets.Colors.ACCENT / SURFACE / BORDER at the time the bar was first shipped.
+    -- Match Theme.Colors.Accent.HUD / SURFACE / BORDER at the time the bar was first shipped.
     DEFAULT_FILL = { r = 0.310, g = 0.765, b = 0.710 },
     DEFAULT_BACKGROUND = { r = 0.102, g = 0.110, b = 0.133 },
     DEFAULT_LINE = { r = 0.180, g = 0.196, b = 0.231 },

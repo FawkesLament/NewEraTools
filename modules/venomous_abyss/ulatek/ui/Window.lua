@@ -2,15 +2,15 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("Ulatek")
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Combat = ns.Api.Combat
 local FloatingWindow = ns.FloatingWindow
 local Instance = ns.Api.Instance
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
 
-local Spacing = Assets.Spacing
-local Sizes = Assets.Sizes
+local Spacing = Theme.Spacing
+local Sizes = Theme.Sizes
 
 local Ulatek = ns.Modules.Get("Ulatek")
 local Map = Internals.Map

@@ -1,6 +1,6 @@
 local _, ns = ...
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local ColorSwatch = ns.ColorSwatch
 local Dropdown = ns.Dropdown
 local FeatureSection = ns.FeatureSection
@@ -9,9 +9,9 @@ local Slider = ns.Slider
 local Checkbox = ns.Checkbox
 local Widgets = ns.Widgets
 
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local BossAlert = ns.Modules.Get("BossAlert")
 

@@ -1,7 +1,7 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
 local L = ns.L
-local Colors = ns.Assets.Colors
+local Colors = ns.Theme.Colors
 local Group = ns.Api.Group
 local Player = ns.Api.Player
 
@@ -111,7 +111,7 @@ local function AssignedDisplay(chains, chainId, round, classByName)
         return "", nil, nil
     end
     if slot.type == Assignments.TYPE_TEXT then
-        return slot.value or "", nil, Colors.TEXT_GOLD
+        return slot.value or "", nil, Colors.Text.GOLD
     end
     if slot.type == Assignments.TYPE_PLAYER and type(slot.value) == "string" then
         return ShortName(slot.value), classByName[slot.value], nil

@@ -1,6 +1,6 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("AuraTracker")
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local ColorSwatch = ns.ColorSwatch
 local Dropdown = ns.Dropdown
@@ -10,9 +10,9 @@ local Checkbox = ns.Checkbox
 local Widgets = ns.Widgets
 local Schema = Internals.Schema
 
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 ---@class AuraTrackerUI
 local UI = Internals.UI

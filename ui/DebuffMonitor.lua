@@ -1,11 +1,12 @@
 ---Compact raid debuff HUD: named rows with secret-safe AuraContainer bars (duration or stacks).
 local _, ns = ...
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Widgets = ns.Widgets
 local Columns = ns.DebuffMonitorColumns
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
 
 local DebuffMonitor = {}
 ns.DebuffMonitor = DebuffMonitor
@@ -53,10 +54,10 @@ local PREVIEW_CLASSES = {
     "EVOKER",
 }
 
-local BAR_COLOR = { r = Colors.DANGER.r, g = Colors.DANGER.g, b = Colors.DANGER.b, a = 1 }
-local ROW_BG = { r = Colors.BG.r, g = Colors.BG.g, b = Colors.BG.b, a = 0.82 }
-local TITLE_COLOR = Colors.TEXT_PRIMARY
-local HEADER_COLOR = Colors.TEXT_MUTED
+local BAR_COLOR = { r = Colors.Status.DANGER.r, g = Colors.Status.DANGER.g, b = Colors.Status.DANGER.b, a = 1 }
+local ROW_BG = { r = Colors.Overlay.BG.r, g = Colors.Overlay.BG.g, b = Colors.Overlay.BG.b, a = 0.82 }
+local TITLE_COLOR = Colors.Text.PRIMARY
+local HEADER_COLOR = Colors.Text.MUTED
 local VALUE_COLOR = { r = 0.94, g = 0.96, b = 0.98, a = 1 }
 local NAME_SHADOW_ALPHA = 0.9
 
@@ -449,7 +450,7 @@ end
 ---@param size number
 ---@param color table|nil
 local function ApplyFont(fontString, fontName, size, color)
-    local style = Assets.FontStyles[fontName]
+    local style = Theme.FontStyles[fontName]
     fontString:SetFont(style.path or STANDARD_TEXT_FONT, size, style.flags or "")
     if color then
         fontString:SetTextColor(Widgets.UnpackColor(color))
@@ -1061,7 +1062,7 @@ local function CreateRow(parent, appearance, displayMode)
     local bg = ColorTex(frame, "BACKGROUND", ROW_BG)
     bg:SetAllPoints()
 
-    local accent = ColorTex(frame, "ARTWORK", Colors.TEXT)
+    local accent = ColorTex(frame, "ARTWORK", Colors.Text.OVERLAY)
     accent:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
     accent:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
     accent:SetWidth(ACCENT_WIDTH)
@@ -1296,7 +1297,7 @@ function DebuffMonitor.Create(config)
         end
         SetTruncatedText(row.nameText, member.name)
         local Unit = ns.Api.Unit
-        local color = Colors.TEXT
+        local color = Colors.Text.OVERLAY
         if Unit and Unit.GetClassColor then
             color = Unit.GetClassColor(member.classFile) or color
         end

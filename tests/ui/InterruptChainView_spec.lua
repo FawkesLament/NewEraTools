@@ -157,12 +157,16 @@ describe("InterruptChainView", function()
             },
             Assets = {
                 Templates = { BACKDROP = "BackdropTemplate" },
+            },
+            Theme = {
                 Colors = {
-                    SURFACE_RAISED = { r = 0.1, g = 0.1, b = 0.1 },
-                    BORDER = { r = 0.2, g = 0.2, b = 0.2 },
-                    ACCENT = { r = 0.31, g = 0.76, b = 0.71 },
-                    TEXT = { r = 0.9, g = 0.9, b = 0.9 },
-                    TEXT_MUTED = { r = 0.5, g = 0.5, b = 0.5 },
+                    Surface = { RAISED = { r = 0.1, g = 0.1, b = 0.1 } },
+                    Border = { DEFAULT = { r = 0.2, g = 0.2, b = 0.2 } },
+                    Accent = { HUD = { r = 0.31, g = 0.76, b = 0.71 } },
+                    Text = {
+                        OVERLAY = { r = 0.9, g = 0.9, b = 0.9 },
+                        MUTED = { r = 0.5, g = 0.5, b = 0.5 },
+                    },
                 },
                 Fonts = {
                     BODY = "Body",
@@ -283,8 +287,8 @@ describe("InterruptChainView", function()
                     title = "Melee",
                     accent = meleeAccent,
                     entries = {
-                        { slot = "#1", text = "Unassigned", color = ns.Assets.Colors.TEXT_MUTED },
-                        { slot = "#2", text = "Kick first", color = ns.Assets.Colors.TEXT },
+                        { slot = "#1", text = "Unassigned", color = ns.Theme.Colors.Text.MUTED },
+                        { slot = "#2", text = "Kick first", color = ns.Theme.Colors.Text.OVERLAY },
                     },
                 },
             },

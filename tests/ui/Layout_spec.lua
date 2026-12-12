@@ -69,7 +69,7 @@ describe("Layout", function()
                     end,
                 },
             },
-            Assets = {
+            Theme = {
                 Spacing = { TINY = 2, MEDIUM = 8, LARGE = 12 },
             },
         }

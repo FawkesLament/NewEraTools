@@ -176,7 +176,7 @@ describe("GearAlert UI", function()
         assert.is_true(toast.playedIn)
         assert.is_true(toast.raised)
         assert.equals(ns.L.GEAR_ALERT_HISTORY_DONE, statusLabel.text)
-        assert.same(ns.Assets.Colors.SUCCESS, {
+        assert.same(ns.Theme.Colors.Status.SUCCESS, {
             r = statusLabel.color.r,
             g = statusLabel.color.g,
             b = statusLabel.color.b,

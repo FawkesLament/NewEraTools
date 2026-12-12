@@ -1,6 +1,7 @@
 local _, ns = ...
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Combat = ns.Api.Combat
 local CollapsiblePanel = ns.CollapsiblePanel
 local FeatureSection = ns.FeatureSection
@@ -10,23 +11,32 @@ local Util = ns.Util
 local Slider = ns.Slider
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local PANEL_WIDTH = 700
 local PANEL_HEIGHT = 600
+-- Fits logo + title + Edit Layout (with its move icon) + collapse/close without the scale chrome.
+local COLLAPSED_PANEL_WIDTH = 320
+local HEADER_LOGO = Sizes.HEADER_HEIGHT
+-- Fits the widest scale readout ("150%") so the header slider doesn't shift as it changes.
+local SLIDER_VALUE_WIDTH = 36
 local SIDEBAR_WIDTH = 160
 local SIDEBAR_SCROLL_GUTTER = Sizes.SCROLL_BAR_WIDTH + Spacing.SMALL
+local NAV_GROUP_HEIGHT = 22
+local NAV_GROUP_CHEVRON = 10
+local NAV_GROUP_GAP = Spacing.SMALL
+local NAV_ACCENT_WIDTH = 2
 local NAV_GROUP_LEFT_INSET = Spacing.SMALL
 local NAV_GROUP_CHEVRON_GAP = Spacing.TINY
-local NAV_GROUP_TEXT_LEFT = NAV_GROUP_LEFT_INSET + Sizes.NAV_GROUP_CHEVRON + NAV_GROUP_CHEVRON_GAP
+local NAV_GROUP_TEXT_LEFT = NAV_GROUP_LEFT_INSET + NAV_GROUP_CHEVRON + NAV_GROUP_CHEVRON_GAP
 -- Title/toggle band, plus gap above the divider so the line sits clearly below the title.
 local PAGE_HEADER_HEIGHT = Sizes.CONTROL_ROW_HEIGHT + Spacing.LARGE
 -- Compact gap between the title band and an optional full-width description.
 local PAGE_HEADER_DESCRIPTION_GAP = Spacing.TINY
-local PAGE_HEADER_DESCRIPTION_FALLBACK = Assets.FontStyles[Fonts.SMALL_MUTED].size
+local PAGE_HEADER_DESCRIPTION_FALLBACK = Theme.FontStyles[Fonts.SMALL_MUTED].size
 -- Matches FeatureSection's disabled content fade.
 local PAGE_DISABLED_ALPHA = 0.4
 local SCALE_MIN = 0.7
@@ -131,7 +141,7 @@ local function NotifyScaleChanged(scale)
 end
 
 local function ApplyGroupHeaderVisual(header)
-    local color = header.hovered and Colors.TEXT_TEAL_MUTED_HOVER or Colors.TEXT_TEAL_MUTED
+    local color = header.hovered and Colors.Text.ACCENT_MUTED_HOVER or Colors.Text.ACCENT_MUTED
     local r, g, b = Widgets.UnpackColor(color)
     header.label:SetTextColor(r, g, b)
     header.chevron:SetAtlas(header.collapsed and Assets.Icons.CHEVRON_RIGHT or Assets.Icons.CHEVRON_DOWN)
@@ -143,11 +153,11 @@ local function CreateGroupHeader(sidebar, group, onClick)
     Widgets.AddHoverHighlight(header)
 
     local chevron = header:CreateTexture(nil, "ARTWORK")
-    chevron:SetSize(Sizes.NAV_GROUP_CHEVRON, Sizes.NAV_GROUP_CHEVRON)
+    chevron:SetSize(NAV_GROUP_CHEVRON, NAV_GROUP_CHEVRON)
     chevron:SetPoint("LEFT", NAV_GROUP_LEFT_INSET, 0)
     header.chevron = chevron
 
-    local label = Widgets.CreateLabel(header, Fonts.NAV_GROUP, group.title)
+    local label = Widgets.CreateLabel(header, Fonts.SMALL_MUTED, group.title)
     label:SetPoint("LEFT", NAV_GROUP_TEXT_LEFT, 0)
     label:SetPoint("RIGHT", -Spacing.MEDIUM, 0)
     label:SetJustifyH("LEFT")
@@ -176,17 +186,18 @@ local function CreateNavButton(sidebar, def)
 
     local selected = button:CreateTexture(nil, "BACKGROUND")
     selected:SetAllPoints()
-    selected:SetColorTexture(Widgets.UnpackColor(Colors.SURFACE_RAISED))
+    selected:SetColorTexture(Widgets.UnpackColor(Colors.Surface.RAISED))
     button.selected = selected
 
     local accent = button:CreateTexture(nil, "ARTWORK")
     accent:SetPoint("TOPLEFT")
     accent:SetPoint("BOTTOMLEFT")
-    accent:SetWidth(Sizes.NAV_ACCENT_WIDTH)
-    accent:SetColorTexture(Widgets.UnpackColor(Colors.MENU_ACCENT_GOLD))
+    accent:SetWidth(NAV_ACCENT_WIDTH)
+    accent:SetColorTexture(Widgets.UnpackColor(Colors.Accent.MENU_GOLD))
     button.accent = accent
 
-    local label = Widgets.CreateLabel(button, Fonts.NAV_ITEM, def.title)
+    local label = Widgets.CreateLabel(button, Fonts.SUBTITLE, def.title)
+    label:SetTextColor(Widgets.UnpackColor(Colors.Text.NAV))
     label:SetPoint("LEFT", NAV_GROUP_TEXT_LEFT, 0)
     label:SetPoint("RIGHT", -Spacing.MEDIUM, 0)
     label:SetJustifyH("LEFT")
@@ -200,7 +211,7 @@ local function SetNavSelected(button, isSelected)
     button.selected:SetShown(isSelected)
     button.accent:SetShown(isSelected)
     button.label:SetTextColor(
-        Widgets.UnpackColor(isSelected and Colors.NAV_ITEM_TEXT_SELECTED or Colors.NAV_ITEM_TEXT)
+        Widgets.UnpackColor(isSelected and Colors.Text.PRIMARY or Colors.Text.NAV)
     )
 end
 
@@ -288,7 +299,7 @@ local function CreateSection(frame, def)
     -- Keep title and toggle in the top control band; Spacing.LARGE below is the gap to the line.
     local titleBandCenterY = -Sizes.CONTROL_ROW_HEIGHT / 2
 
-    local title = Widgets.CreateLabel(header, Fonts.HEADER, def.headerTitle or def.title)
+    local title = Widgets.CreateLabel(header, Fonts.TITLE, def.headerTitle or def.title)
     title:SetJustifyH("LEFT")
     title:SetPoint("LEFT", header, "TOPLEFT", 0, titleBandCenterY)
     title:SetWordWrap(false)
@@ -303,7 +314,7 @@ local function CreateSection(frame, def)
     divider:SetHeight(1)
     divider:SetPoint("BOTTOMLEFT")
     divider:SetPoint("BOTTOMRIGHT")
-    divider:SetColorTexture(Widgets.UnpackColor(Colors.MENU_DIVIDER))
+    divider:SetColorTexture(Widgets.UnpackColor(Colors.Border.HAIRLINE))
 
     local body = CreateFrame("Frame", nil, frame.content)
     body:SetPoint("TOPLEFT")
@@ -538,7 +549,7 @@ local function RebuildNavLayout(frame)
         local collapsed = IsGroupCollapsed(frame, group)
         header.collapsed = collapsed
         ApplyGroupHeaderVisual(header)
-        stack:Add(header, Sizes.NAV_GROUP_HEIGHT, Sizes.NAV_GROUP_GAP)
+        stack:Add(header, NAV_GROUP_HEIGHT, NAV_GROUP_GAP)
         for _, section in ipairs(frame.sections) do
             if section.group == group then
                 if collapsed then
@@ -631,7 +642,7 @@ end
 
 local function CreateDivider(parent)
     local divider = parent:CreateTexture(nil, "BORDER")
-    divider:SetColorTexture(Widgets.UnpackColor(Colors.MENU_DIVIDER))
+    divider:SetColorTexture(Widgets.UnpackColor(Colors.Border.HAIRLINE))
     return divider
 end
 
@@ -653,7 +664,7 @@ end
 ---Typed entry is off: rescaling moves the control under the cursor, so a textbox is a poor fit.
 local function CreateScaleControl(frame, chrome, anchorRight)
     local value = Widgets.CreateLabel(chrome, Fonts.SUBTITLE)
-    value:SetWidth(Sizes.SLIDER_VALUE_WIDTH)
+    value:SetWidth(SLIDER_VALUE_WIDTH)
     value:SetJustifyH("RIGHT")
     value:SetPoint("RIGHT", anchorRight, "LEFT", -Spacing.MEDIUM, 0)
 
@@ -699,7 +710,7 @@ local function CreateHeader(frame)
     header:SetHeight(Sizes.HEADER_HEIGHT)
     local titleBar = header:CreateTexture(nil, "BACKGROUND")
     titleBar:SetAllPoints()
-    titleBar:SetColorTexture(Widgets.UnpackColor(Colors.MENU_TITLE_BAR))
+    titleBar:SetColorTexture(Widgets.UnpackColor(Colors.Surface.TITLE_BAR))
 
     header:EnableMouse(true)
     header:RegisterForDrag("LeftButton")
@@ -711,7 +722,7 @@ local function CreateHeader(frame)
     end)
 
     local logo = header:CreateTexture(nil, "ARTWORK")
-    logo:SetSize(Sizes.HEADER_LOGO, Sizes.HEADER_LOGO)
+    logo:SetSize(HEADER_LOGO, HEADER_LOGO)
     logo:SetTexture(Assets.LOGO)
 
     local title = Widgets.CreateLabel(header, Fonts.TITLE, ns.ADDON_NAME)
@@ -760,7 +771,7 @@ local function CreateBody(frame, header)
     body:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -Sizes.BORDER)
     body:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -Sizes.BORDER, Sizes.BORDER)
 
-    local sidebar = Widgets.CreateSurface(body, Colors.MENU_SIDEBAR)
+    local sidebar = Widgets.CreateSurface(body, Colors.Surface.SIDEBAR)
     sidebar:SetPoint("TOPLEFT")
     sidebar:SetPoint("BOTTOMLEFT")
     sidebar:SetWidth(SIDEBAR_WIDTH)
@@ -831,7 +842,7 @@ end
 
 local function CreatePanel()
     local frame =
-        Widgets.CreateSurface(UIParent, Colors.MENU_CONTENT, Colors.MENU_WINDOW_BORDER, ns.ADDON_NAME .. "Panel")
+        Widgets.CreateSurface(UIParent, Colors.Surface.CONTENT, Colors.Border.WINDOW, ns.ADDON_NAME .. "Panel")
     frame:SetSize(PANEL_WIDTH, PANEL_HEIGHT)
     frame:SetScale(Util.Snap(MainPanel.db.scale, SCALE_MIN, SCALE_MAX, SCALE_STEP))
     frame:SetPoint("CENTER")
@@ -868,7 +879,7 @@ local function CreatePanel()
         body = body,
         header = header,
         expandedChrome = { header.welcome, header.scaleChrome, header.divider },
-        collapsedWidth = Sizes.COLLAPSED_PANEL_WIDTH,
+        collapsedWidth = COLLAPSED_PANEL_WIDTH,
         collapsedHeight = Sizes.COLLAPSED_PANEL_HEIGHT,
         onExpandedChanged = function(expanded)
             header.collapseButton:SetCollapsed(not expanded)

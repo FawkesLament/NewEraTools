@@ -1,12 +1,13 @@
 ---Compact interrupt-chain HUD card that paints InterruptChainHUDState.
 local _, ns = ...
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Spacing = Theme.Spacing
 
 local InterruptChainHUD = {}
 ns.InterruptChainHUD = InterruptChainHUD
@@ -45,25 +46,25 @@ local CARD_DONE_BOTTOM_A = 0.70
 local WASH_A = 0.14
 local RIM_A = 0.08
 local KEYCAP_RIM_A = 0.40
-local FILL_WAITING = { r = Colors.TRANSPARENT.r, g = Colors.TRANSPARENT.g, b = Colors.TRANSPARENT.b, a = 0.30 }
-local BORDER_UPCOMING = Colors.BORDER_FAINT
-local FILL_DONE = { r = Colors.TRANSPARENT.r, g = Colors.TRANSPARENT.g, b = Colors.TRANSPARENT.b, a = 0.20 }
-local BORDER_DONE = { r = Colors.BORDER_FAINT.r, g = Colors.BORDER_FAINT.g, b = Colors.BORDER_FAINT.b, a = 0.04 }
-local TEXT_DONE = { r = Colors.TEXT_MUTED.r, g = Colors.TEXT_MUTED.g, b = Colors.TEXT_MUTED.b, a = 0.35 }
+local FILL_WAITING = { r = Colors.Overlay.TRANSPARENT.r, g = Colors.Overlay.TRANSPARENT.g, b = Colors.Overlay.TRANSPARENT.b, a = 0.30 }
+local BORDER_UPCOMING = Colors.Border.HAIRLINE
+local FILL_DONE = { r = Colors.Overlay.TRANSPARENT.r, g = Colors.Overlay.TRANSPARENT.g, b = Colors.Overlay.TRANSPARENT.b, a = 0.20 }
+local BORDER_DONE = { r = Colors.Border.HAIRLINE.r, g = Colors.Border.HAIRLINE.g, b = Colors.Border.HAIRLINE.b, a = 0.04 }
+local TEXT_DONE = { r = Colors.Text.MUTED.r, g = Colors.Text.MUTED.g, b = Colors.Text.MUTED.b, a = 0.35 }
 local FILL_CURRENT = {
-    r = Colors.SURFACE_RAISED.r,
-    g = Colors.SURFACE_RAISED.g,
-    b = Colors.SURFACE_RAISED.b,
+    r = Colors.Surface.RAISED.r,
+    g = Colors.Surface.RAISED.g,
+    b = Colors.Surface.RAISED.b,
     a = 0.45,
 }
 local FILL_ON_DECK_A = 0.22
 local BORDER_WAITING_A = 0.45
 local TEXT_WAITING_A = 0.85
-local CAST_TROUGH = { r = Colors.TRANSPARENT.r, g = Colors.TRANSPARENT.g, b = Colors.TRANSPARENT.b, a = 0.5 }
+local CAST_TROUGH = { r = Colors.Overlay.TRANSPARENT.r, g = Colors.Overlay.TRANSPARENT.g, b = Colors.Overlay.TRANSPARENT.b, a = 0.5 }
 local CARD_BORDER = {
-    r = Colors.FEATURE_CARD_BORDER.r,
-    g = Colors.FEATURE_CARD_BORDER.g,
-    b = Colors.FEATURE_CARD_BORDER.b,
+    r = Colors.Border.CARD.r,
+    g = Colors.Border.CARD.g,
+    b = Colors.Border.CARD.b,
     a = 0.75,
 }
 local KEYCAP_TOP_LIFT = 0.22
@@ -184,7 +185,7 @@ local function ClassColor(classFile)
             return color
         end
     end
-    return Colors.TEXT_PRIMARY
+    return Colors.Text.PRIMARY
 end
 
 ---@param count integer
@@ -237,10 +238,10 @@ local THEME_BLUE = { r = 0.45, g = 0.62, b = 0.90, a = 1 }
 local THEME_VIOLET = { r = 0.62, g = 0.50, b = 0.86, a = 1 }
 
 local THEMES = {
-    cyan = Colors.ACCENT,
+    cyan = Colors.Accent.HUD,
     blue = THEME_BLUE,
     violet = THEME_VIOLET,
-    amber = Colors.WARNING,
+    amber = Colors.Status.WARNING,
 }
 
 ---@param theme string|nil
@@ -329,7 +330,7 @@ local function CastFillColor(mode, themeColor)
     if mode == MODE_YOUR_TURN then
         return themeColor
     end
-    return Colors.BORDER_SUBTLE
+    return Colors.Border.SUBTLE
 end
 
 ---@param icon string|number|nil
@@ -374,7 +375,7 @@ end
 ---@param label FontString
 ---@param onAccent boolean|nil
 local function ApplyNodeDigitFont(label, onAccent)
-    local digitStyle = Assets.FontStyles and Assets.FontStyles[Fonts.OVERLAY_DIGIT]
+    local digitStyle = Theme.FontStyles and Theme.FontStyles[Fonts.OVERLAY_DIGIT]
     local path = (digitStyle and digitStyle.path) or DAMAGE_TEXT_FONT or STANDARD_TEXT_FONT
     ApplyHudFont(label, path, NODE_DIGIT_SIZE)
     if onAccent then
@@ -389,7 +390,7 @@ end
 
 ---@param label FontString
 local function ApplyHeaderFont(label)
-    local style = Assets.FontStyles and Assets.FontStyles[Fonts.STATUS_HUD_TITLE]
+    local style = Theme.FontStyles and Theme.FontStyles[Fonts.STATUS_HUD_TITLE]
     local path = (style and style.path) or STANDARD_TEXT_FONT
     ApplyHudFont(label, path, HEADER_SIZE)
 end
@@ -432,7 +433,7 @@ local K = {
     ClassColor = ClassColor,
     ResolveClassFile = ResolveClassFile,
     PulseRimColor = PulseRimColor,
-    ERROR = Colors.ERROR,
+    ERROR = Colors.Status.ERROR,
     PULSE_LEVEL_LIFT = PULSE_LEVEL_LIFT,
     PULSE_OUTSET = PULSE_OUTSET,
     PULSE_DURATION = PULSE_DURATION,
@@ -462,7 +463,7 @@ function InterruptChainHUD.Create(options)
     local alertPulse = options.alert == true
     local width = CardWidth(4, lockedWidth)
 
-    local frame = Widgets.CreateSurface(parent, Colors.TRANSPARENT, CARD_BORDER, options.name)
+    local frame = Widgets.CreateSurface(parent, Colors.Overlay.TRANSPARENT, CARD_BORDER, options.name)
     frame:SetFrameStrata("MEDIUM")
     frame:SetToplevel(true)
     frame:SetClampedToScreen(true)
@@ -474,14 +475,14 @@ function InterruptChainHUD.Create(options)
     local cardFill = frame:CreateTexture(nil, "BACKGROUND")
     cardFill:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
     cardFill:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -1, 1)
-    PaintGradient(cardFill, "VERTICAL", Colors.FEATURE_CARD_BG, CARD_TOP_A, Colors.MENU_CONTENT, CARD_BOTTOM_A)
+    PaintGradient(cardFill, "VERTICAL", Colors.Surface.CARD, CARD_TOP_A, Colors.Surface.CONTENT, CARD_BOTTOM_A)
 
     local topRim = frame:CreateTexture(nil, "ARTWORK")
     topRim:SetTexture(Assets.Textures.WHITE)
     topRim:SetPoint("TOPLEFT", frame, "TOPLEFT", 1, -1)
     topRim:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -1, -1)
     topRim:SetHeight(RIM_HEIGHT)
-    topRim:SetVertexColor(Colors.BORDER_FAINT.r, Colors.BORDER_FAINT.g, Colors.BORDER_FAINT.b, RIM_A)
+    topRim:SetVertexColor(Colors.Border.HAIRLINE.r, Colors.Border.HAIRLINE.g, Colors.Border.HAIRLINE.b, RIM_A)
 
     local wash = frame:CreateTexture(nil, "BACKGROUND")
     wash:SetPoint("TOPLEFT", frame, "TOPLEFT", ACCENT_WIDTH, -1)
@@ -591,7 +592,7 @@ function InterruptChainHUD.Create(options)
     end
 
     for index = 1, MAX_NODES do
-        local node = Widgets.CreateSurface(track, Colors.TRANSPARENT, BORDER_UPCOMING)
+        local node = Widgets.CreateSurface(track, Colors.Overlay.TRANSPARENT, BORDER_UPCOMING)
         node:Hide()
         nodes[index] = node
         AttachPulse(node)
@@ -603,7 +604,7 @@ function InterruptChainHUD.Create(options)
         rim:SetPoint("TOPLEFT", node, "TOPLEFT", 1, -1)
         rim:SetPoint("TOPRIGHT", node, "TOPRIGHT", -1, -1)
         rim:SetHeight(RIM_HEIGHT)
-        rim:SetVertexColor(Colors.BORDER_FAINT.r, Colors.BORDER_FAINT.g, Colors.BORDER_FAINT.b, KEYCAP_RIM_A)
+        rim:SetVertexColor(Colors.Border.HAIRLINE.r, Colors.Border.HAIRLINE.g, Colors.Border.HAIRLINE.b, KEYCAP_RIM_A)
         rim:Hide()
         nodeRims[index] = rim
         local nodeLabel = Widgets.CreateLabel(node, Fonts.OVERLAY_DIGIT)
@@ -637,7 +638,7 @@ function InterruptChainHUD.Create(options)
     castFillRim:SetPoint("TOPLEFT", castFill, "TOPLEFT")
     castFillRim:SetPoint("TOPRIGHT", castFill, "TOPRIGHT")
     castFillRim:SetHeight(RIM_HEIGHT)
-    castFillRim:SetVertexColor(Colors.BORDER_FAINT.r, Colors.BORDER_FAINT.g, Colors.BORDER_FAINT.b, KEYCAP_RIM_A)
+    castFillRim:SetVertexColor(Colors.Border.HAIRLINE.r, Colors.Border.HAIRLINE.g, Colors.Border.HAIRLINE.b, KEYCAP_RIM_A)
     castFillRim:Hide()
 
     local castName = Widgets.CreateLabel(castRow, Fonts.TINY_MUTED)
@@ -845,7 +846,7 @@ function InterruptChainHUD.Create(options)
         local fill = ui.nodeFills[index]
         local rim = ui.nodeRims[index]
         local border = BORDER_UPCOMING
-        local text = Colors.TEXT_BODY
+        local text = Colors.Text.BODY
         local showRim = false
         nodeLabel:SetText(tostring(index))
         if completed then
@@ -856,19 +857,19 @@ function InterruptChainHUD.Create(options)
             local topFill, base = KeycapFill(themeColor)
             PaintGradient(fill, "VERTICAL", topFill, 1, base, 1)
             border = nil
-            text = Colors.TEXT_ON_ACCENT
+            text = Colors.Text.ON_ACCENT
             showRim = true
         elseif isMine and mode == MODE_ON_DECK and index == currentIndex + 1 then
             PaintSolid(fill, WithAlpha(themeColor, FILL_ON_DECK_A))
             border = WithAlpha(themeColor, 1)
-            text = Colors.TEXT_PRIMARY
+            text = Colors.Text.PRIMARY
         elseif isMine then
             PaintSolid(fill, FILL_WAITING)
             border = WithAlpha(themeColor, BORDER_WAITING_A)
             text = WithAlpha(themeColor, TEXT_WAITING_A)
         elseif index == currentIndex then
             PaintSolid(fill, FILL_CURRENT)
-            text = Colors.TEXT_PRIMARY
+            text = Colors.Text.PRIMARY
         else
             PaintSolid(fill, FILL_WAITING)
         end
@@ -893,7 +894,7 @@ function InterruptChainHUD.Create(options)
             PaintNode(mode, index, currentIndex, mineMask[index], index <= applied.completed, themeColor)
         end
         if currentIndex >= 1 and currentIndex <= total then
-            local color = Colors.TEXT_PRIMARY
+            local color = Colors.Text.PRIMARY
             if alertPulse then
                 color = K.ERROR
             elseif mode == MODE_YOUR_TURN then
@@ -1117,18 +1118,18 @@ function InterruptChainHUD.Create(options)
             K.PaintGradient(
                 ui.cardFill,
                 "VERTICAL",
-                Colors.FEATURE_CARD_BG,
+                Colors.Surface.CARD,
                 K.CARD_DONE_TOP_A,
-                Colors.MENU_CONTENT,
+                Colors.Surface.CONTENT,
                 K.CARD_DONE_BOTTOM_A
             )
         else
             K.PaintGradient(
                 ui.cardFill,
                 "VERTICAL",
-                Colors.FEATURE_CARD_BG,
+                Colors.Surface.CARD,
                 K.CARD_TOP_A,
-                Colors.MENU_CONTENT,
+                Colors.Surface.CONTENT,
                 K.CARD_BOTTOM_A
             )
         end
@@ -1137,7 +1138,7 @@ function InterruptChainHUD.Create(options)
             ui.icon:SetTexture(iconPath)
         end
         ui.label:SetText(labelText or "")
-        ui.label:SetTextColor(Widgets.UnpackColor(Colors.STATUS_HUD_REGION))
+        ui.label:SetTextColor(Widgets.UnpackColor(Colors.Text.HEADING))
 
         local assigneeText = assigneeName
         local assigneeColor = K.ClassColor(K.ResolveClassFile(assigneeName, classFile))

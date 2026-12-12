@@ -1,13 +1,14 @@
 local _, ns = ...
 local Assets = ns.Assets
+local Theme = ns.Theme
 local FloatingWindow = ns.FloatingWindow
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local TITLE_ROW_HEIGHT = 22
 local HINT_ROW_HEIGHT = 16
@@ -15,6 +16,9 @@ local FOOTER_ROW_HEIGHT = 14
 local ICON_SIZE = 18
 -- Outside the tooltip-style edge so text/buttons aren't flush with the border art.
 local CONTENT_PADDING = Spacing.LARGE
+-- Slightly more see-through than Overlay.BG; amber edge from Status.WARNING.
+local WARNING_BG = Theme.WithAlpha(Colors.Overlay.BG, 0.8)
+local WARNING_BORDER = Theme.WithAlpha(Colors.Status.WARNING, 0.75)
 
 local WINDOW_BACKDROP = {
     bgFile = Assets.Textures.WHITE,
@@ -97,8 +101,8 @@ function WarningWindow.Create(options)
     }) --[[@as WarningWindow]]
 
     frame:SetBackdrop(WINDOW_BACKDROP)
-    frame:SetBackdropColor(Widgets.UnpackColor(Colors.BG_WARNING))
-    frame:SetBackdropBorderColor(Widgets.UnpackColor(Colors.BORDER_WARNING))
+    frame:SetBackdropColor(Widgets.UnpackColor(WARNING_BG))
+    frame:SetBackdropBorderColor(Widgets.UnpackColor(WARNING_BORDER))
 
     local stack = Layout.Stack(frame, {
         paddingX = CONTENT_PADDING,
@@ -116,7 +120,7 @@ function WarningWindow.Create(options)
     icon:SetPoint("LEFT", titleRow, "LEFT")
 
     local title = Widgets.CreateLabel(titleRow, Fonts.BODY, options.title)
-    title:SetTextColor(Widgets.UnpackColor(Colors.WARNING))
+    title:SetTextColor(Widgets.UnpackColor(Colors.Status.WARNING))
     title:SetJustifyH("LEFT")
     title:SetWordWrap(false)
     title:SetPoint("LEFT", icon, "RIGHT", Spacing.SMALL, 0)
@@ -124,7 +128,7 @@ function WarningWindow.Create(options)
 
     local hintRow = stack:AddRow(HINT_ROW_HEIGHT)
     local hint = Widgets.CreateLabel(hintRow, Fonts.BODY, options.hint)
-    hint:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
+    hint:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
     hint:SetJustifyH("LEFT")
     hint:SetWordWrap(false)
     hint:SetPoint("LEFT", hintRow, "LEFT")

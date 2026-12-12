@@ -2,6 +2,7 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
@@ -11,10 +12,10 @@ local Slider = ns.Slider
 local Checkbox = ns.Checkbox
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 local InterruptRotationTracker = Internals.InterruptRotationTrackerUI
@@ -39,7 +40,7 @@ local PHASE_GROUP_GAP = 20
 local function ApplyCroppedSpellIcon(holder, texture)
     texture:SetAllPoints()
     texture:SetTexCoord(SPELL_ICON_CROP, 1 - SPELL_ICON_CROP, SPELL_ICON_CROP, 1 - SPELL_ICON_CROP)
-    local r, g, b, a = Widgets.UnpackColor(Colors.BORDER)
+    local r, g, b, a = Widgets.UnpackColor(Colors.Border.DEFAULT)
     local thickness = Sizes.BORDER
     local edges = {
         { height = thickness, p1 = "TOPLEFT", p2 = "TOPRIGHT" },

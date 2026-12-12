@@ -1,6 +1,6 @@
 ---Public CalloutMessage HUD widget and layout-editor binding with queued rows and declarative aura track.
 local _, ns = ...
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Timer = ns.Api.Timer
 local CalloutMessage = ns.CalloutMessage
 local Internal = ns._CalloutMessageInternal
@@ -23,7 +23,7 @@ local instances = Internal.instances
 ---@field parent Frame|nil  Defaults to UIParent.
 ---@field width number|nil
 ---@field height number|nil
----@field font string|nil  Defaults to Assets.Fonts.CALLOUT.
+---@field font string|nil  Defaults to Theme.Fonts.CALLOUT.
 ---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body (e.g. "Go %s drop ball").
 
 ---@class CalloutMessageShowOptions
@@ -95,7 +95,7 @@ function CalloutMessage.Create(options)
 
     local wrap = options.wrap
     local messageFormat = wrap or MESSAGE_ONLY
-    local font = options.font or Assets.Fonts.CALLOUT
+    local font = options.font or Theme.Fonts.CALLOUT
 
     local parent = options.parent or UIParent
     local frame = CreateFrame("Frame", options.name, parent)

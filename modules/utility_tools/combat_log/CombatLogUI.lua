@@ -1,12 +1,12 @@
 local _, ns = ...
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local CombatLog = ns.Modules.Get("CombatLog")
 

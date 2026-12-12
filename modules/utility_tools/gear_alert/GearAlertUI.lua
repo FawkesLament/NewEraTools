@@ -1,13 +1,13 @@
 local _, ns = ...
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local ActionRow = ns.ActionRow
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Spacing = Theme.Spacing
 
 local Equipment = ns.Api.Equipment
 local GearAlert = ns.Modules.Get("GearAlert")
@@ -168,9 +168,9 @@ local function BuildContent(content)
         end
         description:SetText(GearAlert:GetMenuStatusText())
         if GearAlert:HasFourPieceHistory() then
-            description:SetTextColor(Widgets.UnpackColor(Colors.SUCCESS))
+            description:SetTextColor(Widgets.UnpackColor(Colors.Status.SUCCESS))
         else
-            description:SetTextColor(Widgets.UnpackColor(Assets.FontStyles[Fonts.SMALL_MUTED].color))
+            description:SetTextColor(Widgets.UnpackColor(Theme.FontStyles[Fonts.SMALL_MUTED].color))
         end
     end
 

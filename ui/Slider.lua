@@ -1,16 +1,21 @@
 local _, ns = ...
-local Assets = ns.Assets
+local Theme = ns.Theme
 local L = ns.L
 local Util = ns.Util
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Spacing = Theme.Spacing
 
 local Slider = {}
 ns.Slider = Slider
+
+local DEFAULT_WIDTH = 96
+local SLIDER_HEIGHT = 16
+local TRACK_HEIGHT = 2
+local THUMB_WIDTH = 8
+local THUMB_HEIGHT = 14
 
 ---@class CreateSliderOptions
 ---@field allowMouseWheel boolean|nil  When true, the mouse wheel steps the value. Defaults to false.
@@ -58,27 +63,27 @@ function Slider.Create(parent, minValue, maxValue, step, allowMouseWheelOrOption
 
     local slider = CreateFrame("Slider", nil, parent) --[[@as SliderControl]]
     slider:SetOrientation("HORIZONTAL")
-    slider:SetSize(Sizes.SLIDER_WIDTH, Sizes.SLIDER_HEIGHT)
+    slider:SetSize(DEFAULT_WIDTH, SLIDER_HEIGHT)
     slider:SetMinMaxValues(minValue, maxValue)
     slider:SetValueStep(step)
     slider:SetObeyStepOnDrag(true)
 
     local track = slider:CreateTexture(nil, "BACKGROUND")
-    track:SetHeight(Sizes.SLIDER_TRACK)
+    track:SetHeight(TRACK_HEIGHT)
     track:SetPoint("LEFT")
     track:SetPoint("RIGHT")
-    track:SetColorTexture(Widgets.UnpackColor(Colors.BORDER))
+    track:SetColorTexture(Widgets.UnpackColor(Colors.Border.DEFAULT))
 
     local thumb = slider:CreateTexture(nil, "OVERLAY")
-    thumb:SetSize(Sizes.SLIDER_THUMB_WIDTH, Sizes.SLIDER_THUMB_HEIGHT)
-    thumb:SetColorTexture(Widgets.UnpackColor(Colors.MENU_ACCENT))
+    thumb:SetSize(THUMB_WIDTH, THUMB_HEIGHT)
+    thumb:SetColorTexture(Widgets.UnpackColor(Colors.Accent.MENU))
     slider:SetThumbTexture(thumb)
 
     local fill = slider:CreateTexture(nil, "ARTWORK")
-    fill:SetHeight(Sizes.SLIDER_TRACK)
+    fill:SetHeight(TRACK_HEIGHT)
     fill:SetPoint("LEFT")
     fill:SetPoint("RIGHT", thumb, "CENTER")
-    fill:SetColorTexture(Widgets.UnpackColor(Colors.MENU_ACCENT))
+    fill:SetColorTexture(Widgets.UnpackColor(Colors.Accent.MENU))
 
     if allowMouseWheel then
         slider:EnableMouseWheel(true)

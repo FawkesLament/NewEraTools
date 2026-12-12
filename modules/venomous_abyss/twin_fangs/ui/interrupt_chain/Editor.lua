@@ -3,15 +3,16 @@ local Internals = ns.Modules.Internals("TwinFangs")
 local L = ns.L
 local ActionFooter = ns.ActionFooter
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local WarningWindow = ns.WarningWindow
 local Dropdown = ns.Dropdown
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 local Unit = ns.Api.Unit
 
 local Schema = Internals.Schema
@@ -31,10 +32,10 @@ local COUNT_DROPDOWN_WIDTH = 54
 local SUMMARY_HEIGHT = LINE_HEIGHT
 
 local STATUS_COLORS = {
-    error = Colors.ERROR,
-    warning = Colors.WARNING,
-    unsynced = Colors.TEXT_MUTED,
-    valid = Colors.SUCCESS,
+    error = Colors.Status.ERROR,
+    warning = Colors.Status.WARNING,
+    unsynced = Colors.Text.MUTED,
+    valid = Colors.Status.SUCCESS,
 }
 
 local Editor = {}
@@ -67,7 +68,7 @@ end
 ---@param classFile string|nil
 ---@return { r: number, g: number, b: number }
 local function ClassColor(classFile)
-    return Unit.GetClassColor(classFile) or Colors.TEXT
+    return Unit.GetClassColor(classFile) or Colors.Text.OVERLAY
 end
 
 ---@param name string
@@ -140,7 +141,7 @@ local function RefreshCard(card, regionId)
     local entries = Preview.RegionEntries(session, regionId)
     if #entries == 0 then
         card.players:SetText(L.TWIN_FANGS_INTERRUPT_CHAIN_EMPTY_ASSIGNED)
-        card.players:SetTextColor(Widgets.UnpackColor(Colors.TEXT_MUTED))
+        card.players:SetTextColor(Widgets.UnpackColor(Colors.Text.MUTED))
         card.summary:SetText("")
     else
         local lines = {}
@@ -148,7 +149,7 @@ local function RefreshCard(card, regionId)
             lines[#lines + 1] = Preview.OverviewLine(ColoredDisplayName(entry.player), entry)
         end
         card.players:SetText(table.concat(lines, "\n"))
-        card.players:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
+        card.players:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
         card.summary:SetText(Preview.OverviewSummary(entries) or "")
     end
     local backupName = region.backup and ColoredDisplayName(region.backup) or L.TWIN_FANGS_INTERRUPT_BACKUP_NONE
@@ -161,7 +162,7 @@ local function RefreshCard(card, regionId)
             break
         end
     end
-    Widgets.ApplyBackdrop(card, Colors.SURFACE_RAISED, hasError and Colors.ERROR or Colors.BORDER)
+    Widgets.ApplyBackdrop(card, Colors.Surface.RAISED, hasError and Colors.Status.ERROR or Colors.Border.DEFAULT)
 end
 
 local function BuildOverview(parent)
@@ -177,7 +178,7 @@ local function BuildOverview(parent)
     for index, regionId in ipairs(Chain.REGION_IDS) do
         local card = CreateFrame("Button", nil, cells[index], Assets.Templates.BACKDROP) --[[@as Button]]
         card:SetAllPoints(cells[index])
-        Widgets.ApplyBackdrop(card, Colors.SURFACE_RAISED, Colors.BORDER)
+        Widgets.ApplyBackdrop(card, Colors.Surface.RAISED, Colors.Border.DEFAULT)
         Widgets.AddHoverHighlight(card)
         AddAccentBar(card, Labels.RegionAccent(regionId))
         card:SetScript("OnClick", function()
@@ -516,7 +517,7 @@ local function RefreshPlayerRows(editor)
             row.index = index
             row.guid = entry.guid
             row.number:SetText(entry.sequence)
-            local numberColor = entry.count > Preview.MIN_COUNT and Colors.TEXT_GOLD
+            local numberColor = entry.count > Preview.MIN_COUNT and Colors.Text.GOLD
                 or Labels.RegionAccent(selectedRegion)
             row.number:SetTextColor(Widgets.UnpackColor(numberColor))
             local member = Chain.GetMember(session, entry.player)
@@ -552,7 +553,7 @@ local function RefreshEditor(editor)
     for _, group in ipairs(Chain.GetAssignableGroups(session, regionId)) do
         local text = string.format(L.TWIN_FANGS_INTERRUPT_RAID_GROUP, group)
         if Chain.IsGroupAssignedElsewhere(session, regionId, group) then
-            local warning = Colors.WARNING
+            local warning = Colors.Status.WARNING
             text = string.format(
                 "%s  |cff%02x%02x%02x%s|r",
                 text,
@@ -574,7 +575,7 @@ local function RefreshEditor(editor)
     editor.channelDropdown:SetSelected(region.channel)
     if region.channel == Schema.CHANNEL_MARKER then
         editor.channelHint:SetText(L.TWIN_FANGS_INTERRUPT_CHANNEL_MARKER_HINT)
-        editor.channelHint:SetTextColor(Widgets.UnpackColor(Colors.WARNING))
+        editor.channelHint:SetTextColor(Widgets.UnpackColor(Colors.Status.WARNING))
         editor.channelHint:SetWidth(math.max(editor:GetWidth() or 0, 1))
         editor.stack:SetEntryHeight(editor.channelHintRow, math.max(editor.channelHint:GetStringHeight() or 0, 18))
     else
@@ -653,7 +654,7 @@ local function RefreshEditor(editor)
     end
     if #errors > 0 then
         editor.validation:SetText(JoinIssueTexts(errors))
-        editor.validation:SetTextColor(Widgets.UnpackColor(Colors.ERROR))
+        editor.validation:SetTextColor(Widgets.UnpackColor(Colors.Status.ERROR))
         editor.stack:SetEntryHeight(editor.validationRow, 18)
     else
         editor.validation:SetText("")
@@ -739,7 +740,7 @@ end
 local function RefreshHeader()
     local status = Chain.GetStatus(session)
     ui.status:SetText(status.text)
-    ui.status:SetTextColor(Widgets.UnpackColor(STATUS_COLORS[status.level] or Colors.TEXT_MUTED))
+    ui.status:SetTextColor(Widgets.UnpackColor(STATUS_COLORS[status.level] or Colors.Text.MUTED))
 
     local inRaid = ns.Api.Group.GetRaidChatType() ~= nil
     autoAssignBlockReason = Chain.GetAutoAssignBlockReason(session.roster, inRaid, ns.Api.Group.HasCompleteRaidRoster())
@@ -831,7 +832,7 @@ end
 ---@return number
 function Editor.Mount(host, onHeightChanged)
     BindSession()
-    local panel = Widgets.CreateSurface(host, Colors.SURFACE, Colors.BORDER)
+    local panel = Widgets.CreateSurface(host, Colors.Surface.WELL, Colors.Border.DEFAULT)
     local stack = Layout.Stack(panel, {
         paddingX = Spacing.XLARGE,
         paddingY = Spacing.XLARGE,

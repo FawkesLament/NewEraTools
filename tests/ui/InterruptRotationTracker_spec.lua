@@ -289,6 +289,9 @@ describe("InterruptRotationTracker", function()
                 Glyphs = {
                     SORT_DESC = "▼",
                 },
+                Textures = { WHITE = "white", ARROW_DOWN = "arrow-down" },
+            },
+            Theme = {
                 Fonts = {
                     STATUS_HUD_TITLE = "StatusHudTitle",
                     SMALL_MUTED = "SmallMuted",
@@ -303,36 +306,40 @@ describe("InterruptRotationTracker", function()
                         flags = "OUTLINE",
                     },
                 },
-                Textures = { WHITE = "white", ARROW_DOWN = "arrow-down" },
                 Colors = {
-                    BG = { r = 0.07, g = 0.07, b = 0.09, a = 0.95 },
-                    BG_TRANSLUCENT = { r = 0.07, g = 0.07, b = 0.09, a = 0.6 },
-                    BORDER_SUBTLE = { r = 0.55, g = 0.58, b = 0.65, a = 0.55 },
-                    BORDER_WARNING = { r = 0.90, g = 0.70, b = 0.25, a = 0.75 },
-                    BORDER = { r = 0.18, g = 0.20, b = 0.23 },
-                    BLACK = { r = 0, g = 0, b = 0, a = 1 },
-                    WHITE = { r = 1, g = 1, b = 1, a = 1 },
-                    TRANSPARENT = { r = 0, g = 0, b = 0, a = 0 },
-                    MENU_CONTENT = { r = 0.09, g = 0.11, b = 0.14, a = 0.96 },
-                    FEATURE_CARD_BG = { r = 0.13, g = 0.15, b = 0.19, a = 1 },
-                    FEATURE_CARD_BORDER = { r = 0.22, g = 0.24, b = 0.28, a = 1 },
-                    MENU_DIVIDER = { r = 1, g = 1, b = 1, a = 0.06 },
-                    BORDER_FAINT = { r = 1, g = 1, b = 1, a = 0.08 },
-                    SURFACE = { r = 0.10, g = 0.11, b = 0.13 },
-                    SURFACE_RAISED = { r = 0.14, g = 0.15, b = 0.18 },
-                    TEXT = { r = 0.90, g = 0.91, b = 0.92 },
-                    TEXT_MUTED = { r = 0.55, g = 0.57, b = 0.60 },
-                    TEXT_GOLD = { r = 0.93, g = 0.82, b = 0.48 },
-                    TEXT_PRIMARY = { r = 0.96, g = 0.97, b = 0.98 },
-                    TEXT_HEADING = { r = 0.88, g = 0.90, b = 0.94 },
-                    TEXT_BODY = { r = 0.68, g = 0.72, b = 0.78 },
-                    TEXT_ON_ACCENT = { r = 0.07, g = 0.07, b = 0.09 },
-                    ACCENT = { r = 0.31, g = 0.77, b = 0.71 },
-                    WARNING = { r = 0.95, g = 0.64, b = 0.27 },
-                    ERROR = { r = 0.90, g = 0.28, b = 0.30 },
-                    STATUS_HUD_EMPHASIS_BORDER = { r = 0.31, g = 0.77, b = 0.71, a = 0.72 },
-                    STATUS_HUD_REGION = { r = 0.89, g = 0.91, b = 0.94 },
-                    STATUS_HUD_EMPHASIS_ROLE = { r = 0.53, g = 0.85, b = 1 },
+                    Surface = {
+                        CONTENT = { r = 0.09, g = 0.11, b = 0.14, a = 0.96 },
+                        CARD = { r = 0.13, g = 0.15, b = 0.19, a = 1 },
+                        WELL = { r = 0.10, g = 0.11, b = 0.13 },
+                        RAISED = { r = 0.14, g = 0.15, b = 0.18 },
+                    },
+                    Border = {
+                        SUBTLE = { r = 0.55, g = 0.58, b = 0.65, a = 0.55 },
+                        DEFAULT = { r = 0.18, g = 0.20, b = 0.23 },
+                        CARD = { r = 0.22, g = 0.24, b = 0.28, a = 1 },
+                        HAIRLINE = { r = 1, g = 1, b = 1, a = 0.06 },
+                    },
+                    Text = {
+                        OVERLAY = { r = 0.90, g = 0.91, b = 0.92 },
+                        MUTED = { r = 0.55, g = 0.57, b = 0.60 },
+                        GOLD = { r = 0.93, g = 0.82, b = 0.48 },
+                        PRIMARY = { r = 0.96, g = 0.97, b = 0.98 },
+                        HEADING = { r = 0.88, g = 0.90, b = 0.94 },
+                        BODY = { r = 0.68, g = 0.72, b = 0.78 },
+                        ON_ACCENT = { r = 0.07, g = 0.07, b = 0.09 },
+                    },
+                    Accent = {
+                        HUD = { r = 0.31, g = 0.77, b = 0.71 },
+                    },
+                    Status = {
+                        WARNING = { r = 0.95, g = 0.64, b = 0.27 },
+                        ERROR = { r = 0.90, g = 0.28, b = 0.30 },
+                    },
+                    Overlay = {
+                        BG = { r = 0.07, g = 0.07, b = 0.09, a = 0.95 },
+                        BG_TRANSLUCENT = { r = 0.07, g = 0.07, b = 0.09, a = 0.6 },
+                        TRANSPARENT = { r = 0, g = 0, b = 0, a = 0 },
+                    },
                 },
                 Spacing = { TINY = 2, SMALL = 4, MEDIUM = 8 },
             },
@@ -425,7 +432,7 @@ describe("InterruptRotationTracker", function()
         assert.equals(primary, backup.anchor[2])
         assert.equals("LEFT", backup.anchor[1])
         assert.equals("RIGHT", backup.anchor[3])
-        assert.equals(ns.Assets.Spacing.SMALL, backup.anchor[4])
+        assert.equals(ns.Theme.Spacing.SMALL, backup.anchor[4])
         assert.equals("Backup", backup:GetState().label)
     end)
 
@@ -686,7 +693,7 @@ describe("InterruptRotationTracker", function()
         assert.equals("TOP", pointer.points[1].relativePoint)
         assert.equals(0, pointer.points[1].x)
         assert.equals(2, pointer.points[1].y)
-        assert.equals(ns.Assets.Colors.TEXT_PRIMARY.r, pointer.color.r)
+        assert.equals(ns.Theme.Colors.Text.PRIMARY.r, pointer.color.r)
         assert.equals(1, pointer.color.a)
     end)
 
@@ -716,7 +723,7 @@ describe("InterruptRotationTracker", function()
             end,
         }))
         bound.Update()
-        local accent = ns.Assets.Colors.ACCENT
+        local accent = ns.Theme.Colors.Accent.HUD
         for _, slot in ipairs({ "4", "5", "6" }) do
             local label = FindLabelText(slot)
             assert.equals(accent.r, label.color.r)
@@ -737,8 +744,8 @@ describe("InterruptRotationTracker", function()
             end,
         }))
         bound.Update()
-        local accent = ns.Assets.Colors.ACCENT
-        local primary = ns.Assets.Colors.TEXT_PRIMARY
+        local accent = ns.Theme.Colors.Accent.HUD
+        local primary = ns.Theme.Colors.Text.PRIMARY
         assert.equals(primary.r, FindLabelText("4").color.r)
         assert.equals(accent.r, FindLabelText("5").color.r)
         assert.equals(0.85, FindLabelText("5").color.a)
@@ -772,10 +779,10 @@ describe("InterruptRotationTracker", function()
     end
 
     it("defaults ThemeColor to cyan ACCENT and reuses Twin Fangs region hues", function()
-        local Colors = ns.Assets.Colors
-        assert.equals(Colors.ACCENT, ns.InterruptRotationTracker.ThemeColor())
-        assert.equals(Colors.ACCENT, ns.InterruptRotationTracker.ThemeColor("cyan"))
-        assert.equals(Colors.WARNING, ns.InterruptRotationTracker.ThemeColor("amber"))
+        local Colors = ns.Theme.Colors
+        assert.equals(Colors.Accent.HUD, ns.InterruptRotationTracker.ThemeColor())
+        assert.equals(Colors.Accent.HUD, ns.InterruptRotationTracker.ThemeColor("cyan"))
+        assert.equals(Colors.Status.WARNING, ns.InterruptRotationTracker.ThemeColor("amber"))
         local blue = ns.InterruptRotationTracker.ThemeColor("blue")
         assert.equals(0.45, blue.r)
         assert.equals(0.62, blue.g)
@@ -784,7 +791,7 @@ describe("InterruptRotationTracker", function()
         assert.equals(0.62, violet.r)
         assert.equals(0.50, violet.g)
         assert.equals(0.86, violet.b)
-        assert.equals(Colors.ACCENT, ns.InterruptRotationTracker.ThemeColor("unknown"))
+        assert.equals(Colors.Accent.HUD, ns.InterruptRotationTracker.ThemeColor("unknown"))
     end)
 
     it("hides the wash on deck and uses the chain theme instead of warning amber", function()
@@ -799,17 +806,17 @@ describe("InterruptRotationTracker", function()
             end,
         }))
         bound.Update()
-        local accent = ns.Assets.Colors.ACCENT
-        assert.equals(ns.Assets.Colors.TEXT_PRIMARY.r, FindLabelText("3").color.r)
+        local accent = ns.Theme.Colors.Accent.HUD
+        assert.equals(ns.Theme.Colors.Text.PRIMARY.r, FindLabelText("3").color.r)
         assert.equals(1, FindAccentBar().alpha)
         assert.equals(accent.r, FindAccentBar().color.r)
         assert.equals(false, FindWash().shown)
     end)
 
     it("paints amber from quiet outline to solid keycap without using warning as on-deck identity", function()
-        local warning = ns.Assets.Colors.WARNING
-        local onAccent = ns.Assets.Colors.TEXT_ON_ACCENT
-        local primary = ns.Assets.Colors.TEXT_PRIMARY
+        local warning = ns.Theme.Colors.Status.WARNING
+        local onAccent = ns.Theme.Colors.Text.ON_ACCENT
+        local primary = ns.Theme.Colors.Text.PRIMARY
         local state = {
             total = 4,
             completed = 0,
@@ -924,7 +931,7 @@ describe("InterruptRotationTracker", function()
         assert.equals(0.42, haloAnim.toAlpha)
         assert.equals(0.65, haloAnim.duration)
 
-        local accent = ns.Assets.Colors.ACCENT
+        local accent = ns.Theme.Colors.Accent.HUD
         local rim = node.pulseBorders[1].color
         assert.equals(accent.r + (1 - accent.r) * 0.30, rim.r)
         assert.equals(accent.g + (1 - accent.g) * 0.30, rim.g)
@@ -934,9 +941,9 @@ describe("InterruptRotationTracker", function()
         assert.equals(accent.b, node.pulseHalo.color.b)
 
         local digit = FindLabelText("2")
-        assert.equals(ns.Assets.Colors.TEXT_ON_ACCENT.r, digit.color.r)
-        assert.equals(ns.Assets.Colors.TEXT_ON_ACCENT.g, digit.color.g)
-        assert.equals(ns.Assets.Colors.TEXT_ON_ACCENT.b, digit.color.b)
+        assert.equals(ns.Theme.Colors.Text.ON_ACCENT.r, digit.color.r)
+        assert.equals(ns.Theme.Colors.Text.ON_ACCENT.g, digit.color.g)
+        assert.equals(ns.Theme.Colors.Text.ON_ACCENT.b, digit.color.b)
         for _, anim in ipairs(node.pulseAnim.animations) do
             assert(anim.target ~= node)
         end
@@ -967,7 +974,7 @@ describe("InterruptRotationTracker", function()
             assert.equals(false, node.pulseHalo.shown)
             assert.equals(10, node.frameLevel)
         end
-        assert.equals(ns.Assets.Colors.TEXT_PRIMARY.r, FindLabelText("4").color.r)
+        assert.equals(ns.Theme.Colors.Text.PRIMARY.r, FindLabelText("4").color.r)
     end)
 
     it("stops the breath as soon as the HUD hides", function()
@@ -1007,7 +1014,7 @@ describe("InterruptRotationTracker", function()
         bound.Update()
         local node = PlayingPulse()
         assert(node)
-        local error = ns.Assets.Colors.ERROR
+        local error = ns.Theme.Colors.Status.ERROR
         local rim = node.pulseBorders[1].color
         assert.equals(error.r + (1 - error.r) * 0.15, rim.r)
         assert.equals(error.g + (1 - error.g) * 0.15, rim.g)

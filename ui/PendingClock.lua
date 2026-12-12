@@ -1,10 +1,11 @@
 local _, ns = ...
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Combat = ns.Api.Combat
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
+local Colors = Theme.Colors
 
 -- Same size as the aura-tracker pending mark. Sits in the gap after a setting label.
 local CLOCK_SIZE = 10
@@ -53,7 +54,7 @@ function PendingClock.Attach(label, tooltip)
     local icon = clock:CreateTexture(nil, "ARTWORK")
     icon:SetAllPoints()
     icon:SetAtlas(Assets.Icons.CLOCK)
-    local muted = Colors.TEXT_MUTED
+    local muted = Colors.Text.MUTED
     icon:SetVertexColor(muted.r, muted.g, muted.b, 1)
     Widgets.AttachTooltip(clock, "ANCHOR_RIGHT", function(tip)
         tip:SetText(tooltip or L.SETTINGS_PENDING_COMBAT)

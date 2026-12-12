@@ -1,9 +1,9 @@
 local _, ns = ...
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Sizes = Assets.Sizes
+local Colors = Theme.Colors
+local Sizes = Theme.Sizes
 
 local FloatingWindow = {}
 ns.FloatingWindow = FloatingWindow
@@ -17,7 +17,7 @@ ns.FloatingWindow = FloatingWindow
 ---@class FloatingWindowOptions
 ---@field name string|nil  Global frame name; must start with the addon name.
 ---@field scale number|nil  Initial scale. Defaults to 1.
----@field fill table|nil  Backdrop fill color from Assets.Colors. Defaults to BG_TRANSLUCENT.
+---@field fill table|nil  Backdrop fill color from Theme.Colors. Defaults to BG_TRANSLUCENT.
 ---@field position FloatingWindowPosition|nil  Initial anchor on the screen.
 ---@field onPositionChanged fun(position: FloatingWindowPosition)|nil  After the player finishes dragging.
 ---@field onClick fun()|nil  Left-click when the press was not a drag.
@@ -175,7 +175,7 @@ end
 function FloatingWindow.Create(options)
     options = options or {}
 
-    local frame = Widgets.CreateSurface(UIParent, options.fill or Colors.BG_TRANSLUCENT, Colors.BORDER, options.name) --[[@as FloatingWindow]]
+    local frame = Widgets.CreateSurface(UIParent, options.fill or Colors.Overlay.BG_TRANSLUCENT, Colors.Border.DEFAULT, options.name) --[[@as FloatingWindow]]
     frame:SetFrameStrata("MEDIUM")
     frame:SetToplevel(true)
     frame:SetClampedToScreen(true)

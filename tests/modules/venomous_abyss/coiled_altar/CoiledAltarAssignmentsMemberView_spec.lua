@@ -125,7 +125,7 @@ describe("CoiledAltar interrupt assignment member view", function()
         Assignments = ns.Modules.Internals("CoiledAltar").InterruptAssignments
         MemberView = ns.Modules.Internals("CoiledAltar").InterruptAssignmentsMemberView
         L = ns.L
-        Colors = ns.Assets.Colors
+        Colors = ns.Theme.Colors
         ns.Api.Group.inGroup = true
         ns.Api.Group.members = {
             {
@@ -158,7 +158,7 @@ describe("CoiledAltar interrupt assignment member view", function()
     local function Rows()
         local rows = {}
         for _, child in ipairs(Panel().children) do
-            if child.height == ns.Assets.Sizes.CONTROL_ROW_HEIGHT then
+            if child.height == ns.Theme.Sizes.CONTROL_ROW_HEIGHT then
                 rows[#rows + 1] = child
             end
         end
@@ -171,7 +171,7 @@ describe("CoiledAltar interrupt assignment member view", function()
         assert.is_true(Module:AssignInterruptPlayer(Assignments.ACTIVE_CHAIN, 3, "Alice-TestRealm"))
 
         assert.equals(L.COILED_ALTAR_INTERRUPT_STATUS_TITLE, Title().text)
-        assert.equals(ns.Assets.Spacing.LARGE, Title().points.TOPLEFT[3])
+        assert.equals(ns.Theme.Spacing.LARGE, Title().points.TOPLEFT[3])
 
         local rows = Rows()
         assert.equals(Assignments.SLOT_COUNT, #rows)
@@ -182,7 +182,7 @@ describe("CoiledAltar interrupt assignment member view", function()
         assert.is_true(rows[1].textures[2].shown)
         assert.equals("#2", rows[2].fontStrings[1].text)
         assert.equals("Kick first", rows[2].fontStrings[3].text)
-        assert.is_true(ColorEquals(rows[2].fontStrings[3].color, Colors.TEXT_GOLD))
+        assert.is_true(ColorEquals(rows[2].fontStrings[3].color, Colors.Text.GOLD))
         assert.equals("#3", rows[3].fontStrings[1].text)
         assert.equals("Alice", rows[3].fontStrings[3].text)
         assert.equals("", rows[3].fontStrings[2].text)
@@ -194,8 +194,8 @@ describe("CoiledAltar interrupt assignment member view", function()
         assert.is_false(rows[4].shown)
         assert.is_false(rows[5].shown)
         assert.is_false(rows[6].shown)
-        assert.is_true(ColorEquals(rows[1].fontStrings[1].color, Colors.ACCENT))
-        assert.equals(ns.Assets.Spacing.LARGE, rows[1].fontStrings[1].points.LEFT[3])
+        assert.is_true(ColorEquals(rows[1].fontStrings[1].color, Colors.Accent.HUD))
+        assert.equals(ns.Theme.Spacing.LARGE, rows[1].fontStrings[1].points.LEFT[3])
     end)
 
     it("shows one unassigned row when every slot is empty", function()
@@ -203,8 +203,8 @@ describe("CoiledAltar interrupt assignment member view", function()
         assert.is_true(rows[1].shown)
         assert.equals("#1", rows[1].fontStrings[1].text)
         assert.equals(L.COMMON_UNASSIGNED, rows[1].fontStrings[3].text)
-        assert.is_true(ColorEquals(rows[1].fontStrings[1].color, Colors.TEXT_MUTED))
-        assert.is_true(ColorEquals(rows[1].fontStrings[3].color, Colors.TEXT_MUTED))
+        assert.is_true(ColorEquals(rows[1].fontStrings[1].color, Colors.Text.MUTED))
+        assert.is_true(ColorEquals(rows[1].fontStrings[3].color, Colors.Text.MUTED))
         for index = 2, Assignments.SLOT_COUNT do
             assert.is_false(rows[index].shown)
         end

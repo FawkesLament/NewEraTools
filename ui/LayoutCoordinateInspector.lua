@@ -1,22 +1,25 @@
 local _, ns = ...
 local L = ns.L
 local Util = ns.Util
-local Assets = ns.Assets
+local Theme = ns.Theme
 local FloatingWindow = ns.FloatingWindow
 local Layout = ns.Layout
 local NumberStepper = ns.NumberStepper
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local LayoutCoordinateInspector = {}
 ns.LayoutCoordinateInspector = LayoutCoordinateInspector
 
 local DEFAULT_POSITION = { point = "CENTER", relativePoint = "CENTER", x = 260, y = 40 }
 local INSPECTOR_STRATA = "TOOLTIP"
+-- Compact coordinate inspector while repositioning floating UI.
+local INSPECTOR_WIDTH = 260
+local OFFSET_DIGITS = 5
 
 ---@type FloatingWindow|nil
 local window = nil
@@ -133,7 +136,7 @@ local function CreateAxisRow(parent, axisLabel, axis)
     label:SetJustifyH("LEFT")
 
     -- Five signed digits, matching the previous inspector box. Screen clamp happens in ApplyAxis.
-    local maxOffset = 10 ^ Sizes.LAYOUT_INSPECTOR_OFFSET_DIGITS - 1
+    local maxOffset = 10 ^ OFFSET_DIGITS - 1
     local stepper = NumberStepper.Create(parent, -maxOffset, maxOffset, 1, function(value)
         ApplyAxis(axis, value)
         LayoutCoordinateInspector.RefreshCoordinates()
@@ -149,7 +152,7 @@ local function EnsureWindow()
 
     window = FloatingWindow.Create({
         name = ns.ADDON_NAME .. "LayoutCoordinateInspector",
-        fill = Colors.BG,
+        fill = Colors.Overlay.BG,
         scale = MainPanelScale(),
         position = GetSavedPosition(),
         closable = true,
@@ -213,7 +216,7 @@ local function EnsureWindow()
     resetButton:SetPoint("RIGHT")
 
     window:SetSize(
-        Sizes.LAYOUT_INSPECTOR_WIDTH,
+        INSPECTOR_WIDTH,
         Sizes.FLOATING_HEADER_HEIGHT + stack:GetHeight() + Spacing.SMALL + 2 * Sizes.BORDER
     )
     return window

@@ -3,13 +3,14 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("Ulatek")
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local Ulatek = ns.Modules.Get("Ulatek")
 
@@ -94,16 +95,16 @@ local function RefreshWaveCustomField(field)
     end
     local customized = value ~= nil
     if focused then
-        field:SetBackdropBorderColor(Widgets.UnpackColor(Colors.MENU_ACCENT))
+        field:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
         field.placeholder:Hide()
     elseif customized then
-        field:SetBackdropBorderColor(Widgets.UnpackColor(Colors.MENU_ACCENT))
+        field:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
         field.placeholder:Hide()
     else
-        field:SetBackdropBorderColor(Widgets.UnpackColor(Colors.BORDER))
+        field:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Border.DEFAULT))
         field.placeholder:Show()
     end
-    field:SetTextColor(Widgets.UnpackColor(customized and Colors.TEXT_PRIMARY or Colors.TEXT_HINT))
+    field:SetTextColor(Widgets.UnpackColor(customized and Colors.Text.PRIMARY or Colors.Text.HINT))
     if field.clearButton then
         field.clearButton:SetShown(customized)
     end
@@ -160,7 +161,7 @@ end
 ---@return EditBox
 local function CreateWaveCustomField(parent, slot)
     local box = CreateFrame("EditBox", nil, parent, Assets.Templates.BACKDROP) --[[@as EditBox]]
-    Widgets.ApplyBackdrop(box, Colors.SURFACE, Colors.BORDER)
+    Widgets.ApplyBackdrop(box, Colors.Surface.WELL, Colors.Border.DEFAULT)
     Widgets.EnsureFonts()
     box:SetFontObject(Fonts.SUBTITLE)
     box:SetHeight(Sizes.INPUT_HEIGHT)
@@ -205,8 +206,8 @@ local function CreateWaveCustomField(parent, slot)
     end)
     box:SetScript("OnEditFocusGained", function(self)
         self.placeholder:Hide()
-        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.MENU_ACCENT))
-        self:SetTextColor(Widgets.UnpackColor(Colors.TEXT_PRIMARY))
+        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
+        self:SetTextColor(Widgets.UnpackColor(Colors.Text.PRIMARY))
     end)
     box:SetScript("OnEditFocusLost", function()
         Commit()
@@ -268,7 +269,7 @@ function WavesCustomDrawer.Create(host, options)
     fields = {}
     open = false
 
-    local drawer = Widgets.CreateSurface(host, Colors.SURFACE, Colors.BORDER)
+    local drawer = Widgets.CreateSurface(host, Colors.Surface.WELL, Colors.Border.DEFAULT)
     drawer:EnableMouse(true)
     drawer:SetPoint("TOPLEFT")
     drawer:SetPoint("TOPRIGHT")

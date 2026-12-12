@@ -2,6 +2,7 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("AuraTracker")
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local CollapsibleSection = ns.CollapsibleSection
 local Layout = ns.Layout
 local Player = ns.Api.Player
@@ -9,10 +10,10 @@ local Spell = ns.Api.Spell
 local Checkbox = ns.Checkbox
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local AuraTracker = ns.Modules.Get("AuraTracker")
 local ListPlan = Internals.ListPlan
@@ -211,7 +212,7 @@ local function CreateTrackerRow(parent, trackerId)
     Profile.Inc("ui.trackerRow")
     local frame = CreateFrame("Button", nil, parent, Assets.Templates.BACKDROP)
     frame:SetHeight(TRACKER_ROW_HEIGHT)
-    Widgets.ApplyBackdrop(frame, Colors.SURFACE, Colors.BORDER)
+    Widgets.ApplyBackdrop(frame, Colors.Surface.WELL, Colors.Border.DEFAULT)
     Widgets.AddHoverHighlight(frame)
 
     local enableBox = Checkbox.Create(frame)
@@ -298,8 +299,8 @@ local function PaintRow(row, isActive)
     local scope = AuraTracker:GetActivationScopeLabel(trackerId)
     Widgets.ApplyBackdrop(
         row.frame,
-        selected and Colors.SURFACE_RAISED or Colors.SURFACE,
-        selected and Colors.MENU_ACCENT or Colors.BORDER
+        selected and Colors.Surface.RAISED or Colors.Surface.WELL,
+        selected and Colors.Accent.MENU or Colors.Border.DEFAULT
     )
     row.enableBox:SetChecked(enabled)
     UI.ApplySpellIcon(row.spellIcon, spellId)

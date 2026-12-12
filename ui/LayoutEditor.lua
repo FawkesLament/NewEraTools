@@ -2,16 +2,23 @@ local _, ns = ...
 local L = ns.L
 local Util = ns.Util
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Combat = ns.Api.Combat
 local FloatingWindow = ns.FloatingWindow
 local LayoutCoordinateInspector = ns.LayoutCoordinateInspector
 local Dropdown = ns.Dropdown
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
+
+-- Subtle outline, label, and full-screen veil while repositioning floating UI.
+local EDIT_OUTLINE = Theme.WithAlpha(Colors.Accent.HUD, 0.55)
+local EDIT_OUTLINE_SELECTED = Theme.WithAlpha(Colors.Accent.HUD, 1)
+local EDIT_LABEL = Theme.WithAlpha(Colors.Accent.HUD, 0.9)
+local EDIT_DIMMER = { r = 0, g = 0, b = 0, a = 0.55 }
 
 local LayoutEditor = {}
 ns.LayoutEditor = LayoutEditor
@@ -32,6 +39,13 @@ ns.LayoutEditor = LayoutEditor
 
 ---Built-in scope: every registered element with `global = true`.
 local COMMON_SCOPE_ID = "common"
+
+-- Prominent Done control while repositioning floating UI.
+local DONE_BUTTON_HEIGHT = 36
+local DONE_BUTTON_MIN_WIDTH = 120
+local DONE_BUTTON_TEXT_PADDING = 36
+local OUTLINE_EDGE = 1
+local OUTLINE_EDGE_SELECTED = 2
 
 ---@class LayoutScopeDef
 ---@field id string  Stable id, unique among scopes. "common" is reserved.
@@ -213,8 +227,8 @@ end
 ---@param overlay Frame
 local function ApplyOverlayBorder(overlay)
     local selected = overlay.elementId ~= nil and overlay.elementId == selectedId
-    local color = selected and Colors.LAYOUT_EDIT_OUTLINE_SELECTED or Colors.LAYOUT_EDIT_OUTLINE
-    local edgeSize = selected and Sizes.LAYOUT_EDIT_OUTLINE_EDGE_SELECTED or Sizes.LAYOUT_EDIT_OUTLINE_EDGE
+    local color = selected and EDIT_OUTLINE_SELECTED or EDIT_OUTLINE
+    local edgeSize = selected and OUTLINE_EDGE_SELECTED or OUTLINE_EDGE
     overlay:SetBackdrop({
         edgeFile = Assets.Textures.WHITE,
         edgeSize = edgeSize,
@@ -280,7 +294,7 @@ local function EnsureDimmer()
 
     local veil = frame:CreateTexture(nil, "BACKGROUND")
     veil:SetAllPoints(frame)
-    veil:SetColorTexture(Widgets.UnpackColor(Colors.LAYOUT_EDIT_DIMMER))
+    veil:SetColorTexture(Widgets.UnpackColor(EDIT_DIMMER))
 
     dimmer = frame
     return frame
@@ -320,7 +334,7 @@ local function EnsureToolbar()
     if toolbar then
         return toolbar
     end
-    local bar = Widgets.CreateSurface(UIParent, Colors.BG, Colors.ACCENT)
+    local bar = Widgets.CreateSurface(UIParent, Colors.Overlay.BG, Colors.Accent.HUD)
     -- Same front strata as the previews so Raise() can keep the toolbar clickable on top.
     -- Not toplevel: the scope menu is also TOOLTIP and must be able to Raise() above this bar.
     bar:SetFrameStrata(EDIT_STRATA)
@@ -337,8 +351,8 @@ local function EnsureToolbar()
     button:SetNormalFontObject(Fonts.LAYOUT_EDIT_DONE)
     button:SetDisabledFontObject(Fonts.LAYOUT_EDIT_DONE)
     local width =
-        math.max(button:GetTextWidth() + Sizes.LAYOUT_EDIT_DONE_TEXT_PADDING, Sizes.LAYOUT_EDIT_DONE_MIN_WIDTH)
-    button:SetSize(width, Sizes.LAYOUT_EDIT_DONE_HEIGHT)
+        math.max(button:GetTextWidth() + DONE_BUTTON_TEXT_PADDING, DONE_BUTTON_MIN_WIDTH)
+    button:SetSize(width, DONE_BUTTON_HEIGHT)
 
     bar.doneButton = button
     toolbar = bar
@@ -421,7 +435,7 @@ local function EnsureOverlay(def)
 
     local label = Widgets.CreateLabel(overlay, Fonts.SMALL_MUTED, def.label)
     label:SetPoint("BOTTOMLEFT", overlay, "TOPLEFT", 0, Spacing.TINY)
-    label:SetTextColor(Widgets.UnpackColor(Colors.LAYOUT_EDIT_LABEL))
+    label:SetTextColor(Widgets.UnpackColor(EDIT_LABEL))
     overlay.label = label
 
     overlay:SetScript("OnDragStart", function()

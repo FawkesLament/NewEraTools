@@ -1,16 +1,17 @@
 local _, ns = ...
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local FloatingWindow = ns.FloatingWindow
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
 local Slider = ns.Slider
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local CombatTimer = ns.Modules.Get("CombatTimer")
 
@@ -58,10 +59,10 @@ function UpdateDisplay()
     timeLabel:SetText(CombatTimer:FormatElapsed(CombatTimer:GetDisplayElapsed()))
     if CombatTimer:IsInCombat() then
         statusLabel:SetText(L.COMBAT_TIMER_IN_COMBAT)
-        statusLabel:SetTextColor(Widgets.UnpackColor(Colors.SUCCESS))
+        statusLabel:SetTextColor(Widgets.UnpackColor(Colors.Status.SUCCESS))
     else
         statusLabel:SetText(L.COMBAT_TIMER_ENDED)
-        statusLabel:SetTextColor(Widgets.UnpackColor(Colors.TEXT_MUTED))
+        statusLabel:SetTextColor(Widgets.UnpackColor(Colors.Text.MUTED))
     end
 end
 
@@ -96,8 +97,8 @@ function CreateTimerWindow()
         end,
     })
     frame:SetBackdrop(WINDOW_BACKDROP)
-    frame:SetBackdropColor(Widgets.UnpackColor(Colors.BG_TRANSLUCENT))
-    frame:SetBackdropBorderColor(Widgets.UnpackColor(Colors.BORDER_SUBTLE))
+    frame:SetBackdropColor(Widgets.UnpackColor(Colors.Overlay.BG_TRANSLUCENT))
+    frame:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Border.SUBTLE))
 
     local stack = Layout.Stack(frame, {
         paddingX = Spacing.MEDIUM,

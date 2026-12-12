@@ -1,15 +1,15 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("AuraTracker")
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local CollapsibleSection = ns.CollapsibleSection
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local AuraTracker = ns.Modules.Get("AuraTracker")
 
@@ -205,7 +205,7 @@ function UI.BuildEditorContent(content)
         header:SetScript("OnMouseWheel", ForwardEditorHeaderWheel)
         local background = header:CreateTexture(nil, "BACKGROUND")
         background:SetAllPoints()
-        local bg = Colors.BG
+        local bg = Colors.Overlay.BG
         background:SetColorTexture(bg.r, bg.g, bg.b, 1)
         background:Hide()
         UI.editorHeaderBackground = background
@@ -269,7 +269,7 @@ function UI.BuildEditorContent(content)
     divider:SetHeight(Sizes.BORDER)
     divider:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", inset, 0)
     divider:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -inset, 0)
-    divider:SetColorTexture(Widgets.UnpackColor(Colors.DIVIDER))
+    divider:SetColorTexture(Widgets.UnpackColor(Colors.Border.DEFAULT))
 
     UI.basicSection = CollapsibleSection.Create(body, {
         title = L.AURA_TRACKER_SECTION_BASIC,

@@ -1,6 +1,6 @@
 local _, ns = ...
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Combat = ns.Api.Combat
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
@@ -9,9 +9,9 @@ local Util = ns.Util
 local Dropdown = ns.Dropdown
 local Widgets = ns.Widgets
 
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local TheLostExplorers = ns.Modules.Get("TheLostExplorers")
 

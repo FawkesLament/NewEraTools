@@ -194,15 +194,25 @@ describe("AlertToast", function()
                 FontFiles = { EXPRESSWAY = "Interface\\AddOns\\NewEraTools\\media\\fonts\\Expressway.ttf" },
                 Textures = { WHITE = "white" },
                 Templates = { BACKDROP = "BackdropTemplate" },
+            },
+            Theme = {
                 Colors = {
-                    FEATURE_CARD_BG = { r = 0.125, g = 0.149, b = 0.192, a = 1 },
-                    FEATURE_CARD_BORDER = { r = 0.220, g = 0.238, b = 0.280, a = 1 },
-                    MENU_TITLE_BAR = { r = 0.055, g = 0.067, b = 0.086, a = 1 },
-                    DIVIDER = { r = 0.180, g = 0.196, b = 0.231, a = 1 },
-                    TEXT = { r = 1, g = 1, b = 1 },
-                    TEXT_MUTED = { r = 0.55, g = 0.57, b = 0.60 },
-                    WARNING = { r = 0.95, g = 0.64, b = 0.27 },
-                    DANGER = { r = 0.91, g = 0.44, b = 0.37 },
+                    Surface = {
+                        CARD = { r = 0.125, g = 0.149, b = 0.192, a = 1 },
+                        TITLE_BAR = { r = 0.055, g = 0.067, b = 0.086, a = 1 },
+                    },
+                    Border = {
+                        CARD = { r = 0.220, g = 0.238, b = 0.280, a = 1 },
+                        DEFAULT = { r = 0.180, g = 0.196, b = 0.231, a = 1 },
+                    },
+                    Text = {
+                        OVERLAY = { r = 1, g = 1, b = 1 },
+                        MUTED = { r = 0.55, g = 0.57, b = 0.60 },
+                    },
+                    Status = {
+                        WARNING = { r = 0.95, g = 0.64, b = 0.27 },
+                        DANGER = { r = 0.91, g = 0.44, b = 0.37 },
+                    },
                 },
                 Sizes = { CLOSE_BUTTON = 22 },
                 Spacing = { SMALL = 4, MEDIUM = 8, LARGE = 12 },

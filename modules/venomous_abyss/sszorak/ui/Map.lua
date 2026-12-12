@@ -2,12 +2,13 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("Sszorak")
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Combat = ns.Api.Combat
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Spacing = Theme.Spacing
 
 local Sszorak = ns.Modules.Get("Sszorak")
 
@@ -41,8 +42,8 @@ local usedEdgeOrder = {}
 local usedEdgeCount = 0
 
 local GATES = {
-    [Sszorak.ENTRANCE_EDGE] = { color = Colors.ACCENT, text = L.SSZORAK_ENTRANCE },
-    [Sszorak.EXIT_EDGE] = { color = Colors.WARNING, text = L.SSZORAK_EXIT },
+    [Sszorak.ENTRANCE_EDGE] = { color = Colors.Accent.HUD, text = L.SSZORAK_ENTRANCE },
+    [Sszorak.EXIT_EDGE] = { color = Colors.Status.WARNING, text = L.SSZORAK_EXIT },
 }
 
 local MARKER_NAMES = {
@@ -59,11 +60,11 @@ local MARKER_NAMES = {
 ---@class ArenaMarkerStyle
 ---@field size number  Dot diameter.
 ---@field halo number|nil  Diameter of a translucent ring behind the dot, to make it stand out.
----@field color table  A color from Assets.Colors.
+---@field color table  A color from Theme.Colors.
 
-local BOSS_STYLE = { size = 14, color = Colors.ERROR }
-local PLAYER_GROUP_STYLE = { size = 12, halo = 24, color = Colors.TEXT }
-local OTHER_GROUP_STYLE = { size = 8, color = Colors.TEXT_MUTED }
+local BOSS_STYLE = { size = 14, color = Colors.Status.ERROR }
+local PLAYER_GROUP_STYLE = { size = 12, halo = 24, color = Colors.Text.OVERLAY }
+local OTHER_GROUP_STYLE = { size = 8, color = Colors.Text.MUTED }
 
 ---@class ArenaCanvasOptions
 ---@field size number  Distance between opposite edges of the octagon.
@@ -207,9 +208,9 @@ local function CreatePathMarker(canvas, edge)
     -- Above walls so the path stays visible over the octagon.
     local line = canvas:CreateLine(nil, "ARTWORK", nil, 2)
     line:SetThickness(PATH_LINE_THICKNESS)
-    line:SetColorTexture(Widgets.UnpackColor(Colors.WARNING))
+    line:SetColorTexture(Widgets.UnpackColor(Colors.Status.WARNING))
     local tip = CreateDot(canvas, to, 2)
-    PaintDot(tip, PATH_TIP_SIZE, Colors.WARNING, 1)
+    PaintDot(tip, PATH_TIP_SIZE, Colors.Status.WARNING, 1)
     AddPlacement(canvas, function()
         PlacePathLine(canvas, line, from, to)
     end)
@@ -410,7 +411,7 @@ local function CreateEdgeClickOrderBadge(parent)
     badge:Hide()
     local fill = badge:CreateTexture(nil, "BACKGROUND")
     fill:SetAllPoints()
-    fill:SetColorTexture(Widgets.UnpackColor(Colors.SURFACE_RAISED))
+    fill:SetColorTexture(Widgets.UnpackColor(Colors.Surface.RAISED))
     local mask = badge:CreateMaskTexture()
     mask:SetAllPoints()
     mask:SetTexture(Assets.Textures.CIRCLE_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
@@ -598,7 +599,7 @@ local function CreateArenaCanvas(parent, options)
             -- Drawn above the walls so the overlapping corners show the gate color.
             DrawEdge(canvas, from, to, GATE_THICKNESS, gate.color, 1)
         else
-            DrawEdge(canvas, from, to, WALL_THICKNESS, Colors.TEXT_MUTED, 0)
+            DrawEdge(canvas, from, to, WALL_THICKNESS, Colors.Text.MUTED, 0)
         end
     end
 
@@ -623,7 +624,7 @@ local function PlaceGateLabel(canvas, label, edge)
     local mid = Sszorak:GetEdgeMidpoint(edge)
     local rx, ry = Rotate(canvas.rotation, mid.x, mid.y)
     local halfW = label:GetStringWidth() / 2
-    local halfH = Assets.FontStyles[Fonts.BODY].size / 2
+    local halfH = Theme.FontStyles[Fonts.BODY].size / 2
     -- Clear the label's box along the outward direction, not only its center.
     local reach = math.abs(rx) * halfW + math.abs(ry) * halfH
     local dist = canvas.scale + Spacing.MEDIUM + reach

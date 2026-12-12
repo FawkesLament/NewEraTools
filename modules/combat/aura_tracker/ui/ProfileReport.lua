@@ -2,13 +2,14 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("AuraTracker")
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local FloatingWindow = ns.FloatingWindow
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local WINDOW_WIDTH = 560
 local WINDOW_HEIGHT = 400
@@ -109,7 +110,7 @@ local function Ensure()
     box:SetMultiLine(true)
     box:SetAutoFocus(false)
     box:SetFontObject(Fonts.SUBTITLE)
-    box:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
+    box:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
     box:SetTextInsets(TEXT_INSET, TEXT_INSET, TEXT_INSET, TEXT_INSET)
     box:SetMaxLetters(0)
     scroll:SetScrollChild(box)

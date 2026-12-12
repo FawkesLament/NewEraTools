@@ -1,13 +1,13 @@
 -- Shared boss settings page header chrome (role mode label, layout edit, AddonCheck, and custom actions).
 local _, ns = ...
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local BossPanelHeader = {}
 ns.BossPanelHeader = BossPanelHeader
@@ -50,7 +50,7 @@ local addonCheckPanels = {}
 ---@param text string
 ---@return string
 local function AccentText(text)
-    local r, g, b = Widgets.UnpackColor(Colors.MENU_ACCENT)
+    local r, g, b = Widgets.UnpackColor(Colors.Accent.MENU)
     return string.format(
         "|cff%02x%02x%02x%s|r",
         math.floor(r * 255 + 0.5),

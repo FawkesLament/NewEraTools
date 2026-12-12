@@ -239,7 +239,7 @@ describe("NameplateAssignmentBadge", function()
 
     it("uses gold for custom assignment text", function()
         local indicator = Create()
-        local gold = ns.Assets.Colors.TEXT_GOLD
+        local gold = ns.Theme.Colors.Text.GOLD
         indicator:SetAssignment(1, "点名近战", nil, gold)
         local color = indicator.fontStrings[2].color
         assert.equals(gold.r, color.r)

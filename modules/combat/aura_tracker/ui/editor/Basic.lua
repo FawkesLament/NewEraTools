@@ -1,7 +1,7 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("AuraTracker")
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local Aura = ns.Api.Aura
 local Player = ns.Api.Player
@@ -9,9 +9,9 @@ local Widgets = ns.Widgets
 local Activation = Internals.Activation
 local Schema = Internals.Schema
 
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local AuraTracker = ns.Modules.Get("AuraTracker")
 

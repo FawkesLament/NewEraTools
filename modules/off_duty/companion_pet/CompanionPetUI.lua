@@ -1,22 +1,22 @@
 -- Main panel section registration and settings UI for the Companion Pet feature.
 local _, ns = ...
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Checkbox = ns.Checkbox
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local Slider = ns.Slider
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local CompanionPet = ns.Modules.Get("CompanionPet")
 
-local DESC_FALLBACK_HEIGHT = Assets.FontStyles[Fonts.SMALL_MUTED].size + Spacing.TINY
-local RULE_LINE_HEIGHT = Assets.FontStyles[Fonts.BODY].size + Spacing.SMALL
+local DESC_FALLBACK_HEIGHT = Theme.FontStyles[Fonts.SMALL_MUTED].size + Spacing.TINY
+local RULE_LINE_HEIGHT = Theme.FontStyles[Fonts.BODY].size + Spacing.SMALL
 
 ---Fills the feature body with grouped settings cards. Returns the content height.
 ---@param content Frame
@@ -66,13 +66,13 @@ local function BuildContent(content)
         local status, petLink = CompanionPet:ResolveSpecificPet(rawText)
         if status == "OK" then
             speciesStatus:SetText(petLink or "")
-            speciesStatus:SetTextColor(Widgets.UnpackColor(Colors.TEXT_PRIMARY))
+            speciesStatus:SetTextColor(Widgets.UnpackColor(Colors.Text.PRIMARY))
         elseif status == "INVALID_ID" then
             speciesStatus:SetText(L.COMPANION_PET_SPECIES_ID_INVALID)
-            speciesStatus:SetTextColor(Widgets.UnpackColor(Colors.DANGER))
+            speciesStatus:SetTextColor(Widgets.UnpackColor(Colors.Status.DANGER))
         elseif status == "NOT_OWNED" then
             speciesStatus:SetText(L.COMPANION_PET_SPECIES_NOT_OWNED)
-            speciesStatus:SetTextColor(Widgets.UnpackColor(Colors.DANGER))
+            speciesStatus:SetTextColor(Widgets.UnpackColor(Colors.Status.DANGER))
         else
             speciesStatus:SetText("")
         end

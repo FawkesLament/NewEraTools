@@ -3,6 +3,7 @@ local Internals = ns.Modules.Internals("Sszorak")
 local L = ns.L
 local Util = ns.Util
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Chat = ns.Api.Chat
 local Combat = ns.Api.Combat
 local BossPanelHeader = ns.BossPanelHeader
@@ -13,10 +14,10 @@ local Slider = ns.Slider
 local Widgets = ns.Widgets
 local PendingClock = ns.PendingClock
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local Sszorak = ns.Modules.Get("Sszorak")
 local Map = Internals.Map
@@ -69,7 +70,7 @@ local function AddPickerCellTooltip(cell)
         tooltip:SetText(MARKER_NAMES[cell.marker])
         local owner = Sszorak:FindEdgeWithMarker(cell.marker)
         if owner and owner ~= picker.edge then
-            tooltip:AddLine(L.SSZORAK_MARKER_SWAP, Widgets.UnpackColor(Colors.TEXT_MUTED))
+            tooltip:AddLine(L.SSZORAK_MARKER_SWAP, Widgets.UnpackColor(Colors.Text.MUTED))
         end
     end)
 end
@@ -104,7 +105,7 @@ local function CreatePicker()
     blocker:SetScript("OnClick", HidePicker)
     blocker:Hide()
 
-    local frame = Widgets.CreateSurface(blocker, Colors.SURFACE_RAISED, Colors.BORDER)
+    local frame = Widgets.CreateSurface(blocker, Colors.Surface.RAISED, Colors.Border.DEFAULT)
     frame:EnableMouse(true)
     blocker.frame = frame
 
@@ -129,7 +130,7 @@ local function ShowPicker(anchor, edge)
     local current = Sszorak:GetEdgeMarker(edge)
     for _, cell in ipairs(picker.cells) do
         local owner = Sszorak:FindEdgeWithMarker(cell.marker)
-        Widgets.ApplyBackdrop(cell, Colors.SURFACE, cell.marker == current and Colors.MENU_ACCENT or Colors.BORDER)
+        Widgets.ApplyBackdrop(cell, Colors.Surface.WELL, cell.marker == current and Colors.Accent.MENU or Colors.Border.DEFAULT)
         cell:SetAlpha((owner and owner ~= edge) and PICKER_IN_USE_ALPHA or 1)
     end
 
@@ -202,7 +203,7 @@ local function SetRoleStatus(message, color)
     end
     roleStatus:SetText(message or "")
     if message and message ~= "" then
-        roleStatus:SetTextColor(Widgets.UnpackColor(color or Colors.ERROR))
+        roleStatus:SetTextColor(Widgets.UnpackColor(color or Colors.Status.ERROR))
     end
 end
 
@@ -213,9 +214,9 @@ local function UpdateRoleStatus()
         return
     end
     if Sszorak:HasAllEdgeMacros() then
-        SetRoleStatus(L.SSZORAK_MACROS_READY, Colors.SUCCESS)
+        SetRoleStatus(L.SSZORAK_MACROS_READY, Colors.Status.SUCCESS)
     else
-        SetRoleStatus(L.SSZORAK_MACROS_NEEDED, Colors.WARNING)
+        SetRoleStatus(L.SSZORAK_MACROS_NEEDED, Colors.Status.WARNING)
     end
 end
 
@@ -398,18 +399,18 @@ local function BuildMapContent(content)
             return
         end
         if Combat.IsInCombat() or Combat.IsLockedDown() then
-            SetRoleStatus(L.SSZORAK_RAID_ROLE_IN_COMBAT, Colors.ERROR)
+            SetRoleStatus(L.SSZORAK_RAID_ROLE_IN_COMBAT, Colors.Status.ERROR)
             return
         end
         local ok, createReason = Sszorak:CreateEdgeMacros()
         if not ok then
             SetRoleStatus(
                 createReason == "combat" and L.SSZORAK_RAID_ROLE_IN_COMBAT or L.SSZORAK_MACROS_FAILED,
-                Colors.ERROR
+                Colors.Status.ERROR
             )
             return
         end
-        SetRoleStatus(L.SSZORAK_MACROS_READY, Colors.SUCCESS)
+        SetRoleStatus(L.SSZORAK_MACROS_READY, Colors.Status.SUCCESS)
         Window.UpdateMacroClicks()
     end, "primary")
     roleStatus = Widgets.CreateLabel(createMacrosRow, Fonts.SMALL_MUTED)

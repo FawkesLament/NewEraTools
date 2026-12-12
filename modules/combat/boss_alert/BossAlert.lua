@@ -1,5 +1,6 @@
 local _, ns = ...
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Color = ns.Color
 local SharedMedia = ns.SharedMedia
 local Util = ns.Util
@@ -48,7 +49,7 @@ local DEBUFF_MONITOR_BAR_OPACITY_MAX = 1
 local DEBUFF_MONITOR_BAR_OPACITY_STEP = 0.01
 
 local function CalloutStyle()
-    return Assets.FontStyles[Assets.Fonts.CALLOUT]
+    return Theme.FontStyles[Theme.Fonts.CALLOUT]
 end
 
 local function DefaultCalloutAlertFontColor()

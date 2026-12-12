@@ -1,8 +1,8 @@
 ---Layout-editable compact interrupt-chain HUD with an optional side-by-side backup card.
 local _, ns = ...
 local L = ns.L
-local Assets = ns.Assets
-local Spacing = Assets.Spacing
+local Theme = ns.Theme
+local Spacing = Theme.Spacing
 
 local InterruptRotationTracker = {}
 ns.InterruptRotationTracker = InterruptRotationTracker

@@ -2,6 +2,7 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local WarningWindow = ns.WarningWindow
 local Widgets = ns.Widgets
@@ -9,10 +10,10 @@ local Group = ns.Api.Group
 local Player = ns.Api.Player
 local Unit = ns.Api.Unit
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 local Assignments = Internals.InterruptAssignments
@@ -29,7 +30,7 @@ local DESC_MIN_HEIGHT = 16
 local HEADER_HEIGHT = Sizes.CONTENT_SECTION_HEADER
 local ROW_PAD_X = Spacing.MEDIUM
 local HIGHLIGHT_ALPHA = 0.12
-local DIVIDER_COLOR = Colors.MENU_DIVIDER
+local DIVIDER_COLOR = Colors.Border.HAIRLINE
 
 local Editor = {}
 Internals.InterruptAssignmentsUI = Editor
@@ -43,7 +44,7 @@ local Refresh
 ---@param classFile string|nil
 ---@return { r: number, g: number, b: number }
 local function ClassColor(classFile)
-    return Unit.GetClassColor(classFile) or Colors.TEXT
+    return Unit.GetClassColor(classFile) or Colors.Text.OVERLAY
 end
 
 ---@param name string
@@ -57,7 +58,7 @@ end
 ---@return string, { r: number, g: number, b: number }
 local function SlotDisplay(slot, roster)
     if slot.type == Assignments.TYPE_TEXT then
-        return slot.value or "", Colors.TEXT_GOLD
+        return slot.value or "", Colors.Text.GOLD
     end
     if slot.type == Assignments.TYPE_PLAYER then
         local stored = slot.value or ""
@@ -66,9 +67,9 @@ local function SlotDisplay(slot, roster)
                 return member.name, ClassColor(member.classFile)
             end
         end
-        return ShortName(stored), Colors.TEXT
+        return ShortName(stored), Colors.Text.OVERLAY
     end
-    return L.COMMON_UNASSIGNED, Colors.TEXT_MUTED
+    return L.COMMON_UNASSIGNED, Colors.Text.MUTED
 end
 
 ---Raid members when grouped; otherwise only the local character.
@@ -106,7 +107,7 @@ end
 ---@return EditBox
 local function CreateTextBox(parent, maxLetters)
     local box = CreateFrame("EditBox", nil, parent, Assets.Templates.BACKDROP)
-    Widgets.ApplyBackdrop(box, Colors.SURFACE, Colors.BORDER)
+    Widgets.ApplyBackdrop(box, Colors.Surface.WELL, Colors.Border.DEFAULT)
     Widgets.EnsureFonts()
     box:SetFontObject(Fonts.SUBTITLE)
     box:SetHeight(Sizes.INPUT_HEIGHT)
@@ -117,10 +118,10 @@ local function CreateTextBox(parent, maxLetters)
     box:SetScript("OnEnterPressed", box.ClearFocus)
     box:SetScript("OnEscapePressed", box.ClearFocus)
     box:SetScript("OnEditFocusGained", function(self)
-        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.MENU_ACCENT))
+        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
     end)
     box:SetScript("OnEditFocusLost", function(self)
-        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.BORDER))
+        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Border.DEFAULT))
     end)
     function box:SetEnabled(enabled)
         if enabled then
@@ -151,7 +152,7 @@ local function BuildChain(parent)
     local slots = {}
     for index = 1, Assignments.SLOT_COUNT do
         local slot = CreateFrame("Button", nil, chain, Assets.Templates.BACKDROP) --[[@as Button]]
-        Widgets.ApplyBackdrop(slot, Colors.SURFACE, nil)
+        Widgets.ApplyBackdrop(slot, Colors.Surface.WELL, nil)
         Widgets.AddHoverHighlight(slot)
         local y = -((index - 1) * SLOT_HEIGHT)
         slot:SetPoint("TOPLEFT", chain, "TOPLEFT", 0, y)
@@ -256,7 +257,7 @@ local function EnsureRosterButton(column, index)
         return button
     end
     button = CreateFrame("Button", nil, column, Assets.Templates.BACKDROP) --[[@as Button]]
-    Widgets.ApplyBackdrop(button, Colors.SURFACE, Colors.BORDER)
+    Widgets.ApplyBackdrop(button, Colors.Surface.WELL, Colors.Border.DEFAULT)
     Widgets.AddHoverHighlight(button)
     button:SetHeight(ROSTER_ROW_HEIGHT)
     local name = Widgets.CreateLabel(button, Fonts.BODY)
@@ -283,7 +284,7 @@ local function RefreshSlots()
         slot.name:SetText(text)
         slot.name:SetTextColor(Widgets.UnpackColor(color))
         local occupied = assigned.type == Assignments.TYPE_PLAYER or assigned.type == Assignments.TYPE_TEXT
-        slot.number:SetTextColor(Widgets.UnpackColor(occupied and Colors.ACCENT or Colors.TEXT_MUTED))
+        slot.number:SetTextColor(Widgets.UnpackColor(occupied and Colors.Accent.HUD or Colors.Text.MUTED))
         slot.clear:SetShown(occupied)
         if occupied then
             slot.name:SetPoint("RIGHT", slot.clear, "LEFT", -Spacing.TINY, 0)
@@ -291,9 +292,9 @@ local function RefreshSlots()
             slot.name:SetPoint("RIGHT", slot, "RIGHT", -ROW_PAD_X, 0)
         end
         local selected = selectedIndex == index
-        Widgets.ApplyBackdrop(slot, Colors.SURFACE, selected and Colors.MENU_ACCENT or nil)
+        Widgets.ApplyBackdrop(slot, Colors.Surface.WELL, selected and Colors.Accent.MENU or nil)
         if selected then
-            local accent = Colors.ACCENT
+            local accent = Colors.Accent.HUD
             slot.highlight:SetColorTexture(accent.r, accent.g, accent.b, HIGHLIGHT_ALPHA)
             slot.highlight:Show()
         else
@@ -382,7 +383,7 @@ local function RefreshRoster()
             local onSlot = assigned and assigned.type == Assignments.TYPE_PLAYER and assigned.value == identity
             button:SetAlpha(1)
             button.name:SetTextColor(Widgets.UnpackColor(ClassColor(member.classFile)))
-            Widgets.ApplyBackdrop(button, Colors.SURFACE, onSlot and Colors.MENU_ACCENT or Colors.BORDER)
+            Widgets.ApplyBackdrop(button, Colors.Surface.WELL, onSlot and Colors.Accent.MENU or Colors.Border.DEFAULT)
             button:Show()
         end
         for extra = #list + 1, #column.buttons do
@@ -518,7 +519,7 @@ function Editor.Mount(host, onHeightChanged)
     selectedIndex = 1
     editMode = MODE_PLAYER
 
-    local panel = Widgets.CreateSurface(host, Colors.SURFACE, Colors.BORDER)
+    local panel = Widgets.CreateSurface(host, Colors.Surface.WELL, Colors.Border.DEFAULT)
     local stack = Layout.Stack(panel, {
         paddingX = Spacing.LARGE,
         paddingY = Spacing.MEDIUM,

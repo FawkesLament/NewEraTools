@@ -7,7 +7,7 @@ local Timer = ns.Api.Timer
 
 -- Re-check shortly after zoning; instance/EJ data can lag behind PLAYER_ENTERING_WORLD.
 local ENTERING_WORLD_RETRY = 1
--- Match Assets.Colors.SUCCESS for chat feedback.
+-- Match Theme.Colors.Status.SUCCESS for chat feedback.
 local CHAT_SUCCESS = "ff59cc66"
 
 ---@alias CombatLogLocations "RAIDS"|"DUNGEONS"|"ALL"

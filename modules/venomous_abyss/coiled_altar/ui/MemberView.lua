@@ -2,17 +2,17 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 local Group = ns.Api.Group
 local Player = ns.Api.Player
 local Unit = ns.Api.Unit
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 local Assignments = Internals.InterruptAssignments
@@ -26,7 +26,7 @@ local YOU_WIDTH = 24
 local ACCENT_WIDTH = 2
 local HIGHLIGHT_ALPHA = 0.12
 local ACCENT_ALPHA = 0.9
-local DIVIDER_COLOR = Colors.MENU_DIVIDER
+local DIVIDER_COLOR = Colors.Border.HAIRLINE
 
 local MemberView = {}
 Internals.InterruptAssignmentsMemberView = MemberView
@@ -37,7 +37,7 @@ local lastNotifiedHeight
 ---@param classFile string|nil
 ---@return { r: number, g: number, b: number }
 local function ClassColor(classFile)
-    return Unit.GetClassColor(classFile) or Colors.TEXT
+    return Unit.GetClassColor(classFile) or Colors.Text.OVERLAY
 end
 
 ---@param name string
@@ -90,15 +90,15 @@ local function RowFromSlot(slot, roster, playerName, index)
             slot = label,
             text = slot.value or "",
             highlight = false,
-            slotColor = Colors.ACCENT,
-            textColor = Colors.TEXT_GOLD,
+            slotColor = Colors.Accent.HUD,
+            textColor = Colors.Text.GOLD,
         }
     end
     if slot.type == Assignments.TYPE_PLAYER then
         local stored = slot.value or ""
         local isYou = identity ~= nil and stored == identity
         local text = ShortName(stored)
-        local color = Colors.TEXT
+        local color = Colors.Text.OVERLAY
         for _, member in ipairs(roster) do
             if Assignments.QualifyName(member.fullName or member.name) == stored then
                 text = member.name
@@ -110,7 +110,7 @@ local function RowFromSlot(slot, roster, playerName, index)
             slot = label,
             text = text,
             highlight = isYou,
-            slotColor = Colors.ACCENT,
+            slotColor = Colors.Accent.HUD,
             textColor = color,
         }
     end
@@ -118,8 +118,8 @@ local function RowFromSlot(slot, roster, playerName, index)
         slot = label,
         text = L.COMMON_UNASSIGNED,
         highlight = false,
-        slotColor = Colors.TEXT_MUTED,
-        textColor = Colors.TEXT_MUTED,
+        slotColor = Colors.Text.MUTED,
+        textColor = Colors.Text.MUTED,
     }
 end
 
@@ -230,7 +230,7 @@ local function ApplyRow(row, data)
     row.name:SetText(data.text)
     row.name:SetTextColor(Widgets.UnpackColor(data.textColor))
     if data.highlight then
-        local accent = Colors.ACCENT
+        local accent = Colors.Accent.HUD
         row.highlight:SetColorTexture(accent.r, accent.g, accent.b, HIGHLIGHT_ALPHA)
         row.highlight:Show()
         row.accent:SetColorTexture(accent.r, accent.g, accent.b, ACCENT_ALPHA)
@@ -272,7 +272,7 @@ end
 ---@param onHeightChanged fun(height: number)
 ---@return number
 function MemberView.Mount(host, onHeightChanged)
-    local panel = Widgets.CreateSurface(host, Colors.SURFACE, Colors.BORDER)
+    local panel = Widgets.CreateSurface(host, Colors.Surface.WELL, Colors.Border.DEFAULT)
 
     local title = Widgets.CreateLabel(panel, Fonts.BODY, L.COILED_ALTAR_INTERRUPT_STATUS_TITLE)
     title:SetJustifyH("LEFT")

@@ -1,12 +1,12 @@
 local _, ns = ...
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 -- Matches Widgets' disabled button fade.
 local DISABLED_ALPHA = 0.4
@@ -16,7 +16,7 @@ ns.FeatureSection = FeatureSection
 
 ---@class FeatureSectionOptions
 ---@field title string  Shown in the header to the left of the On/Off toggle.
----@field titleFont string|nil  Font object name from Assets.Fonts. Defaults to SUBTITLE on cards; nested non-cards use SUBTITLE with `divider`, otherwise BODY.
+---@field titleFont string|nil  Font object name from Theme.Fonts. Defaults to SUBTITLE on cards; nested non-cards use SUBTITLE with `divider`, otherwise BODY.
 ---@field tooltip string|nil  Shown when hovering the title.
 ---@field enabled boolean|nil  Whether the feature starts enabled. Defaults to true.
 ---@field toggle boolean|nil  When false, the header has no On/Off control. Defaults to true.
@@ -183,8 +183,8 @@ function FeatureSection.Create(stack, options)
     if isCard then
         local bg = section:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
-        bg:SetColorTexture(Widgets.UnpackColor(Colors.FEATURE_CARD_BG))
-        cardBorders = CreateCardBorder(section, Colors.FEATURE_CARD_BORDER)
+        bg:SetColorTexture(Widgets.UnpackColor(Colors.Surface.CARD))
+        cardBorders = CreateCardBorder(section, Colors.Border.CARD)
     end
 
     local function NotifyHeight()
@@ -212,7 +212,7 @@ function FeatureSection.Create(stack, options)
             return
         end
         local active = enabled and parentFeatureEnabled
-        SetTexturesColor(cardBorders, active and Colors.FEATURE_CARD_BORDER or Colors.FEATURE_CARD_BORDER_DISABLED)
+        SetTexturesColor(cardBorders, active and Colors.Border.CARD or Colors.Border.WINDOW)
     end
 
     local function ApplyToggleInteractive()
@@ -293,7 +293,7 @@ function FeatureSection.Create(stack, options)
         headerDivider:SetHeight(Sizes.BORDER)
         headerDivider:SetPoint("BOTTOMLEFT")
         headerDivider:SetPoint("BOTTOMRIGHT")
-        headerDivider:SetColorTexture(Widgets.UnpackColor(Colors.DIVIDER))
+        headerDivider:SetColorTexture(Widgets.UnpackColor(Colors.Border.DEFAULT))
         SnapHairline(headerDivider)
         if isCard then
             headerDivider:Hide()

@@ -2,10 +2,11 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("TwinFangs")
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
 
 local TwinFangs = ns.Modules.Get("TwinFangs")
 local Schema = Internals.Schema
@@ -265,7 +266,7 @@ local function Register(frame)
 end
 
 local function CreateWindow()
-    local frame = Widgets.CreateSurface(UIParent, Colors.TRANSPARENT, nil, ns.ADDON_NAME .. "TwinFangsSoakTimeline")
+    local frame = Widgets.CreateSurface(UIParent, Colors.Overlay.TRANSPARENT, nil, ns.ADDON_NAME .. "TwinFangsSoakTimeline")
     frame:SetFrameStrata("MEDIUM")
     frame:SetToplevel(true)
     frame:SetClampedToScreen(true)
@@ -302,13 +303,13 @@ local function CreateWindow()
         ringFrame:SetPoint("CENTER", bar, "LEFT", x, 0)
         nodeFrame:SetPoint("CENTER", bar, "LEFT", x, 0)
         local arrow = Widgets.CreateLabel(frame, Fonts.GLYPH, Assets.Glyphs.SORT_DESC)
-        local glyphStyle = Assets.FontStyles[Fonts.GLYPH]
+        local glyphStyle = Theme.FontStyles[Fonts.GLYPH]
         arrow:SetFont(glyphStyle.path or STANDARD_TEXT_FONT, ARROW_SIZE, glyphStyle.flags or "OUTLINE")
         arrow:SetTextColor(Widgets.UnpackColor(COLOR_ASSIGNED_RING))
         arrow:SetJustifyH("CENTER")
         arrow:SetPoint("BOTTOM", nodeFrame, "TOP", 0, ARROW_GAP)
         arrow:Hide()
-        local digitStyle = Assets.FontStyles[Fonts.OVERLAY_DIGIT]
+        local digitStyle = Theme.FontStyles[Fonts.OVERLAY_DIGIT]
         local label = Widgets.CreateLabel(nodeFrame, Fonts.OVERLAY_DIGIT, tostring(index))
         label:SetFont(digitStyle.path or STANDARD_TEXT_FONT, DIGIT_SIZE, digitStyle.flags or "OUTLINE")
         label:SetJustifyH("CENTER")

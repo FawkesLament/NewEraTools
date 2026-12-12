@@ -9,10 +9,10 @@ local Widgets = ns.Widgets
 local AuraTrackerBarUI = Internals.BarUI
 local Profile = Internals.Profile
 
-local Assets = ns.Assets
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Theme = ns.Theme
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local AuraTracker = ns.Modules.Get("AuraTracker")
 

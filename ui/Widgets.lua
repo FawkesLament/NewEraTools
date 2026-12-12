@@ -1,13 +1,26 @@
 local _, ns = ...
 local Assets = ns.Assets
+local Theme = ns.Theme
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local DISABLED_ALPHA = 0.4
--- Chevron vertices as { x, y } offsets from the top-left of a Sizes.EXPAND_ARROW square; the middle one is the tip.
+-- Compact header On/Off switch; 2px shorter than CONTROL_HEIGHT so it sits centered in the row.
+local TOGGLE_WIDTH = 40
+local TOGGLE_HEIGHT = 20
+local TOGGLE_THUMB_INSET = Spacing.TINY
+local SEGMENT_TEXT_PADDING = 2 * Spacing.MEDIUM
+local INPUT_DIGIT_WIDTH = 8
+local INPUT_TEXT_PADDING = 2 * Spacing.MEDIUM
+-- Muted corner-bracket mark on buttons that enter layout editing.
+local LAYOUT_EDIT_ICON = 12
+local LAYOUT_EDIT_ICON_THICKNESS = 1
+local EXPAND_ARROW = 10
+local EXPAND_ARROW_THICKNESS = 2
+-- Chevron vertices as { x, y } offsets from the top-left of an EXPAND_ARROW square; the middle one is the tip.
 -- The strokes meet at a right angle, which the tip extension in CreateExpandButton relies on.
 local CHEVRON_RIGHT = { { 3, 1 }, { 7, 5 }, { 3, 9 } }
 local CHEVRON_DOWN = { { 1, 3 }, { 5, 7 }, { 9, 3 } }
@@ -32,18 +45,28 @@ local BACKDROP = {
 
 ---@alias ButtonVariant "primary"|"secondary"|"warning"|"accent"
 
+-- ToggleSwitch & SegmentedControl colors derived from semantic theme tokens.
+local TOGGLE_THUMB_ON = Colors.Text.PRIMARY
+local TOGGLE_THUMB_OFF = Colors.Text.HINT
+local TOGGLE_TRACK_OFF = Colors.Surface.TITLE_BAR
+local TOGGLE_TRACK_OFF_BORDER = Colors.Border.WINDOW
+local SEGMENT_SELECTED_FILL = Theme.Mix(Colors.Surface.RAISED, Colors.Accent.MENU, 0.22)
+-- One step brighter than Surface.CARD / Border.CARD, no accent tint.
+local SEGMENT_THUMB_BG = Theme.Mix(Colors.Surface.CARD, Colors.Text.PRIMARY, 0.10)
+local SEGMENT_THUMB_BORDER = Theme.Mix(Colors.Border.CARD, Colors.Text.PRIMARY, 0.12)
+
 local BUTTON_STYLES = {
-    primary = { fill = Colors.MENU_ACCENT, border = Colors.MENU_ACCENT, font = Fonts.ON_ACCENT },
-    secondary = { fill = Colors.SURFACE_RAISED, border = Colors.BORDER, font = Fonts.SUBTITLE },
-    warning = { fill = Colors.WARNING, border = Colors.WARNING, font = Fonts.ON_ACCENT },
+    primary = { fill = Colors.Accent.MENU, border = Colors.Accent.MENU, font = Fonts.ON_ACCENT },
+    secondary = { fill = Colors.Surface.RAISED, border = Colors.Border.DEFAULT, font = Fonts.SUBTITLE },
+    warning = { fill = Colors.Status.WARNING, border = Colors.Status.WARNING, font = Fonts.ON_ACCENT },
     -- Dark fill with a teal edge. Quieter than a solid accent bar.
-    accent = { fill = Colors.SURFACE_RAISED, border = Colors.MENU_ACCENT, font = Fonts.SUBTITLE },
+    accent = { fill = Colors.Surface.RAISED, border = Colors.Accent.MENU, font = Fonts.SUBTITLE },
     -- SegmentedControl selected: tinted well + accent edge. Not used by CreateButton.
     segmentSelected = {
-        fill = Colors.SEGMENT_SELECTED_FILL,
-        border = Colors.MENU_ACCENT,
+        fill = SEGMENT_SELECTED_FILL,
+        border = Colors.Accent.MENU,
         font = Fonts.SUBTITLE,
-        textColor = Colors.TEXT_PRIMARY,
+        textColor = Colors.Text.PRIMARY,
     },
 }
 
@@ -55,19 +78,19 @@ ns.Widgets = Widgets
 
 local fontsCreated = false
 
----@param color { r: number, g: number, b: number, a: number|nil }  e.g. a value from Assets.Colors.
+---@param color { r: number, g: number, b: number, a: number|nil }  e.g. a value from Theme.Colors.
 ---@return number r, number g, number b, number|nil a
 function Widgets.UnpackColor(color)
     return color.r, color.g, color.b, color.a
 end
 
----Creates the font objects named in Assets.Fonts. Safe to call repeatedly.
+---Creates the font objects named in Theme.Fonts. Safe to call repeatedly.
 function Widgets.EnsureFonts()
     if fontsCreated then
         return
     end
     fontsCreated = true
-    for name, style in pairs(Assets.FontStyles) do
+    for name, style in pairs(Theme.FontStyles) do
         local font = CreateFont(name)
         local path = style.path
         if name == Fonts.OVERLAY_DIGIT then
@@ -84,8 +107,8 @@ end
 
 ---Gives a frame created with Assets.Templates.BACKDROP a flat fill and a 1px border.
 ---@param frame Frame
----@param fill table  A color from Assets.Colors.
----@param border table|nil  A color from Assets.Colors; no border if nil.
+---@param fill table  A color from Theme.Colors.
+---@param border table|nil  A color from Theme.Colors; no border if nil.
 function Widgets.ApplyBackdrop(frame, fill, border)
     frame:SetBackdrop(BACKDROP)
     frame:SetBackdropColor(Widgets.UnpackColor(fill))
@@ -98,8 +121,8 @@ end
 
 ---Creates a flat frame with a fill and an optional border.
 ---@param parent Frame
----@param fill table  A color from Assets.Colors.
----@param border table|nil  A color from Assets.Colors.
+---@param fill table  A color from Theme.Colors.
+---@param border table|nil  A color from Theme.Colors.
 ---@param name string|nil  Global frame name; must start with the addon name.
 ---@return Frame
 function Widgets.CreateSurface(parent, fill, border, name)
@@ -114,12 +137,12 @@ end
 function Widgets.AddHoverHighlight(frame)
     local highlight = frame:CreateTexture(nil, "HIGHLIGHT")
     highlight:SetAllPoints()
-    highlight:SetColorTexture(Widgets.UnpackColor(Colors.HOVER))
+    highlight:SetColorTexture(Widgets.UnpackColor(Colors.Surface.HOVER))
     return highlight
 end
 
 ---@param parent Frame
----@param font string  A font object name from Assets.Fonts.
+---@param font string  A font object name from Theme.Fonts.
 ---@param text string|nil
 ---@return FontString
 function Widgets.CreateLabel(parent, font, text)
@@ -145,7 +168,7 @@ function Widgets.LayoutSectionHeader(row, title)
     divider:SetHeight(1)
     divider:SetPoint("BOTTOMLEFT")
     divider:SetPoint("BOTTOMRIGHT")
-    divider:SetColorTexture(Widgets.UnpackColor(Colors.DIVIDER))
+    divider:SetColorTexture(Widgets.UnpackColor(Colors.Border.DEFAULT))
     return label
 end
 
@@ -205,7 +228,7 @@ local function ApplyButtonStyle(button, variant)
     if label then
         local color = style.textColor
         if not color then
-            local fontStyle = Assets.FontStyles[style.font]
+            local fontStyle = Theme.FontStyles[style.font]
             color = fontStyle and fontStyle.color
         end
         if color then
@@ -255,9 +278,9 @@ local function AddButtonGlyph(button, text, glyph)
     end
 
     local glyphLabel = Widgets.CreateLabel(button, Fonts.BODY, glyph)
-    glyphLabel:SetTextColor(Widgets.UnpackColor(Colors.MENU_ACCENT))
+    glyphLabel:SetTextColor(Widgets.UnpackColor(Colors.Accent.MENU))
     local caption = Widgets.CreateLabel(button, Fonts.BODY, text)
-    caption:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
+    caption:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
 
     local gap = Spacing.SMALL
     local clusterWidth = glyphLabel:GetStringWidth() + gap + caption:GetStringWidth()
@@ -277,13 +300,13 @@ local function ApplyAccentEnabled(button, enabled)
     if enabled then
         ApplyButtonStyle(button, "accent")
     else
-        Widgets.ApplyBackdrop(button, Colors.SURFACE, Colors.BORDER)
+        Widgets.ApplyBackdrop(button, Colors.Surface.WELL, Colors.Border.DEFAULT)
         button:SetNormalFontObject(Fonts.MUTED)
         button:SetDisabledFontObject(Fonts.MUTED)
         button.accentWash:Hide()
     end
-    local mark = enabled and Colors.MENU_ACCENT or Colors.TEXT_MUTED
-    local caption = enabled and Colors.TEXT or Colors.TEXT_MUTED
+    local mark = enabled and Colors.Accent.MENU or Colors.Text.MUTED
+    local caption = enabled and Colors.Text.OVERLAY or Colors.Text.MUTED
     if button.accentGlyph then
         button.accentGlyph:SetTextColor(Widgets.UnpackColor(mark))
     end
@@ -307,7 +330,7 @@ function Widgets.CreateButton(parent, text, onClick, variant, glyph)
     if variant == "accent" then
         local wash = button:CreateTexture(nil, "ARTWORK")
         wash:SetAllPoints()
-        local r, g, b = Widgets.UnpackColor(Colors.MENU_ACCENT)
+        local r, g, b = Widgets.UnpackColor(Colors.Accent.MENU)
         wash:SetColorTexture(r, g, b, ACCENT_PRESS_ALPHA)
         wash:Hide()
         button.accentWash = wash
@@ -341,11 +364,11 @@ end
 ---@return Frame
 local function CreateLayoutMoveIcon(parent)
     local icon = CreateFrame("Frame", nil, parent)
-    icon:SetSize(Sizes.LAYOUT_EDIT_ICON, Sizes.LAYOUT_EDIT_ICON)
+    icon:SetSize(LAYOUT_EDIT_ICON, LAYOUT_EDIT_ICON)
     for _, stroke in ipairs(LAYOUT_MOVE_STROKES) do
         local line = icon:CreateLine(nil, "ARTWORK")
-        line:SetThickness(Sizes.LAYOUT_EDIT_ICON_THICKNESS)
-        line:SetColorTexture(Widgets.UnpackColor(Colors.TEXT_MUTED))
+        line:SetThickness(LAYOUT_EDIT_ICON_THICKNESS)
+        line:SetColorTexture(Widgets.UnpackColor(Colors.Text.MUTED))
         line:SetSnapToPixelGrid(false)
         line:SetTexelSnappingBias(0)
         line:SetStartPoint("TOPLEFT", icon, stroke[1], -stroke[2])
@@ -372,7 +395,7 @@ function Widgets.CreateLayoutEditButton(parent, text, onClick)
     local caption = Widgets.CreateLabel(button, Fonts.SUBTITLE, text)
     caption:SetJustifyH("LEFT")
     local gap = Spacing.SMALL
-    local clusterWidth = Sizes.LAYOUT_EDIT_ICON + gap + caption:GetStringWidth()
+    local clusterWidth = LAYOUT_EDIT_ICON + gap + caption:GetStringWidth()
     icon:SetPoint("LEFT", button, "CENTER", -clusterWidth / 2, 0)
     caption:SetPoint("LEFT", icon, "RIGHT", gap, 0)
 
@@ -422,7 +445,7 @@ end
 ---@return SegmentedControl
 function Widgets.CreateSegmentedControl(parent, items, onSelect)
     Widgets.EnsureFonts()
-    local INSET = Sizes.TOGGLE_THUMB_INSET
+    local INSET = TOGGLE_THUMB_INSET
     local control = CreateFrame("Frame", nil, parent) --[[@as SegmentedControl]]
     local segments = {}
     local selectedValue
@@ -431,17 +454,17 @@ function Widgets.CreateSegmentedControl(parent, items, onSelect)
 
     local track = control:CreateTexture(nil, "BACKGROUND")
     track:SetAllPoints()
-    track:SetColorTexture(Widgets.UnpackColor(Colors.TOGGLE_TRACK_OFF))
+    track:SetColorTexture(Widgets.UnpackColor(TOGGLE_TRACK_OFF))
     SnapHairline(track)
-    CreatePixelBorder(control, Colors.TOGGLE_TRACK_OFF_BORDER)
+    CreatePixelBorder(control, TOGGLE_TRACK_OFF_BORDER)
 
     local thumb = CreateFrame("Frame", nil, control)
     thumb:SetFrameLevel(baseLevel)
     local thumbFill = thumb:CreateTexture(nil, "BACKGROUND")
     thumbFill:SetAllPoints()
-    thumbFill:SetColorTexture(Widgets.UnpackColor(Colors.SEGMENT_THUMB_BG))
+    thumbFill:SetColorTexture(Widgets.UnpackColor(SEGMENT_THUMB_BG))
     SnapHairline(thumbFill)
-    CreatePixelBorder(thumb, Colors.SEGMENT_THUMB_BORDER)
+    CreatePixelBorder(thumb, SEGMENT_THUMB_BORDER)
     thumb:Hide()
 
     local function CanHover(segment)
@@ -452,15 +475,15 @@ function Widgets.CreateSegmentedControl(parent, items, onSelect)
         local hover = segment.hover
         if CanHover(segment) and segment.hovered then
             hover:Show()
-            segment.label:SetTextColor(Widgets.UnpackColor(Colors.TEXT_HEADING))
+            segment.label:SetTextColor(Widgets.UnpackColor(Colors.Text.HEADING))
         else
             hover:Hide()
             if segment.segmentEnabled == false then
-                segment.label:SetTextColor(Widgets.UnpackColor(Colors.TEXT_HINT))
+                segment.label:SetTextColor(Widgets.UnpackColor(Colors.Text.HINT))
             elseif segment.value == selectedValue then
-                segment.label:SetTextColor(Widgets.UnpackColor(Colors.TEXT_PRIMARY))
+                segment.label:SetTextColor(Widgets.UnpackColor(Colors.Text.PRIMARY))
             else
-                segment.label:SetTextColor(Widgets.UnpackColor(Colors.TEXT_BODY))
+                segment.label:SetTextColor(Widgets.UnpackColor(Colors.Text.BODY))
             end
         end
     end
@@ -493,7 +516,7 @@ function Widgets.CreateSegmentedControl(parent, items, onSelect)
     local function Relayout()
         local segmentWidth = 0
         for _, segment in ipairs(segments) do
-            segmentWidth = math.max(segmentWidth, segment:GetTextWidth() + Sizes.SEGMENT_TEXT_PADDING)
+            segmentWidth = math.max(segmentWidth, segment:GetTextWidth() + SEGMENT_TEXT_PADDING)
         end
         local segmentHeight = Sizes.CONTROL_HEIGHT - INSET * 2
         for index, segment in ipairs(segments) do
@@ -520,7 +543,7 @@ function Widgets.CreateSegmentedControl(parent, items, onSelect)
         segment:SetFrameLevel(baseLevel + 1)
         local hover = segment:CreateTexture(nil, "BACKGROUND")
         hover:SetAllPoints()
-        hover:SetColorTexture(Widgets.UnpackColor(Colors.HOVER))
+        hover:SetColorTexture(Widgets.UnpackColor(Colors.Surface.HOVER))
         hover:Hide()
         local label = Widgets.CreateLabel(segment, Fonts.BODY, item.text)
         label:SetJustifyH("CENTER")
@@ -636,15 +659,15 @@ function Widgets.CreateToggleSwitch(parent, onToggle)
     local checked = false
     local enabled = true
     local button = CreateFrame("Button", nil, parent) --[[@as ToggleSwitch]]
-    button:SetSize(Sizes.TOGGLE_WIDTH, Sizes.TOGGLE_HEIGHT)
+    button:SetSize(TOGGLE_WIDTH, TOGGLE_HEIGHT)
 
     local track = button:CreateTexture(nil, "BACKGROUND")
     track:SetAllPoints()
     SnapHairline(track)
-    local borders = CreatePixelBorder(button, Colors.TOGGLE_TRACK_OFF_BORDER)
+    local borders = CreatePixelBorder(button, TOGGLE_TRACK_OFF_BORDER)
 
-    local inset = Sizes.TOGGLE_THUMB_INSET
-    local thumbSize = Sizes.TOGGLE_HEIGHT - 2 * inset
+    local inset = TOGGLE_THUMB_INSET
+    local thumbSize = TOGGLE_HEIGHT - 2 * inset
     local thumb = button:CreateTexture(nil, "ARTWORK")
     thumb:SetSize(thumbSize, thumbSize)
     SnapHairline(thumb)
@@ -652,15 +675,15 @@ function Widgets.CreateToggleSwitch(parent, onToggle)
 
     local function ApplyVisual()
         if checked then
-            track:SetColorTexture(Widgets.UnpackColor(Colors.MENU_ACCENT))
-            SetTexturesColor(borders, Colors.MENU_ACCENT)
-            thumb:SetColorTexture(Widgets.UnpackColor(Colors.TOGGLE_THUMB_ON))
+            track:SetColorTexture(Widgets.UnpackColor(Colors.Accent.MENU))
+            SetTexturesColor(borders, Colors.Accent.MENU)
+            thumb:SetColorTexture(Widgets.UnpackColor(TOGGLE_THUMB_ON))
             thumb:ClearAllPoints()
             thumb:SetPoint("RIGHT", button, "RIGHT", -inset, 0)
         else
-            track:SetColorTexture(Widgets.UnpackColor(Colors.TOGGLE_TRACK_OFF))
-            SetTexturesColor(borders, Colors.TOGGLE_TRACK_OFF_BORDER)
-            thumb:SetColorTexture(Widgets.UnpackColor(Colors.TOGGLE_THUMB_OFF))
+            track:SetColorTexture(Widgets.UnpackColor(TOGGLE_TRACK_OFF))
+            SetTexturesColor(borders, TOGGLE_TRACK_OFF_BORDER)
+            thumb:SetColorTexture(Widgets.UnpackColor(TOGGLE_THUMB_OFF))
             thumb:ClearAllPoints()
             thumb:SetPoint("LEFT", button, "LEFT", inset, 0)
         end
@@ -713,15 +736,15 @@ function Widgets.CreateExpandButton(parent, onClick)
     Widgets.AddHoverHighlight(button)
 
     local arrow = CreateFrame("Frame", nil, button)
-    arrow:SetSize(Sizes.EXPAND_ARROW, Sizes.EXPAND_ARROW)
+    arrow:SetSize(EXPAND_ARROW, EXPAND_ARROW)
     arrow:SetPoint("LEFT")
 
     -- Drawn with lines rather than a texture so it stays sharp at any panel scale.
     local strokes = {}
     for index = 1, 2 do
         local stroke = arrow:CreateLine(nil, "ARTWORK")
-        stroke:SetThickness(Sizes.EXPAND_ARROW_THICKNESS)
-        stroke:SetColorTexture(Widgets.UnpackColor(Colors.TEXT))
+        stroke:SetThickness(EXPAND_ARROW_THICKNESS)
+        stroke:SetColorTexture(Widgets.UnpackColor(Colors.Text.OVERLAY))
         -- Snapping moves each line's ends independently, which pulls the two strokes apart at the tip.
         stroke:SetSnapToPixelGrid(false)
         stroke:SetTexelSnappingBias(0)
@@ -739,7 +762,7 @@ function Widgets.CreateExpandButton(parent, onClick)
             -- Lines have square caps, so each stroke runs half its thickness past the tip
             -- to fill the outer corner where the two meet.
             local dx, dy = tip[1] - outer[1], tip[2] - outer[2]
-            local extend = Sizes.EXPAND_ARROW_THICKNESS / 2 / math.sqrt(dx * dx + dy * dy)
+            local extend = EXPAND_ARROW_THICKNESS / 2 / math.sqrt(dx * dx + dy * dy)
             stroke:SetStartPoint("TOPLEFT", arrow, outer[1], -outer[2])
             stroke:SetEndPoint("TOPLEFT", arrow, tip[1] + dx * extend, -(tip[2] + dy * extend))
         end
@@ -748,7 +771,7 @@ function Widgets.CreateExpandButton(parent, onClick)
 
     function button:SetLabel(text)
         label:SetText(text)
-        local width = Sizes.EXPAND_ARROW + label:GetStringWidth() + 2 * Spacing.SMALL
+        local width = EXPAND_ARROW + label:GetStringWidth() + 2 * Spacing.SMALL
         self:SetSize(width, Sizes.CONTROL_HEIGHT)
     end
 
@@ -815,7 +838,7 @@ function Widgets.CreateNumberBox(parent, maxDigits, options)
     local decimal = options.decimal == true
     Widgets.EnsureFonts()
     local box = CreateFrame("EditBox", nil, parent, Assets.Templates.BACKDROP)
-    Widgets.ApplyBackdrop(box, Colors.SURFACE, Colors.BORDER)
+    Widgets.ApplyBackdrop(box, Colors.Surface.WELL, Colors.Border.DEFAULT)
     box:SetFontObject(Fonts.SUBTITLE)
     local letterCount = maxDigits
     if signed then
@@ -824,7 +847,7 @@ function Widgets.CreateNumberBox(parent, maxDigits, options)
     if decimal then
         letterCount = letterCount + 1
     end
-    local width = letterCount * Sizes.INPUT_DIGIT_WIDTH + Sizes.INPUT_TEXT_PADDING
+    local width = letterCount * INPUT_DIGIT_WIDTH + INPUT_TEXT_PADDING
     box:SetSize(width, Sizes.INPUT_HEIGHT)
     box:SetAutoFocus(false)
     -- SetNumeric only allows 0-9; signed/decimal need a free-form box with commit-time parsing.
@@ -834,10 +857,10 @@ function Widgets.CreateNumberBox(parent, maxDigits, options)
     box:SetScript("OnEnterPressed", box.ClearFocus)
     box:SetScript("OnEscapePressed", box.ClearFocus)
     box:SetScript("OnEditFocusGained", function(self)
-        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.MENU_ACCENT))
+        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
     end)
     box:SetScript("OnEditFocusLost", function(self)
-        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.BORDER))
+        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Border.DEFAULT))
     end)
     -- FeatureSection (and callers) use SetEnabled; EditBox only has Enable/Disable natively.
     function box:SetEnabled(enabled)

@@ -79,22 +79,26 @@ describe("ActionFooter", function()
         originalCreateFrame = CreateFrame
         ns = {
             Assets = {
-                Fonts = { SMALL_MUTED = "SmallMuted" },
-                FontStyles = { SmallMuted = { size = 11 } },
-                Sizes = { CONTROL_HEIGHT = 22 },
-                Spacing = { SMALL = 4, MEDIUM = 8, LARGE = 12 },
-                Colors = {
-                    DIVIDER = { r = 0.2, g = 0.2, b = 0.2, a = 1 },
-                    WARNING = { r = 1, g = 0.6, b = 0.2, a = 1 },
-                    ERROR = { r = 0.9, g = 0.2, b = 0.2, a = 1 },
-                    SUCCESS = { r = 0.3, g = 0.8, b = 0.4, a = 1 },
-                    TEXT_MUTED = { r = 0.5, g = 0.5, b = 0.5, a = 1 },
-                },
                 Icons = {
                     WARNING = "warning",
                     READY_CHECK_NOT_READY = "error",
                     READY_CHECK_READY = "success",
                     INFO = "info",
+                },
+            },
+            Theme = {
+                Fonts = { SMALL_MUTED = "SmallMuted" },
+                FontStyles = { SmallMuted = { size = 11 } },
+                Sizes = { CONTROL_HEIGHT = 22 },
+                Spacing = { SMALL = 4, MEDIUM = 8, LARGE = 12 },
+                Colors = {
+                    Border = { DEFAULT = { r = 0.2, g = 0.2, b = 0.2, a = 1 } },
+                    Status = {
+                        WARNING = { r = 1, g = 0.6, b = 0.2, a = 1 },
+                        ERROR = { r = 0.9, g = 0.2, b = 0.2, a = 1 },
+                        SUCCESS = { r = 0.3, g = 0.8, b = 0.4, a = 1 },
+                    },
+                    Text = { MUTED = { r = 0.5, g = 0.5, b = 0.5, a = 1 } },
                 },
             },
             Widgets = {},

@@ -93,7 +93,7 @@ describe("BossPanelHeader", function()
 
         ns = Loader.Load()
         L = ns.L
-        Spacing = ns.Assets.Spacing
+        Spacing = ns.Theme.Spacing
 
         CreateFrame = function(_, _, parent)
             return FakeFrame(parent)

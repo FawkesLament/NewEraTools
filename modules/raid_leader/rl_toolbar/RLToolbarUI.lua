@@ -1,6 +1,7 @@
 local _, ns = ...
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local FloatingWindow = ns.FloatingWindow
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
@@ -8,10 +9,10 @@ local Slider = ns.Slider
 local Checkbox = ns.Checkbox
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local RLToolbar = ns.Modules.Get("RLToolbar")
 
@@ -85,9 +86,9 @@ end
 
 local function AccentColor(danger)
     if danger then
-        return Colors.ERROR
+        return Colors.Status.ERROR
     end
-    return Colors.ACCENT
+    return Colors.Accent.HUD
 end
 
 ---Two diagonal strokes, so the cancel mark is geometrically centered (the × glyph is not).
@@ -125,7 +126,7 @@ local function CreateToolbarButton(parent, spec)
         RLToolbar:RunAction(spec.action)
     end)
     if spec.danger then
-        Widgets.ApplyBackdrop(button, Colors.SURFACE_RAISED, accent)
+        Widgets.ApplyBackdrop(button, Colors.Surface.RAISED, accent)
     end
     button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
     Widgets.AttachTooltip(button, "ANCHOR_TOP", function(tooltip)
@@ -143,7 +144,7 @@ local function CreateToolbarButton(parent, spec)
         CreateCloseMark(button, accent)
     elseif spec.label then
         local label = Widgets.CreateLabel(button, Fonts.OVERLAY_DIGIT, spec.label)
-        local digitStyle = Assets.FontStyles[Fonts.OVERLAY_DIGIT]
+        local digitStyle = Theme.FontStyles[Fonts.OVERLAY_DIGIT]
         label:SetFont(digitStyle.path or STANDARD_TEXT_FONT, COUNTDOWN_LABEL_SIZE, digitStyle.flags or "OUTLINE")
         -- Fill the button so LEFT-default font strings cannot sit off-center.
         label:SetJustifyH("CENTER")
@@ -214,8 +215,8 @@ function CreateToolbar()
         end,
     })
     frame:SetBackdrop(WINDOW_BACKDROP)
-    frame:SetBackdropColor(Widgets.UnpackColor(Colors.BG_TRANSLUCENT))
-    frame:SetBackdropBorderColor(Widgets.UnpackColor(Colors.BORDER_SUBTLE))
+    frame:SetBackdropColor(Widgets.UnpackColor(Colors.Overlay.BG_TRANSLUCENT))
+    frame:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Border.SUBTLE))
 
     local stack = Layout.Stack(frame, {
         paddingX = Spacing.SMALL,

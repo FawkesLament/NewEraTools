@@ -455,7 +455,7 @@ describe("CoiledAltar mechanic reminder layout", function()
         assert.equals(100, interruptHint.width)
         assert.equals(100, vulnHint.width)
         assert.equals(100, collectHint.width)
-        assert.equals(ns.Assets.Sizes.CONTROL_ROW_HEIGHT, interruptHint.height)
+        assert.equals(ns.Theme.Sizes.CONTROL_ROW_HEIGHT, interruptHint.height)
 
         local interruptBox = boxes[1]
         local vulnBox = boxes[2]
@@ -490,7 +490,7 @@ describe("CoiledAltar mechanic reminder layout", function()
         assert.equals("CENTER", vulnStart.relativePoint)
         assert.equals(scaleStart.relativePoint, vulnStart.relativePoint)
         assert.equals(scaleStart.x, vulnStart.x)
-        assert.equals(ns.Assets.Spacing.MEDIUM / 2, vulnStart.x)
+        assert.equals(ns.Theme.Spacing.MEDIUM / 2, vulnStart.x)
     end)
 
     it("keeps orb-carry phase checkboxes on the interrupt checkbox column with check-to-label clearance", function()
@@ -521,7 +521,7 @@ describe("CoiledAltar mechanic reminder layout", function()
         assert.equals(10, labelAnchor.x)
         local labelWidth = oddLabel:GetStringWidth()
         assert.same({ 0, -(labelWidth + 10), 0, 0 }, oddBox.hitRect)
-        assert.equals(ns.Assets.Sizes.CHECKBOX + 10 + labelWidth, oddGroup.width)
+        assert.equals(ns.Theme.Sizes.CHECKBOX + 10 + labelWidth, oddGroup.width)
     end)
 
     it("crops spell icons to 20px with a dark 1px edge", function()
@@ -715,13 +715,13 @@ describe("CoiledAltar mechanic reminder layout", function()
         assert.equals(10, labelAnchor.x)
         local labelWidth = firstLabel:GetStringWidth()
         assert.same({ 0, -(labelWidth + 10), 0, 0 }, firstBox.hitRect)
-        assert.equals(ns.Assets.Sizes.CHECKBOX + 10 + labelWidth, p1First.width)
+        assert.equals(ns.Theme.Sizes.CHECKBOX + 10 + labelWidth, p1First.width)
     end)
 
     it("sizes the reminder body to five compact form rows", function()
         local reminder = BuildPage()
-        local rowHeight = ns.Assets.Sizes.CONTROL_ROW_HEIGHT
-        local pad = ns.Assets.Spacing.SMALL
+        local rowHeight = ns.Theme.Sizes.CONTROL_ROW_HEIGHT
+        local pad = ns.Theme.Spacing.SMALL
         assert.equals(
             pad + rowHeight + pad + rowHeight + pad + rowHeight + pad + rowHeight + pad + rowHeight + pad,
             reminder.contentHeight

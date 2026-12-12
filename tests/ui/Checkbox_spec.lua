@@ -135,6 +135,7 @@ describe("Checkbox", function()
         end
         ns = { ADDON_NAME = Loader.ADDON_NAME, L = {}, Util = {} }
         assert(loadfile("ui/Assets.lua"))(Loader.ADDON_NAME, ns)
+        assert(loadfile("ui/Theme.lua"))(Loader.ADDON_NAME, ns)
         assert(loadfile("ui/Widgets.lua"))(Loader.ADDON_NAME, ns)
         assert(loadfile("ui/Checkbox.lua"))(Loader.ADDON_NAME, ns)
         Checkbox = ns.Checkbox
@@ -173,19 +174,19 @@ describe("Checkbox", function()
 
     it("starts unchecked with a hollow well and a hidden breaking checkmark", function()
         local box = Checkbox.Create(FakeCheckButton())
-        local Colors = ns.Assets.Colors
+        local Colors = ns.Theme.Colors
         local mark = Checkmark(box)
         local shadow = CheckmarkShadow(box)
-        local markSize = ns.Assets.Sizes.CHECKBOX * 1.45
+        local markSize = ns.Theme.Sizes.CHECKBOX * 1.45
 
-        assert.equals(ns.Assets.Sizes.CHECKBOX, box.width)
-        assert.equals(ns.Assets.Sizes.CHECKBOX, box.height)
+        assert.equals(ns.Theme.Sizes.CHECKBOX, box.width)
+        assert.equals(ns.Theme.Sizes.CHECKBOX, box.height)
         assert.is_false(box.clipsChildren)
         assert(box.checkedTexture == box.textures[2], "native checked texture should stay transparent")
         assert.equals(0, box.checkedTexture.color.a)
         assert.is_false(box:GetChecked())
-        assert.equals(Colors.SURFACE.r, box.fill.r)
-        assert.equals(Colors.BORDER.r, box.border.r)
+        assert.equals(Colors.Surface.WELL.r, box.fill.r)
+        assert.equals(Colors.Border.DEFAULT.r, box.border.r)
         assert.equals(ns.Assets.Textures.CHECKMARK, mark.texture)
         assert.equals(ns.Assets.Textures.CHECKMARK, shadow.texture)
         assert.equals(2, mark.subLevel)
@@ -201,7 +202,7 @@ describe("Checkbox", function()
         assert.equals(-1, shadow.points.CENTER.y)
         assert.equals(0, shadow.vertexColor.r)
         assert.equals(0.55, shadow.vertexColor.a)
-        assert.is_true(mark.vertexColor.r > Colors.MENU_ACCENT.r)
+        assert.is_true(mark.vertexColor.r > Colors.Accent.MENU.r)
         assert.is_false(mark.shown)
         assert.is_false(shadow.shown)
         assert.is_false(box.textures[1].shown)
@@ -210,7 +211,7 @@ describe("Checkbox", function()
 
     it("tints the well and shows the checkmark with its shadow when SetChecked", function()
         local box = Checkbox.Create(FakeCheckButton())
-        local Colors = ns.Assets.Colors
+        local Colors = ns.Theme.Colors
         local glow = 0.18
         local mark = Checkmark(box)
         local shadow = CheckmarkShadow(box)
@@ -218,9 +219,9 @@ describe("Checkbox", function()
         box:SetChecked(true)
 
         assert.is_true(box:GetChecked())
-        assert.equals(Colors.SURFACE.r * (1 - glow) + Colors.MENU_ACCENT.r * glow, box.fill.r)
+        assert.equals(Colors.Surface.WELL.r * (1 - glow) + Colors.Accent.MENU.r * glow, box.fill.r)
         assert.equals(1, box.fill.a)
-        assert.equals(Colors.MENU_ACCENT.r, box.border.r)
+        assert.equals(Colors.Accent.MENU.r, box.border.r)
         assert.equals(0.72, box.border.a)
         assert.is_true(mark.shown)
         assert.is_true(shadow.shown)
@@ -228,30 +229,30 @@ describe("Checkbox", function()
         box:SetChecked(false)
 
         assert.is_false(box:GetChecked())
-        assert.equals(Colors.SURFACE.r, box.fill.r)
-        assert.equals(Colors.BORDER.r, box.border.r)
+        assert.equals(Colors.Surface.WELL.r, box.fill.r)
+        assert.equals(Colors.Border.DEFAULT.r, box.border.r)
         assert.is_false(mark.shown)
         assert.is_false(shadow.shown)
     end)
 
     it("syncs chrome after a click toggles the native checked state", function()
         local box = Checkbox.Create(FakeCheckButton())
-        local Colors = ns.Assets.Colors
+        local Colors = ns.Theme.Colors
         local mark = Checkmark(box)
         local shadow = CheckmarkShadow(box)
 
         Click(box)
 
         assert.is_true(box:GetChecked())
-        assert.is_true(box.fill.r > Colors.SURFACE.r)
-        assert.is_true(box.fill.r < Colors.MENU_ACCENT.r)
+        assert.is_true(box.fill.r > Colors.Surface.WELL.r)
+        assert.is_true(box.fill.r < Colors.Accent.MENU.r)
         assert.is_true(mark.shown)
         assert.is_true(shadow.shown)
 
         Click(box)
 
         assert.is_false(box:GetChecked())
-        assert.equals(Colors.SURFACE.r, box.fill.r)
+        assert.equals(Colors.Surface.WELL.r, box.fill.r)
         assert.is_false(mark.shown)
         assert.is_false(shadow.shown)
     end)

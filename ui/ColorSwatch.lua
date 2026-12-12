@@ -1,9 +1,10 @@
 local _, ns = ...
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Sizes = Assets.Sizes
+local Colors = Theme.Colors
+local Sizes = Theme.Sizes
 
 local ColorSwatch = {}
 ns.ColorSwatch = ColorSwatch
@@ -11,6 +12,7 @@ ns.ColorSwatch = ColorSwatch
 -- Above MainPanel (HIGH), the layout-edit dimmer (FULLSCREEN), and edit chrome
 -- (FULLSCREEN_DIALOG) so the picker stays undimmed and in front of the settings panel.
 local PICKER_STRATA = "TOOLTIP"
+local SWATCH_SIZE = Sizes.CONTROL_HEIGHT
 local originalPickerStrata
 local restoreHooked = false
 
@@ -54,8 +56,8 @@ end
 ---@return ColorSwatch
 function ColorSwatch.Create(parent, color, onColorChanged)
     local swatch = CreateFrame("Button", nil, parent, Assets.Templates.BACKDROP) --[[@as ColorSwatch]]
-    swatch:SetSize(Sizes.COLOR_SWATCH, Sizes.COLOR_SWATCH)
-    Widgets.ApplyBackdrop(swatch, color, Colors.BORDER)
+    swatch:SetSize(SWATCH_SIZE, SWATCH_SIZE)
+    Widgets.ApplyBackdrop(swatch, color, Colors.Border.DEFAULT)
     Widgets.AddHoverHighlight(swatch)
 
     ---@type ColorRGB

@@ -3,6 +3,7 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("Ulatek")
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Checkbox = ns.Checkbox
 local ColorSwatch = ns.ColorSwatch
 local FeatureSection = ns.FeatureSection
@@ -12,10 +13,10 @@ local Slider = ns.Slider
 local Widgets = ns.Widgets
 local BossPanelHeader = ns.BossPanelHeader
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local Ulatek = ns.Modules.Get("Ulatek")
 local Map = Internals.Map
@@ -78,7 +79,7 @@ local tailLocatorPreviewButton
 local function ApplyCroppedSpellIcon(holder, texture)
     texture:SetAllPoints()
     texture:SetTexCoord(SPELL_ICON_CROP, 1 - SPELL_ICON_CROP, SPELL_ICON_CROP, 1 - SPELL_ICON_CROP)
-    local r, g, b, a = Widgets.UnpackColor(Colors.BORDER)
+    local r, g, b, a = Widgets.UnpackColor(Colors.Border.DEFAULT)
     local thickness = Sizes.BORDER
     local edges = {
         { height = thickness, p1 = "TOPLEFT", p2 = "TOPRIGHT" },
@@ -162,13 +163,13 @@ local function CreatePhaseDivider(parent, labelText)
     left:SetHeight(Sizes.BORDER)
     left:SetPoint("LEFT")
     left:SetPoint("RIGHT", label, "LEFT", -Spacing.SMALL, 0)
-    left:SetColorTexture(Widgets.UnpackColor(Colors.DIVIDER))
+    left:SetColorTexture(Widgets.UnpackColor(Colors.Border.DEFAULT))
     SnapHairline(left)
     local right = parent:CreateTexture(nil, "ARTWORK")
     right:SetHeight(Sizes.BORDER)
     right:SetPoint("LEFT", label, "RIGHT", Spacing.SMALL, 0)
     right:SetPoint("RIGHT")
-    right:SetColorTexture(Widgets.UnpackColor(Colors.DIVIDER))
+    right:SetColorTexture(Widgets.UnpackColor(Colors.Border.DEFAULT))
     SnapHairline(right)
 end
 
@@ -183,7 +184,7 @@ local function AddPickerCellTooltip(cell)
         tooltip:SetText(MARKER_NAMES[cell.marker])
         local owner = Ulatek:FindCornerWithMarker(cell.marker)
         if owner and owner ~= picker.corner then
-            tooltip:AddLine(L.ULATEK_MARKER_SWAP, Widgets.UnpackColor(Colors.TEXT_MUTED))
+            tooltip:AddLine(L.ULATEK_MARKER_SWAP, Widgets.UnpackColor(Colors.Text.MUTED))
         end
     end)
 end
@@ -218,7 +219,7 @@ local function CreatePicker()
     blocker:SetScript("OnClick", HidePicker)
     blocker:Hide()
 
-    local frame = Widgets.CreateSurface(blocker, Colors.SURFACE_RAISED, Colors.BORDER)
+    local frame = Widgets.CreateSurface(blocker, Colors.Surface.RAISED, Colors.Border.DEFAULT)
     frame:EnableMouse(true)
     blocker.frame = frame
 
@@ -243,7 +244,7 @@ local function ShowPicker(anchor, corner)
     local current = Ulatek:GetCornerMarker(corner)
     for _, cell in ipairs(picker.cells) do
         local owner = Ulatek:FindCornerWithMarker(cell.marker)
-        Widgets.ApplyBackdrop(cell, Colors.SURFACE, cell.marker == current and Colors.MENU_ACCENT or Colors.BORDER)
+        Widgets.ApplyBackdrop(cell, Colors.Surface.WELL, cell.marker == current and Colors.Accent.MENU or Colors.Border.DEFAULT)
         cell:SetAlpha((owner and owner ~= corner) and PICKER_IN_USE_ALPHA or 1)
     end
 

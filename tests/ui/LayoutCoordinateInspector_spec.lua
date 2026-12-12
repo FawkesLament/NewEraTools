@@ -257,22 +257,32 @@ describe("LayoutCoordinateInspector", function()
         end
         ns.Util.DeepCopy = DeepCopy
         ns.Assets = {
+            Glyphs = { CLOSE = "x", DECREASE = "–", INCREASE = "+" },
+            Textures = { WHITE = "white" },
+            Templates = { BACKDROP = "BackdropTemplate" },
+        }
+        ns.Theme = {
             Colors = {
-                BG = { r = 0.07, g = 0.07, b = 0.09, a = 0.95 },
-                BG_TRANSLUCENT = { r = 0, g = 0, b = 0, a = 0.6 },
-                SURFACE = { r = 0.1, g = 0.1, b = 0.1, a = 1 },
-                BORDER = { r = 0.2, g = 0.2, b = 0.2, a = 1 },
-                ACCENT = { r = 0, g = 1, b = 0, a = 1 },
-                TEXT = { r = 1, g = 1, b = 1 },
-                TEXT_MUTED = { r = 0.5, g = 0.5, b = 0.5 },
-                HOVER = { r = 1, g = 1, b = 1, a = 0.06 },
+                Surface = {
+                    WELL = { r = 0.1, g = 0.1, b = 0.1, a = 1 },
+                    HOVER = { r = 1, g = 1, b = 1, a = 0.06 },
+                },
+                Border = { DEFAULT = { r = 0.2, g = 0.2, b = 0.2, a = 1 } },
+                Accent = { HUD = { r = 0, g = 1, b = 0, a = 1 } },
+                Text = {
+                    OVERLAY = { r = 1, g = 1, b = 1 },
+                    MUTED = { r = 0.5, g = 0.5, b = 0.5 },
+                },
+                Overlay = {
+                    BG = { r = 0.07, g = 0.07, b = 0.09, a = 0.95 },
+                    BG_TRANSLUCENT = { r = 0, g = 0, b = 0, a = 0.6 },
+                },
             },
             Fonts = {
                 BODY = "Body",
                 SMALL_MUTED = "Small",
                 GLYPH = "Glyph",
             },
-            Glyphs = { CLOSE = "x", DECREASE = "–", INCREASE = "+" },
             Spacing = { TINY = 2, SMALL = 4, MEDIUM = 8, LARGE = 12 },
             Sizes = {
                 BORDER = 1,
@@ -282,15 +292,9 @@ describe("LayoutCoordinateInspector", function()
                 CONTROL_HEIGHT = 22,
                 CONTROL_ROW_HEIGHT = 30,
                 INPUT_HEIGHT = 24,
-                INPUT_DIGIT_WIDTH = 8,
-                INPUT_TEXT_PADDING = 16,
                 BUTTON_MIN_WIDTH = 64,
                 BUTTON_TEXT_PADDING = 20,
-                LAYOUT_INSPECTOR_WIDTH = 240,
-                LAYOUT_INSPECTOR_OFFSET_DIGITS = 5,
             },
-            Textures = { WHITE = "white" },
-            Templates = { BACKDROP = "BackdropTemplate" },
         }
 
         ns.Widgets = {

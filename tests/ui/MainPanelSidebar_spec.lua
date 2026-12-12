@@ -250,6 +250,7 @@ describe("MainPanel sidebar", function()
     local function LoadMainPanel(initialSaved)
         ns = Loader.Load()
         assert(loadfile("ui/Assets.lua"))(Loader.ADDON_NAME, ns)
+        assert(loadfile("ui/Theme.lua"))(Loader.ADDON_NAME, ns)
         assert(loadfile("ui/Layout.lua"))(Loader.ADDON_NAME, ns)
 
         ns.Widgets = {

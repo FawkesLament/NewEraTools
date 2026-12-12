@@ -1,12 +1,13 @@
 local _, ns = ...
 local Assets = ns.Assets
+local Theme = ns.Theme
 local L = ns.L
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local Dropdown = {}
 ns.Dropdown = Dropdown
@@ -14,6 +15,12 @@ ns.Dropdown = Dropdown
 local DISABLED_ALPHA = 0.4
 -- Flatter down-chevron for dropdown triggers (wider tip angle than the expand-button chevron).
 local DROPDOWN_CARET = { { 1, 3 }, { 5, 5 }, { 9, 3 } }
+local CARET_SIZE = 10
+local CARET_THICKNESS = 2
+-- Left text inset plus room for the caret on the right.
+local TEXT_PADDING = 28
+-- Visible rows before the popup scrolls on its own (keeps LSM lists usable).
+local MAX_VISIBLE_ROWS = 8
 -- Above MainPanel (HIGH) and layout-edit chrome (FULLSCREEN_DIALOG) so popups are never covered.
 local DROPDOWN_MENU_STRATA = "TOOLTIP"
 
@@ -92,7 +99,7 @@ function Dropdown.Create(parent, items, onSelect)
             maxTextWidth = math.max(maxTextWidth, measure:GetStringWidth())
         end
         if autoWidth then
-            local width = math.max(maxTextWidth + Sizes.DROPDOWN_TEXT_PADDING, Sizes.DROPDOWN_MIN_WIDTH)
+            local width = math.max(maxTextWidth + TEXT_PADDING, Sizes.DROPDOWN_MIN_WIDTH)
             dropdown:SetSize(width, Sizes.CONTROL_HEIGHT)
         else
             dropdown:SetHeight(Sizes.CONTROL_HEIGHT)
@@ -122,13 +129,13 @@ function Dropdown.Create(parent, items, onSelect)
 
         local optionHeight = Sizes.CONTROL_HEIGHT
         local contentHeight = math.max(#currentItems, 1) * optionHeight
-        local viewHeight = math.min(contentHeight, Sizes.DROPDOWN_MAX_VISIBLE * optionHeight)
+        local viewHeight = math.min(contentHeight, MAX_VISIBLE_ROWS * optionHeight)
         local needsScroll = contentHeight > viewHeight
         local scrollGutter = needsScroll and (Sizes.SCROLL_BAR_WIDTH + Spacing.SMALL) or 0
         local options = {}
 
         -- Height only: width is locked to the trigger via TOPLEFT+TOPRIGHT in ToggleMenu.
-        menu = Widgets.CreateSurface(UIParent, Colors.SURFACE_RAISED, Colors.BORDER)
+        menu = Widgets.CreateSurface(UIParent, Colors.Surface.RAISED, Colors.Border.DEFAULT)
         menu:SetFrameStrata(DROPDOWN_MENU_STRATA)
         menu:SetFrameLevel(catcher:GetFrameLevel() + 1)
         menu:SetHeight(viewHeight + 2 * Sizes.BORDER)
@@ -235,18 +242,18 @@ function Dropdown.Create(parent, items, onSelect)
 
     -- Line-drawn caret (locale fonts often lack wide-angle Unicode glyphs like ⌵).
     local caret = CreateFrame("Frame", nil, trigger)
-    caret:SetSize(Sizes.DROPDOWN_CARET, Sizes.DROPDOWN_CARET)
+    caret:SetSize(CARET_SIZE, CARET_SIZE)
     caret:SetPoint("RIGHT", -Spacing.MEDIUM, 0)
     local caretTip = DROPDOWN_CARET[2]
     for index = 1, 2 do
         local stroke = caret:CreateLine(nil, "ARTWORK")
-        stroke:SetThickness(Sizes.DROPDOWN_CARET_THICKNESS)
-        stroke:SetColorTexture(Widgets.UnpackColor(Colors.TEXT_MUTED))
+        stroke:SetThickness(CARET_THICKNESS)
+        stroke:SetColorTexture(Widgets.UnpackColor(Colors.Text.MUTED))
         stroke:SetSnapToPixelGrid(false)
         stroke:SetTexelSnappingBias(0)
         local outer = DROPDOWN_CARET[index == 1 and 1 or 3]
         local dx, dy = caretTip[1] - outer[1], caretTip[2] - outer[2]
-        local extend = Sizes.DROPDOWN_CARET_THICKNESS / 2 / math.sqrt(dx * dx + dy * dy)
+        local extend = CARET_THICKNESS / 2 / math.sqrt(dx * dx + dy * dy)
         stroke:SetStartPoint("TOPLEFT", caret, outer[1], -outer[2])
         stroke:SetEndPoint("TOPLEFT", caret, caretTip[1] + dx * extend, -(caretTip[2] + dy * extend))
     end

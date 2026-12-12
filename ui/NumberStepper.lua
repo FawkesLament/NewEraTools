@@ -1,11 +1,13 @@
 local _, ns = ...
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Util = ns.Util
 local Widgets = ns.Widgets
 
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local NumberStepper = {}
 ns.NumberStepper = NumberStepper
@@ -38,22 +40,21 @@ function NumberStepper.Create(parent, minValue, maxValue, step, onValueChanged)
         return tostring(math.floor(value + 0.5))
     end
 
-    local decrease = Widgets.CreateFlatButton(stepper, "secondary", function()
-        stepper:Commit(current - step)
-    end)
-    decrease:SetText(Assets.Glyphs.DECREASE)
-    decrease:SetNormalFontObject(Fonts.STEPPER)
-    decrease:SetDisabledFontObject(Fonts.STEPPER)
-    decrease:SetSize(Sizes.INPUT_HEIGHT, Sizes.INPUT_HEIGHT)
+    local function CreateStepButton(glyph, delta)
+        local button = Widgets.CreateFlatButton(stepper, "secondary", function()
+            stepper:Commit(current + delta)
+        end)
+        local label = Widgets.CreateLabel(button, Fonts.GLYPH, glyph)
+        label:SetPoint("CENTER")
+        label:SetTextColor(Widgets.UnpackColor(Colors.Text.HEADING))
+        button:SetSize(Sizes.INPUT_HEIGHT, Sizes.INPUT_HEIGHT)
+        return button
+    end
+
+    local decrease = CreateStepButton(Assets.Glyphs.DECREASE, -step)
     decrease:SetPoint("LEFT")
 
-    local increase = Widgets.CreateFlatButton(stepper, "secondary", function()
-        stepper:Commit(current + step)
-    end)
-    increase:SetText(Assets.Glyphs.INCREASE)
-    increase:SetNormalFontObject(Fonts.STEPPER)
-    increase:SetDisabledFontObject(Fonts.STEPPER)
-    increase:SetSize(Sizes.INPUT_HEIGHT, Sizes.INPUT_HEIGHT)
+    local increase = CreateStepButton(Assets.Glyphs.INCREASE, step)
 
     box:SetPoint("LEFT", decrease, "RIGHT", Spacing.TINY, 0)
     increase:SetPoint("LEFT", box, "RIGHT", Spacing.TINY, 0)

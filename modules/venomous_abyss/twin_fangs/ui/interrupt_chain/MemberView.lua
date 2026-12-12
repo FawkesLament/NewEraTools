@@ -1,14 +1,14 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("TwinFangs")
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 local Unit = ns.Api.Unit
 
 local Chain = Internals.InterruptChain
@@ -26,7 +26,7 @@ local lastNotifiedHeight
 ---@param classFile string|nil
 ---@return { r: number, g: number, b: number }
 local function ClassColor(classFile)
-    return Unit.GetClassColor(classFile) or Colors.TEXT
+    return Unit.GetClassColor(classFile) or Colors.Text.OVERLAY
 end
 
 ---@return RaidMember[]
@@ -177,7 +177,7 @@ end
 ---@param onHeightChanged fun(height: number)
 ---@return number
 function MemberView.Mount(host, onHeightChanged)
-    local panel = Widgets.CreateSurface(host, Colors.SURFACE, Colors.BORDER)
+    local panel = Widgets.CreateSurface(host, Colors.Surface.WELL, Colors.Border.DEFAULT)
 
     local stack = Layout.Stack(panel, {
         paddingX = Spacing.XLARGE,

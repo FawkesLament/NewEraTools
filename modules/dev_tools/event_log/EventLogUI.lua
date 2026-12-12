@@ -1,14 +1,14 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("EventLog")
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local Slider = ns.Slider
 local Widgets = ns.Widgets
 
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local EventLog = ns.Modules.Get("EventLog")
 

@@ -251,7 +251,7 @@ end
 ---@param label FontString
 ---@param slider SliderControl
 function Layout.PlaceSlider(row, label, slider)
-    local Spacing = ns.Assets.Spacing
+    local Spacing = ns.Theme.Spacing
     label:SetJustifyH("LEFT")
     label:ClearAllPoints()
     label:SetPoint("LEFT", row, "LEFT")

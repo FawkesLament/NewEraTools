@@ -314,13 +314,18 @@ describe("LayoutEditor", function()
                 end,
             },
             Assets = {
+                Textures = { WHITE = "white" },
+                Templates = { BACKDROP = "BackdropTemplate" },
+            },
+            Theme = {
+                WithAlpha = function(c, a)
+                    return { r = c.r, g = c.g, b = c.b, a = a }
+                end,
                 Colors = {
-                    BG = { r = 0, g = 0, b = 0, a = 1 },
-                    ACCENT = { r = 0, g = 1, b = 0, a = 1 },
-                    LAYOUT_EDIT_OUTLINE = { r = 0, g = 1, b = 0, a = 0.5 },
-                    LAYOUT_EDIT_OUTLINE_SELECTED = { r = 0, g = 1, b = 0, a = 1 },
-                    LAYOUT_EDIT_LABEL = { r = 0, g = 1, b = 0, a = 1 },
-                    LAYOUT_EDIT_DIMMER = { r = 0, g = 0, b = 0, a = 0.55 },
+                    Accent = { HUD = { r = 0, g = 1, b = 0, a = 1 } },
+                    Overlay = {
+                        BG = { r = 0, g = 0, b = 0, a = 1 },
+                    },
                 },
                 Fonts = { SMALL_MUTED = "Font", BODY = "Body", LAYOUT_EDIT_DONE = "LayoutEditDone" },
                 Spacing = { TINY = 2, SMALL = 4, LARGE = 12, XLARGE = 16, MEDIUM = 8 },
@@ -332,14 +337,7 @@ describe("LayoutEditor", function()
                     CLOSE_BUTTON = 22,
                     FLOATING_HEADER_PAD = 12,
                     FLOATING_HEADER_HEIGHT = 46,
-                    LAYOUT_EDIT_DONE_HEIGHT = 36,
-                    LAYOUT_EDIT_DONE_MIN_WIDTH = 120,
-                    LAYOUT_EDIT_DONE_TEXT_PADDING = 36,
-                    LAYOUT_EDIT_OUTLINE_EDGE = 1,
-                    LAYOUT_EDIT_OUTLINE_EDGE_SELECTED = 2,
                 },
-                Textures = { WHITE = "white" },
-                Templates = { BACKDROP = "BackdropTemplate" },
             },
         }
 

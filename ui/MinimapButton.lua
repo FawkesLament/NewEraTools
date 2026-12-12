@@ -1,6 +1,7 @@
 local _, ns = ...
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Widgets = ns.Widgets
 
 local MinimapButton = ns.Modules.New("MinimapButton", {
@@ -66,8 +67,8 @@ local function CreateButton()
 
     Widgets.AttachTooltip(button, "ANCHOR_LEFT", function(tooltip)
         tooltip:AddLine(ns.ADDON_NAME)
-        tooltip:AddLine(L.MINIMAP_TOOLTIP_CLICK, Widgets.UnpackColor(Assets.Colors.TEXT))
-        tooltip:AddLine(L.MINIMAP_TOOLTIP_DRAG, Widgets.UnpackColor(Assets.Colors.TEXT))
+        tooltip:AddLine(L.MINIMAP_TOOLTIP_CLICK, Widgets.UnpackColor(Theme.Colors.Text.OVERLAY))
+        tooltip:AddLine(L.MINIMAP_TOOLTIP_DRAG, Widgets.UnpackColor(Theme.Colors.Text.OVERLAY))
     end)
 
     UpdatePosition()

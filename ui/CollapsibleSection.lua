@@ -1,12 +1,13 @@
 local _, ns = ...
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 -- Diameter of the circular count badge; grows with the label so two-digit counts stay round.
 local BADGE_SIZE = 16
@@ -90,7 +91,7 @@ function CollapsibleSection.Create(stack, options)
     badge:Hide()
     local badgeFill = badge:CreateTexture(nil, "BACKGROUND")
     badgeFill:SetAllPoints()
-    badgeFill:SetColorTexture(Widgets.UnpackColor(Colors.SURFACE_RAISED))
+    badgeFill:SetColorTexture(Widgets.UnpackColor(Colors.Surface.RAISED))
     local badgeMask = badge:CreateMaskTexture()
     badgeMask:SetAllPoints()
     badgeMask:SetTexture(Assets.Textures.CIRCLE_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")

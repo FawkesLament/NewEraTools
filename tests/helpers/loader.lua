@@ -68,6 +68,7 @@ local function IsSkipped(path)
     -- Pure data / helpers (no frames); logic modules may use them under test.
     if
         path == "ui/Assets.lua"
+        or path == "ui/Theme.lua"
         or path == "ui/Position.lua"
         or path == "ui/Color.lua"
         or path == "ui/callout/CalloutAnchor.lua"

@@ -135,7 +135,7 @@ describe("CoiledAltar nameplate interrupt indicators", function()
         assert.is_nil(views.nameplate1.nameColor)
         assert.equals("点名远程", views.nameplate2.name)
         assert.is_nil(views.nameplate2.classFile)
-        assert.equals(ns.Assets.Colors.TEXT_GOLD, views.nameplate2.nameColor)
+        assert.equals(ns.Theme.Colors.Text.GOLD, views.nameplate2.nameColor)
     end)
 
     it("uses the reversed melee/ranged assignment when the second member is melee", function()

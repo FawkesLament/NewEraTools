@@ -2,11 +2,12 @@
 local _, ns = ...
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Spacing = Theme.Spacing
 
 local ACCENT_WIDTH = 2
 local CARD_HEADER = 18
@@ -120,11 +121,11 @@ end
 ---@return Frame
 local function CreateAssignmentCard(parent)
     local card = CreateFrame("Frame", nil, parent, Assets.Templates.BACKDROP)
-    Widgets.ApplyBackdrop(card, Colors.SURFACE_RAISED, Colors.BORDER)
-    card.accent = AddAccentBar(card, Colors.ACCENT)
+    Widgets.ApplyBackdrop(card, Colors.Surface.RAISED, Colors.Border.DEFAULT)
+    card.accent = AddAccentBar(card, Colors.Accent.HUD)
 
     local title = Widgets.CreateLabel(card, Fonts.BODY)
-    title:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
+    title:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
     title:SetJustifyH("LEFT")
     title:SetJustifyV("MIDDLE")
     title:SetHeight(CARD_HEADER)
@@ -236,7 +237,7 @@ end
 ---@param chain InterruptChainViewChain
 ---@param youText string
 local function RefreshAssignmentCard(card, chain, youText)
-    local accent = chain.accent or Colors.ACCENT
+    local accent = chain.accent or Colors.Accent.HUD
     card.accent:SetColorTexture(accent.r, accent.g, accent.b, ACCENT_ALPHA)
     card.title:SetText(chain.title or "")
 
@@ -256,7 +257,7 @@ local function RefreshAssignmentCard(card, chain, youText)
             local isYou = entry.highlight == true
             local color = entry.color
             if not color then
-                color = isYou and accent or Colors.TEXT
+                color = isYou and accent or Colors.Text.OVERLAY
             end
             row.number:SetText(tostring(entry.slot or ""))
             row.number:SetTextColor(Widgets.UnpackColor(accent))
@@ -282,7 +283,7 @@ local function RefreshAssignmentCard(card, chain, youText)
         if chain.footerHighlight then
             card.backup:SetTextColor(Widgets.UnpackColor(accent))
         else
-            card.backup:SetTextColor(Widgets.UnpackColor(Colors.TEXT_MUTED))
+            card.backup:SetTextColor(Widgets.UnpackColor(Colors.Text.MUTED))
         end
         ApplyYouHighlight(card.backupRow, accent, chain.footerHighlight == true, youText)
         card.backupRow:Show()

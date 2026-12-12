@@ -313,7 +313,7 @@ describe("CalloutMessage", function()
         messageLabel = nil
         timerLabel = nil
         ns = {
-            Assets = {
+            Theme = {
                 Fonts = { CALLOUT = "Callout" },
                 FontStyles = {
                     Callout = {

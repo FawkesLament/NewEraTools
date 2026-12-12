@@ -2,6 +2,7 @@ local _, ns = ...
 local L = ns.L
 local ActionFooter = ns.ActionFooter
 local Assets = ns.Assets
+local Theme = ns.Theme
 local CollapsibleSection = ns.CollapsibleSection
 local Layout = ns.Layout
 local NumberStepper = ns.NumberStepper
@@ -9,16 +10,17 @@ local Checkbox = ns.Checkbox
 local Widgets = ns.Widgets
 local Unit = ns.Api.Unit
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local RaidLottery = ns.Modules.Get("RaidLottery")
 
 local COLUMN_WIDTH = 120
 local GRID_ROW_HEIGHT = 20
-local NAME_WIDTH = COLUMN_WIDTH - Sizes.CHECKBOX - Sizes.ROLE_ICON - 3 * Spacing.SMALL
+local ROLE_ICON_SIZE = 14
+local NAME_WIDTH = COLUMN_WIDTH - Sizes.CHECKBOX - ROLE_ICON_SIZE - 3 * Spacing.SMALL
 local ROW_PAD_Y = (GRID_ROW_HEIGHT - Sizes.CHECKBOX) / 2
 local ELLIPSIS = "…"
 
@@ -89,7 +91,7 @@ local function CreateMemberCheckbox(index)
     box:SetHitRectInsets(0, -(COLUMN_WIDTH - Sizes.CHECKBOX), -ROW_PAD_Y, -ROW_PAD_Y)
 
     local roleIcon = box:CreateTexture(nil, "ARTWORK")
-    roleIcon:SetSize(Sizes.ROLE_ICON, Sizes.ROLE_ICON)
+    roleIcon:SetSize(ROLE_ICON_SIZE, ROLE_ICON_SIZE)
     roleIcon:SetPoint("LEFT", box, "RIGHT", Spacing.SMALL, 0)
     box.roleIcon = roleIcon
 
@@ -137,7 +139,7 @@ local function PopulateGrid(members)
         local box = ui.checkboxes[index] or CreateMemberCheckbox(index)
         box.member = member
         SetTruncatedText(box.label, member.name, NAME_WIDTH)
-        box.label:SetTextColor(Widgets.UnpackColor(Unit.GetClassColor(member.classFile) or Colors.TEXT))
+        box.label:SetTextColor(Widgets.UnpackColor(Unit.GetClassColor(member.classFile) or Colors.Text.OVERLAY))
 
         local roleAtlas = Assets.ROLE_ATLASES[member.role]
         if roleAtlas then

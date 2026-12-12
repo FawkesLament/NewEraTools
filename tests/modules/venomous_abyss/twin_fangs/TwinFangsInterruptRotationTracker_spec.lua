@@ -608,7 +608,7 @@ describe("TwinFangs InterruptRotationTracker", function()
         assert.equals(hud, backup.anchor[2])
         assert.equals("LEFT", backup.anchor[1])
         assert.equals("RIGHT", backup.anchor[3])
-        assert.equals(ns.Assets.Spacing.SMALL, backup.anchor[4])
+        assert.equals(ns.Theme.Spacing.SMALL, backup.anchor[4])
         assert.same({ 1 }, hud:GetState().myIndices)
         assert.equals(L.TWIN_FANGS_INTERRUPT_STATUS_BACKUP, backup:GetState().label)
 

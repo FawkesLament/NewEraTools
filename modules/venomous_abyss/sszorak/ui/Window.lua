@@ -1,13 +1,13 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("Sszorak")
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local Combat = ns.Api.Combat
 local FloatingWindow = ns.FloatingWindow
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
 
-local Spacing = Assets.Spacing
+local Spacing = Theme.Spacing
 
 local Sszorak = ns.Modules.Get("Sszorak")
 local Map = Internals.Map

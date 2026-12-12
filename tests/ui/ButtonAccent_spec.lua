@@ -166,6 +166,7 @@ describe("Accent button", function()
         end
         ns = { ADDON_NAME = Loader.ADDON_NAME, L = {}, Util = {} }
         assert(loadfile("ui/Assets.lua"))(Loader.ADDON_NAME, ns)
+        assert(loadfile("ui/Theme.lua"))(Loader.ADDON_NAME, ns)
         assert(loadfile("ui/Widgets.lua"))(Loader.ADDON_NAME, ns)
         Widgets = ns.Widgets
     end)
@@ -179,24 +180,24 @@ describe("Accent button", function()
     it("keeps a solid primary fill and fades it when disabled", function()
         local button = Widgets.CreateButton(FakeButton(), "Draw", function() end, "primary")
 
-        assert.equals(ns.Assets.Colors.MENU_ACCENT.r, button.fill.r)
-        assert.equals(ns.Assets.Colors.MENU_ACCENT.g, button.fill.g)
+        assert.equals(ns.Theme.Colors.Accent.MENU.r, button.fill.r)
+        assert.equals(ns.Theme.Colors.Accent.MENU.g, button.fill.g)
         button:SetEnabled(false)
         assert.equals(0.4, button.alpha)
-        assert.equals(ns.Assets.Colors.MENU_ACCENT.r, button.fill.r)
+        assert.equals(ns.Theme.Colors.Accent.MENU.r, button.fill.r)
     end)
 
     it("uses a turquoise edge, shows a wash while pressed, and turns neutral when disabled", function()
         local button = Widgets.CreateButton(FakeButton(), "Draw", function() end, "accent")
-        local accent = ns.Assets.Colors.MENU_ACCENT
+        local accent = ns.Theme.Colors.Accent.MENU
 
-        assert.equals(ns.Assets.Colors.SURFACE_RAISED.r, button.fill.r)
+        assert.equals(ns.Theme.Colors.Surface.RAISED.r, button.fill.r)
         assert.equals(accent.r, button.border.r)
         assert.equals(accent.g, button.border.g)
-        assert.equals(ns.Assets.Fonts.SUBTITLE, button.normalFont)
+        assert.equals(ns.Theme.Fonts.SUBTITLE, button.normalFont)
         assert.equals(1, button.alpha)
-        assert.is_true(button.width >= ns.Assets.Sizes.BUTTON_MIN_WIDTH)
-        assert.equals(ns.Assets.Sizes.CONTROL_HEIGHT, button.height)
+        assert.is_true(button.width >= ns.Theme.Sizes.BUTTON_MIN_WIDTH)
+        assert.equals(ns.Theme.Sizes.CONTROL_HEIGHT, button.height)
 
         button.hooks.OnMouseDown(button)
         local wash
@@ -212,9 +213,9 @@ describe("Accent button", function()
 
         button:SetEnabled(false)
         assert.equals(1, button.alpha)
-        assert.equals(ns.Assets.Colors.SURFACE.r, button.fill.r)
-        assert.equals(ns.Assets.Colors.BORDER.r, button.border.r)
-        assert.equals(ns.Assets.Fonts.MUTED, button.normalFont)
+        assert.equals(ns.Theme.Colors.Surface.WELL.r, button.fill.r)
+        assert.equals(ns.Theme.Colors.Border.DEFAULT.r, button.border.r)
+        assert.equals(ns.Theme.Fonts.MUTED, button.normalFont)
         assert.is_false(wash.shown)
     end)
 
@@ -238,12 +239,14 @@ describe("Accent button", function()
         local thumb = created[2]
         local allSegment = created[3]
         local healerSegment = created[4]
-        local inset = ns.Assets.Sizes.TOGGLE_THUMB_INSET
+        local inset = ns.Theme.Spacing.TINY
 
-        assert.equals(ns.Assets.Colors.TOGGLE_TRACK_OFF.r, track.textures[1].color.r)
-        assert.equals(ns.Assets.Colors.TOGGLE_TRACK_OFF_BORDER.r, track.textures[2].color.r)
-        assert.equals(ns.Assets.Colors.SEGMENT_THUMB_BG.r, thumb.textures[1].color.r)
-        assert.equals(ns.Assets.Colors.SEGMENT_THUMB_BORDER.r, thumb.textures[2].color.r)
+        local expectedThumbBg = ns.Theme.Mix(ns.Theme.Colors.Surface.CARD, ns.Theme.Colors.Text.PRIMARY, 0.10)
+        local expectedThumbBorder = ns.Theme.Mix(ns.Theme.Colors.Border.CARD, ns.Theme.Colors.Text.PRIMARY, 0.12)
+        assert.equals(ns.Theme.Colors.Surface.TITLE_BAR.r, track.textures[1].color.r)
+        assert.equals(ns.Theme.Colors.Border.WINDOW.r, track.textures[2].color.r)
+        assert.equals(expectedThumbBg.r, thumb.textures[1].color.r)
+        assert.equals(expectedThumbBorder.r, thumb.textures[2].color.r)
         assert.is_false(thumb.shown)
 
         control:SetSelected("healer")
@@ -251,9 +254,9 @@ describe("Accent button", function()
         assert.is_true(thumb.shown)
         assert.equals(healerSegment, thumb.points.TOPLEFT.relativeTo)
         assert.equals(healerSegment, thumb.points.BOTTOMRIGHT.relativeTo)
-        assert.equals(ns.Assets.Colors.TEXT_PRIMARY.r, healerSegment.label.color.r)
-        assert.equals(ns.Assets.Colors.TEXT_BODY.r, allSegment.label.color.r)
-        assert.equals(ns.Assets.Sizes.CONTROL_HEIGHT - inset * 2, healerSegment.height)
+        assert.equals(ns.Theme.Colors.Text.PRIMARY.r, healerSegment.label.color.r)
+        assert.equals(ns.Theme.Colors.Text.BODY.r, allSegment.label.color.r)
+        assert.equals(ns.Theme.Sizes.CONTROL_HEIGHT - inset * 2, healerSegment.height)
         assert.equals(2 * healerSegment.width + inset * 2, track.width)
 
         control:SetEnabled(false)
@@ -265,8 +268,8 @@ describe("Accent button", function()
 
         control:SetEnabled(true)
         assert.is_true(control:IsEnabled())
-        assert.equals(ns.Assets.Colors.TEXT_PRIMARY.r, healerSegment.label.color.r)
-        assert.equals(ns.Assets.Colors.TEXT_BODY.r, allSegment.label.color.r)
+        assert.equals(ns.Theme.Colors.Text.PRIMARY.r, healerSegment.label.color.r)
+        assert.equals(ns.Theme.Colors.Text.BODY.r, allSegment.label.color.r)
 
         allSegment.scripts.OnClick()
         assert.equals("all", last)
@@ -279,12 +282,12 @@ describe("Accent button", function()
         local toggle = Widgets.CreateToggleSwitch(FakeButton(), function(value)
             last = value
         end)
-        local inset = ns.Assets.Sizes.TOGGLE_THUMB_INSET
+        local inset = ns.Theme.Spacing.TINY
 
-        assert.equals(ns.Assets.Sizes.TOGGLE_WIDTH, toggle.width)
-        assert.equals(ns.Assets.Sizes.TOGGLE_HEIGHT, toggle.height)
+        assert.equals(40, toggle.width)
+        assert.equals(20, toggle.height)
         assert.is_false(toggle:IsChecked())
-        assert.equals(ns.Assets.Colors.TOGGLE_TRACK_OFF.r, toggle.textures[1].color.r)
+        assert.equals(ns.Theme.Colors.Surface.TITLE_BAR.r, toggle.textures[1].color.r)
         assert.equals("LEFT", toggle.textures[6].points.LEFT.relativePoint)
         assert.equals(inset, toggle.textures[6].points.LEFT.x)
 
@@ -294,7 +297,7 @@ describe("Accent button", function()
 
         toggle:SetChecked(true)
         assert.is_true(toggle:IsChecked())
-        assert.equals(ns.Assets.Colors.MENU_ACCENT.r, toggle.textures[1].color.r)
+        assert.equals(ns.Theme.Colors.Accent.MENU.r, toggle.textures[1].color.r)
         assert.equals("RIGHT", toggle.textures[6].points.RIGHT.relativePoint)
         assert.equals(-inset, toggle.textures[6].points.RIGHT.x)
 
@@ -309,13 +312,13 @@ describe("Accent button", function()
         local button = Widgets.CreateButton(FakeButton(), "Add Aura", function() end, "accent", "+")
 
         assert.equals("+", button.accentGlyph.text)
-        assert.equals(ns.Assets.Colors.MENU_ACCENT.r, button.accentGlyph.color.r)
+        assert.equals(ns.Theme.Colors.Accent.MENU.r, button.accentGlyph.color.r)
         assert.equals("Add Aura", button.accentCaption.text)
-        assert.is_true(button.width > ns.Assets.Sizes.BUTTON_MIN_WIDTH)
+        assert.is_true(button.width > ns.Theme.Sizes.BUTTON_MIN_WIDTH)
 
         button:SetEnabled(false)
 
-        assert.equals(ns.Assets.Colors.TEXT_MUTED.r, button.accentGlyph.color.r)
-        assert.equals(ns.Assets.Colors.TEXT_MUTED.r, button.accentCaption.color.r)
+        assert.equals(ns.Theme.Colors.Text.MUTED.r, button.accentGlyph.color.r)
+        assert.equals(ns.Theme.Colors.Text.MUTED.r, button.accentCaption.color.r)
     end)
 end)

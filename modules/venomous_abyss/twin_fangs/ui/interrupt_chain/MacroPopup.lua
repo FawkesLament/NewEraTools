@@ -2,21 +2,22 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("TwinFangs")
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local FloatingWindow = ns.FloatingWindow
 local Layout = ns.Layout
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local WINDOW_WIDTH = 420
 local HEADER_GAP = Spacing.XLARGE
 local DESC_GAP = Spacing.LARGE
 local HEADER_OFFSET = Sizes.FLOATING_HEADER_HEIGHT + HEADER_GAP
 -- Two lines so the English hint can wrap.
-local DESC_HEIGHT = Assets.FontStyles[Fonts.MUTED].size * 2 + Spacing.TINY
+local DESC_HEIGHT = Theme.FontStyles[Fonts.MUTED].size * 2 + Spacing.TINY
 local WINDOW_HEIGHT = 200 + 2 * Sizes.FLOATING_HEADER_PAD
 local TEXT_INSET = Spacing.SMALL
 local SCROLL_GUTTER = Sizes.SCROLL_BAR_WIDTH + Spacing.SMALL
@@ -100,7 +101,7 @@ local function ApplyText(text)
     local textHeight = measure:GetStringHeight()
     if not textHeight or textHeight < 1 then
         local _, fontSize = box:GetFont()
-        textHeight = LineCount(payloadText) * (fontSize or Assets.FontStyles[Fonts.SUBTITLE].size)
+        textHeight = LineCount(payloadText) * (fontSize or Theme.FontStyles[Fonts.SUBTITLE].size)
     end
     box:SetHeight(math.max(textHeight + TEXT_INSET * 2, scroll:GetHeight()))
     box:SetText(payloadText)
@@ -114,7 +115,7 @@ local function Ensure()
     Widgets.EnsureFonts()
     window = FloatingWindow.Create({
         name = ns.ADDON_NAME .. "TwinFangsMacro",
-        fill = Colors.BG,
+        fill = Colors.Overlay.BG,
         scale = MainPanelScale(),
         closable = true,
         onClose = function()
@@ -163,7 +164,7 @@ local function Ensure()
     box:SetMultiLine(true)
     box:SetAutoFocus(false)
     box:SetFontObject(Fonts.SUBTITLE)
-    box:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
+    box:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
     box:SetTextInsets(TEXT_INSET, TEXT_INSET, TEXT_INSET, TEXT_INSET)
     box:SetMaxLetters(0)
     scroll:SetScrollChild(box)

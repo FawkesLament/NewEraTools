@@ -1,10 +1,11 @@
 -- Settings-panel checkbox: muted well, handwritten checkmark, and FeatureSection enable gating.
 local _, ns = ...
 local Assets = ns.Assets
+local Theme = ns.Theme
 local Widgets = ns.Widgets
 
-local Colors = Assets.Colors
-local Sizes = Assets.Sizes
+local Colors = Theme.Colors
+local Sizes = Theme.Sizes
 
 local Checkbox = {}
 ns.Checkbox = Checkbox
@@ -47,11 +48,11 @@ function Checkbox.Create(parent)
     local box = CreateFrame("CheckButton", nil, parent, Assets.Templates.BACKDROP)
     box:SetSize(Sizes.CHECKBOX, Sizes.CHECKBOX)
     box:SetClipsChildren(false)
-    Widgets.ApplyBackdrop(box, Colors.SURFACE, Colors.BORDER)
+    Widgets.ApplyBackdrop(box, Colors.Surface.WELL, Colors.Border.DEFAULT)
     -- ARTWORK stays under the OVERLAY checkmark; HIGHLIGHT would wash the mark.
     local hover = box:CreateTexture(nil, "ARTWORK")
     hover:SetAllPoints()
-    hover:SetColorTexture(Widgets.UnpackColor(Colors.HOVER))
+    hover:SetColorTexture(Widgets.UnpackColor(Colors.Surface.HOVER))
     hover:Hide()
     -- SetCheckedTexture requires an asset; a fully transparent texture suppresses the default tick.
     local nativeChecked = box:CreateTexture(nil, "ARTWORK")
@@ -60,7 +61,7 @@ function Checkbox.Create(parent)
     box:SetCheckedTexture(nativeChecked)
 
     local markSize = Sizes.CHECKBOX * CHECKMARK_SCALE
-    local checkColor = LiftTowardWhite(Colors.MENU_ACCENT, CHECKMARK_LIFT)
+    local checkColor = LiftTowardWhite(Colors.Accent.MENU, CHECKMARK_LIFT)
     local checkmark = box:CreateTexture(nil, "OVERLAY", nil, 2)
     checkmark:SetTexture(Assets.Textures.CHECKMARK)
     checkmark:SetVertexColor(Widgets.UnpackColor(checkColor))
@@ -74,8 +75,8 @@ function Checkbox.Create(parent)
     checkmarkShadow:SetPoint("CENTER", checkmark, "CENTER", 1, -1)
 
     local hovered = false
-    local checkedFill = OverlayColor(Colors.SURFACE, Colors.MENU_ACCENT, CHECKBOX_GLOW_ALPHA)
-    local checkedBorder = ColorWithAlpha(Colors.MENU_ACCENT, CHECKBOX_BORDER_ALPHA)
+    local checkedFill = OverlayColor(Colors.Surface.WELL, Colors.Accent.MENU, CHECKBOX_GLOW_ALPHA)
+    local checkedBorder = ColorWithAlpha(Colors.Accent.MENU, CHECKBOX_BORDER_ALPHA)
 
     local function UpdateVisuals()
         if box:GetChecked() then
@@ -83,7 +84,7 @@ function Checkbox.Create(parent)
             checkmark:Show()
             checkmarkShadow:Show()
         else
-            Widgets.ApplyBackdrop(box, Colors.SURFACE, Colors.BORDER)
+            Widgets.ApplyBackdrop(box, Colors.Surface.WELL, Colors.Border.DEFAULT)
             checkmark:Hide()
             checkmarkShadow:Hide()
         end

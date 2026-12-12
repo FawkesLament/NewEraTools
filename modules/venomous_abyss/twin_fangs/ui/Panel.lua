@@ -1,7 +1,7 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("TwinFangs")
 local L = ns.L
-local Assets = ns.Assets
+local Theme = ns.Theme
 local CollapsibleSection = ns.CollapsibleSection
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
@@ -13,9 +13,9 @@ local Slider = ns.Slider
 local Checkbox = ns.Checkbox
 local Widgets = ns.Widgets
 
-local Fonts = Assets.Fonts
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Fonts = Theme.Fonts
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local TwinFangs = ns.Modules.Get("TwinFangs")
 local Schema = Internals.Schema

@@ -1,6 +1,6 @@
 ---Shared constants, appearance state, and visual helpers for CalloutMessage.
 local _, ns = ...
-local Assets = ns.Assets
+local Theme = ns.Theme
 
 local CalloutMessage = {}
 ns.CalloutMessage = CalloutMessage
@@ -38,8 +38,8 @@ local instances = {}
 Internal.instances = instances
 
 local function CalloutStyle()
-    local styles = Assets.FontStyles
-    return styles and styles[Assets.Fonts.CALLOUT] or {}
+    local styles = Theme.FontStyles
+    return styles and styles[Theme.Fonts.CALLOUT] or {}
 end
 
 ---Resolves unset fields to the existing CALLOUT look (ARHei, 56, warning, thick outline) and scale 1.

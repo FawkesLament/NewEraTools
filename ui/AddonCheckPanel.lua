@@ -1,6 +1,7 @@
 local _, ns = ...
 local L = ns.L
 local Assets = ns.Assets
+local Theme = ns.Theme
 local AddonCheck = ns.AddonCheck
 local FloatingWindow = ns.FloatingWindow
 local Layout = ns.Layout
@@ -8,11 +9,11 @@ local Unit = ns.Api.Unit
 local Widgets = ns.Widgets
 local Model = ns.AddonCheckPanelModel
 
-local Colors = Assets.Colors
-local Fonts = Assets.Fonts
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
 local Glyphs = Assets.Glyphs
-local Sizes = Assets.Sizes
-local Spacing = Assets.Spacing
+local Sizes = Theme.Sizes
+local Spacing = Theme.Spacing
 
 local STATUS_ICON_SIZE = 16
 
@@ -254,7 +255,7 @@ function AddonCheckPanel.Create(options)
             panel:Hide()
         end,
     })
-    Widgets.ApplyBackdrop(window, Colors.BG, Colors.BORDER)
+    Widgets.ApplyBackdrop(window, Colors.Overlay.BG, Colors.Border.DEFAULT)
     local cellFlexWeights = { 0, 1, 1 }
     for i = 1, #columns do
         cellFlexWeights[#cellFlexWeights + 1] = ColumnFlex(columns[i])
@@ -373,17 +374,17 @@ function AddonCheckPanel.Create(options)
     end
 
     local function ApplyNameColor(label, classFile)
-        local color = Unit.GetClassColor(classFile) or Colors.TEXT
+        local color = Unit.GetClassColor(classFile) or Colors.Text.OVERLAY
         label:SetTextColor(color.r, color.g, color.b, 1)
     end
 
     local function ApplyRowColor(label, category)
         if category == AddonCheckPanel.Category.ATTENTION then
-            label:SetTextColor(Widgets.UnpackColor(Colors.WARNING))
+            label:SetTextColor(Widgets.UnpackColor(Colors.Status.WARNING))
         elseif category == AddonCheckPanel.Category.NO_RESPONSE then
-            label:SetTextColor(Widgets.UnpackColor(Colors.TEXT_MUTED))
+            label:SetTextColor(Widgets.UnpackColor(Colors.Text.MUTED))
         else
-            label:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
+            label:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
         end
     end
 
@@ -462,8 +463,8 @@ function AddonCheckPanel.Create(options)
                 local hasInvalidColumns = next(invalidSet) ~= nil
                 if hasInvalidColumns then
                     -- Only flagged config cells use warning; leave name/version/other cols normal.
-                    frame.party:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
-                    frame.version:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
+                    frame.party:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
+                    frame.version:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
                 else
                     ApplyRowColor(frame.party, data.category)
                     ApplyRowColor(frame.version, data.category)
@@ -473,9 +474,9 @@ function AddonCheckPanel.Create(options)
                     if formatColor then
                         frame.config[c]:SetTextColor(Widgets.UnpackColor(formatColor))
                     elseif invalidSet[columns[c].key] then
-                        frame.config[c]:SetTextColor(Widgets.UnpackColor(Colors.WARNING))
+                        frame.config[c]:SetTextColor(Widgets.UnpackColor(Colors.Status.WARNING))
                     elseif hasInvalidColumns then
-                        frame.config[c]:SetTextColor(Widgets.UnpackColor(Colors.TEXT))
+                        frame.config[c]:SetTextColor(Widgets.UnpackColor(Colors.Text.OVERLAY))
                     else
                         ApplyRowColor(frame.config[c], data.category)
                     end

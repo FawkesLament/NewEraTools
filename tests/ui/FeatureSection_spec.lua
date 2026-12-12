@@ -148,7 +148,7 @@ describe("FeatureSection", function()
 
         local ns = {
             L = { FEATURE_ON = "On", FEATURE_OFF = "Off" },
-            Assets = {
+            Theme = {
                 Sizes = {
                     CONTROL_ROW_HEIGHT = 32,
                     CONTROL_HEIGHT = 24,
@@ -156,10 +156,12 @@ describe("FeatureSection", function()
                 },
                 Spacing = { SMALL = 4, MEDIUM = 8, LARGE = 12 },
                 Colors = {
-                    DIVIDER = { r = 1, g = 1, b = 1, a = 1 },
-                    FEATURE_CARD_BG = { r = 0.1, g = 0.1, b = 0.1, a = 1 },
-                    FEATURE_CARD_BORDER = { r = 0.2, g = 0.2, b = 0.2, a = 1 },
-                    FEATURE_CARD_BORDER_DISABLED = { r = 0.15, g = 0.15, b = 0.15, a = 1 },
+                    Surface = { CARD = { r = 0.1, g = 0.1, b = 0.1, a = 1 } },
+                    Border = {
+                        DEFAULT = { r = 1, g = 1, b = 1, a = 1 },
+                        CARD = { r = 0.2, g = 0.2, b = 0.2, a = 1 },
+                        WINDOW = { r = 0.15, g = 0.15, b = 0.15, a = 1 },
+                    },
                 },
                 Fonts = { BODY = "Body", SUBTITLE = "Subtitle" },
             },
