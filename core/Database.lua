@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 25
+local SCHEMA_VERSION = 26
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -248,6 +248,29 @@ migrations[25] = function(saved)
                     end
                 end
             end
+        end
+    end
+end
+
+-- AuraTracker: replace single spellId with spellIds list.
+migrations[26] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.AuraTracker or nil
+    local trackers = type(settings) == "table" and settings.trackers or nil
+    if type(trackers) ~= "table" then
+        return
+    end
+    for _, tracker in ipairs(trackers) do
+        if type(tracker) == "table" then
+            if tracker.spellIds == nil then
+                local spellId = tracker.spellId
+                if type(spellId) == "number" and spellId > 0 and spellId == math.floor(spellId) then
+                    tracker.spellIds = { spellId }
+                else
+                    tracker.spellIds = {}
+                end
+            end
+            tracker.spellId = nil
         end
     end
 end

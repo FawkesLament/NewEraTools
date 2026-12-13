@@ -27,7 +27,7 @@ local Media = Internals.Media
 ---@class AuraTrackerInstance
 ---@field id integer  Stable tracker id; never reused after deletion.
 ---@field enabled boolean
----@field spellId integer
+---@field spellIds integer[]
 ---@field unit string  `player`, `target`, or `focus`.
 ---@field auraType string  `HELPFUL` or `HARMFUL`.
 ---@field activationScope string  `always`, `specialization`, `class`, or `role`.
@@ -143,7 +143,7 @@ Internals.Schema = Schema
 function Schema.NewTracker()
     return {
         enabled = true,
-        spellId = 0,
+        spellIds = {},
         unit = Schema.UNIT_PLAYER,
         auraType = Schema.AURA_HELPFUL,
         showBar = true,

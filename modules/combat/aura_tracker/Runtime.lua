@@ -85,7 +85,7 @@ end
 function AuraTracker:ShouldTrack(trackerId)
     return self:IsEnabled()
         and self:IsTrackerEnabled(trackerId)
-        and self:GetSpellId(trackerId) > 0
+        and #self:GetSpellIds(trackerId) > 0
         and self:IsActivationActive(trackerId)
         and self:IsSourceSupported(trackerId)
 end

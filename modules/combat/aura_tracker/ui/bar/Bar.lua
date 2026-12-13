@@ -58,7 +58,7 @@ local REASON_UPDATE_SECRET = "reason.update.retargetSecret"
 ---@field layoutRegistered boolean
 ---@field editing boolean
 ---@field previewElapsed number
----@field lastSpellId integer|nil  Spell id last passed to the slot's candidate filters.
+---@field lastSpellFilterKey string|nil  Sorted spell-ID signature last passed to the slot's candidate filters.
 ---@field lastUnit string|nil  Unit token last passed to SetUnit.
 ---@field lastAuraType string|nil
 ---@field appliedEnabled boolean|nil  SetEnabled(true) succeeded and has not been cleared.
@@ -348,6 +348,21 @@ local function EnsureContainer(trackerId)
     return frame
 end
 
+---@param spellIds integer[]
+---@return string
+local function SpellFilterSignature(spellIds)
+    local sorted = {}
+    for index, id in ipairs(spellIds) do
+        sorted[index] = id
+    end
+    table.sort(sorted)
+    local parts = {}
+    for index, id in ipairs(sorted) do
+        parts[index] = tostring(id)
+    end
+    return table.concat(parts, ",")
+end
+
 ---@param inst AuraTrackerBarInstance
 ---@return boolean
 local function ConfigureSlot(inst)
@@ -358,7 +373,7 @@ local function ConfigureSlot(inst)
         return false
     end
 
-    local spellId = AuraTracker:GetSpellId(inst.trackerId)
+    local spellIds = AuraTracker:GetSpellIds(inst.trackerId)
     local unit = AuraTracker:GetUnit(inst.trackerId)
     local auraType = AuraTracker:GetAuraType(inst.trackerId)
     local sortMethod, sortDirection = Aura.GetExpirationSort()
@@ -370,7 +385,7 @@ local function ConfigureSlot(inst)
         -- first UpdateAllAuras already has SetDurationBar / SetApplicationBar attached.
         -- One slot covers every supported unit; the filter string and SetUnit select the source.
         auraButton = inst.container:AddAuraSlot(SLOT_KEY, auraType, {
-            candidateFilters = Aura.BuildIncludeSpellFilters(spellId),
+            candidateFilters = Aura.BuildIncludeSpellFilters(spellIds),
             sortMethod = sortMethod,
             sortDirection = sortDirection,
             initializeFrame = function(button)
@@ -396,7 +411,7 @@ local function ConfigureSlot(inst)
         return false
     end
     inst.slotConfigured = true
-    inst.lastSpellId = spellId
+    inst.lastSpellFilterKey = SpellFilterSignature(spellIds)
     inst.lastUnit = unit
     inst.lastAuraType = auraType
     inst.appliedEnabled = false
@@ -434,7 +449,7 @@ local function ApplyAuraSource(inst)
             Profile.Stop("native.SetUnit", setUnitStarted)
             -- Token change only. A new GUID behind the same token does not enter here.
             -- Re-push filters once: SetUnit's own refresh can run before the map is restored.
-            inst.lastSpellId = nil
+            inst.lastSpellFilterKey = nil
         end
     end)
     if not ok then
@@ -503,20 +518,24 @@ local function ApplySpellFilter(inst)
     if not inst.container or not inst.slotConfigured then
         return true
     end
-    local spellId = AuraTracker:GetSpellId(inst.trackerId)
-    if spellId <= 0 or inst.lastSpellId == spellId then
+    local spellIds = AuraTracker:GetSpellIds(inst.trackerId)
+    if #spellIds == 0 then
+        return true
+    end
+    local filterKey = SpellFilterSignature(spellIds)
+    if inst.lastSpellFilterKey == filterKey then
         return true
     end
     local ok, err = pcall(function()
         local filtersStarted = Profile.Start()
-        inst.container:SetAuraSlotCandidateFilters(SLOT_KEY, Aura.BuildIncludeSpellFilters(spellId))
+        inst.container:SetAuraSlotCandidateFilters(SLOT_KEY, Aura.BuildIncludeSpellFilters(spellIds))
         Profile.Stop("native.SetAuraSlotCandidateFilters", filtersStarted)
     end)
     if not ok then
         Util.Print(ns.L.AURA_TRACKER_INIT_FAILED .. " (" .. tostring(err) .. ")")
         return false
     end
-    inst.lastSpellId = spellId
+    inst.lastSpellFilterKey = filterKey
     return true
 end
 
@@ -609,7 +628,7 @@ UpdateInstance = function(trackerId)
             frame:SetEnabled(true)
             Profile.Stop("native.SetEnabled", setEnabledStarted)
         end
-        -- After SetEnabled. A token change clears lastSpellId so this runs once, not per refresh.
+        -- After SetEnabled. A token change clears lastSpellFilterKey so this runs once, not per refresh.
         if not ApplySpellFilter(inst) then
             error("spell filter")
         end

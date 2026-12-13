@@ -165,15 +165,16 @@ end
 
 ---@param trackerId integer
 function UI.RefreshEditorHeader(trackerId)
-    local spellId = AuraTracker:GetSpellId(trackerId)
+    local spellIds = AuraTracker:GetSpellIds(trackerId)
     if UI.editorSpellIcon then
-        UI.ApplySpellIcon(UI.editorSpellIcon, spellId)
+        UI.ApplySpellIcon(UI.editorSpellIcon, AuraTracker:GetPrimarySpellId(trackerId))
     end
     if UI.editorNameLabel then
         UI.editorNameLabel:SetText(AuraTracker:GetDisplayName(trackerId))
     end
     if UI.editorSubtitleLabel then
-        local spellText = spellId > 0 and tostring(spellId) or "-"
+        local formatted = AuraTracker.FormatSpellIds(spellIds)
+        local spellText = formatted ~= "" and formatted or "-"
         UI.editorSubtitleLabel:SetText(string.format(L.AURA_TRACKER_EDITOR_SUBTITLE, spellText))
     end
 end
@@ -359,9 +360,8 @@ function UI.RefreshSelectedEditor()
     UI.refreshingControls = true
 
     UI.RefreshEditorHeader(trackerId)
-    if UI.spellIdBox then
-        local spellId = AuraTracker:GetSpellId(trackerId)
-        UI.spellIdBox:SetText(spellId > 0 and tostring(spellId) or "")
+    if UI.spellIdsBox then
+        UI.spellIdsBox:SetText(AuraTracker.FormatSpellIds(AuraTracker:GetSpellIds(trackerId)))
     end
     UI.RefreshSourceControls()
     UI.RefreshActivationScopeControl()

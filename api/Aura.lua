@@ -149,11 +149,22 @@ function Aura.IsSupported()
 end
 
 ---Fresh candidateFilters table keyed by spell ID (engine may mutate the map).
----@param spellId integer
+---Accepts either a single spell ID or an array of spell IDs.
+---@param spellIdOrIds integer|integer[]
 ---@return table
-function Aura.BuildIncludeSpellFilters(spellId)
+function Aura.BuildIncludeSpellFilters(spellIdOrIds)
+    local includeSpellIDs = {}
+    if type(spellIdOrIds) == "table" then
+        for _, id in ipairs(spellIdOrIds) do
+            if type(id) == "number" and id > 0 and id == math.floor(id) then
+                includeSpellIDs[id] = true
+            end
+        end
+    elseif type(spellIdOrIds) == "number" and spellIdOrIds > 0 and spellIdOrIds == math.floor(spellIdOrIds) then
+        includeSpellIDs[spellIdOrIds] = true
+    end
     return {
-        includeSpellIDs = { [spellId] = true },
+        includeSpellIDs = includeSpellIDs,
     }
 end
 

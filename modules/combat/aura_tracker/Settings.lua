@@ -30,15 +30,49 @@ end
 
 ---@param spellId any
 ---@return integer|nil
-local function NormalizeSpellId(spellId)
+local function NormalizePositiveSpellId(spellId)
     if type(spellId) ~= "number" then
         return nil
     end
     local id = math.floor(spellId)
-    if id < 0 or id ~= spellId then
+    if id < 1 or id ~= spellId then
         return nil
     end
     return id
+end
+
+---Returns a fresh deduplicated array of positive integer spell IDs, preserving order.
+---@param spellIds any
+---@return integer[]
+local function NormalizeSpellIds(spellIds)
+    local result = {}
+    if type(spellIds) ~= "table" then
+        return result
+    end
+    local seen = {}
+    for _, raw in ipairs(spellIds) do
+        local id = NormalizePositiveSpellId(raw)
+        if id and not seen[id] then
+            seen[id] = true
+            result[#result + 1] = id
+        end
+    end
+    return result
+end
+
+---@param left integer[]
+---@param right integer[]
+---@return boolean
+local function SameSpellIds(left, right)
+    if #left ~= #right then
+        return false
+    end
+    for index = 1, #left do
+        if left[index] ~= right[index] then
+            return false
+        end
+    end
+    return true
 end
 
 ---@param unit any
@@ -144,7 +178,8 @@ function Settings.Normalize(tracker)
     Util.ApplyDefaults(tracker, defaults)
 
     tracker.enabled = tracker.enabled == true
-    tracker.spellId = NormalizeSpellId(tracker.spellId) or 0
+    tracker.spellIds = NormalizeSpellIds(tracker.spellIds)
+    tracker.spellId = nil
     tracker.unit = NormalizeUnit(tracker.unit)
     tracker.auraType = NormalizeAuraType(tracker.auraType)
     Activation.Normalize(tracker)
@@ -382,23 +417,89 @@ end
 -- Per-tracker spell / appearance / position
 -- ---------------------------------------------------------------------------
 
----@param trackerId integer
----@return integer
-function AuraTracker:GetSpellId(trackerId)
-    return NormalizeSpellId(RequireTracker(self, trackerId).spellId) or 0
+---Parses comma- or whitespace-separated positive spell IDs (also accepts full-width `，`).
+---Drops invalid or non-positive tokens and deduplicates while preserving first-seen order.
+---@param text string|nil
+---@return integer[]
+function AuraTracker.ParseSpellIdsText(text)
+    local result = {}
+    if type(text) ~= "string" then
+        return result
+    end
+    local normalized = text:gsub("，", ",")
+    local seen = {}
+    for token in normalized:gmatch("[^%s,]+") do
+        if token:match("^%d+$") then
+            local id = tonumber(token)
+            if id and id > 0 and id == math.floor(id) and not seen[id] then
+                seen[id] = true
+                result[#result + 1] = id
+            end
+        end
+    end
+    return result
 end
 
----Persists a non-negative spell ID. Tracker reconfiguration is handled by the UI.
+---Formats a spell ID list as a comma-separated string (`"48518, 48517"`), or `""` when empty.
+---@param spellIds integer[]|nil
+---@return string
+function AuraTracker.FormatSpellIds(spellIds)
+    local normalized = NormalizeSpellIds(spellIds)
+    if #normalized == 0 then
+        return ""
+    end
+    local parts = {}
+    for index, id in ipairs(normalized) do
+        parts[index] = tostring(id)
+    end
+    return table.concat(parts, ", ")
+end
+
 ---@param trackerId integer
----@param spellId integer
-function AuraTracker:SetSpellId(trackerId, spellId)
+---@return integer[]
+function AuraTracker:GetSpellIds(trackerId)
+    return NormalizeSpellIds(RequireTracker(self, trackerId).spellIds)
+end
+
+---First tracked spell ID for icon lookup, or 0 when empty.
+---@param trackerId integer
+---@return integer
+function AuraTracker:GetPrimarySpellId(trackerId)
+    local spellIds = RequireTracker(self, trackerId).spellIds
+    if type(spellIds) ~= "table" then
+        return 0
+    end
+    for _, raw in ipairs(spellIds) do
+        local id = NormalizePositiveSpellId(raw)
+        if id then
+            return id
+        end
+    end
+    return 0
+end
+
+---Persists a list of positive integer spell IDs (deduplicated, preserving order).
+---Tracker reconfiguration is handled by the UI.
+---@param trackerId integer
+---@param spellIds integer[]
+function AuraTracker:SetSpellIds(trackerId, spellIds)
+    assert(type(spellIds) == "table", "Bad spell ID list")
     local tracker = RequireTracker(self, trackerId)
-    local id = NormalizeSpellId(spellId)
-    assert(id ~= nil, "Bad spell ID")
-    if tracker.spellId == id then
+    local nextIds = {}
+    local seen = {}
+    for _, raw in ipairs(spellIds) do
+        local id = NormalizePositiveSpellId(raw)
+        assert(id ~= nil, "Bad spell ID")
+        if not seen[id] then
+            seen[id] = true
+            nextIds[#nextIds + 1] = id
+        end
+    end
+    local current = NormalizeSpellIds(tracker.spellIds)
+    if SameSpellIds(current, nextIds) then
         return
     end
-    tracker.spellId = id
+    tracker.spellIds = nextIds
     NotifyTrackerChanged(trackerId)
 end
 
@@ -1003,8 +1104,8 @@ function AuraTracker:UpdateTracker(trackerId, settings)
     if settings.enabled ~= nil then
         self:SetTrackerEnabled(trackerId, settings.enabled)
     end
-    if settings.spellId ~= nil then
-        self:SetSpellId(trackerId, settings.spellId)
+    if settings.spellIds ~= nil then
+        self:SetSpellIds(trackerId, settings.spellIds)
     end
     if settings.unit ~= nil or settings.auraType ~= nil then
         local tracker = RequireTracker(self, trackerId)

@@ -15,7 +15,7 @@ local Spacing = Theme.Spacing
 
 local AuraTracker = ns.Modules.Get("AuraTracker")
 
-local SPELL_ID_DIGITS = 9
+local SPELL_IDS_BOX_WIDTH = 220
 
 local ROLE_LABELS = {
     TANK = L.ROLE_TANK,
@@ -182,18 +182,17 @@ function UI.RefreshSourceControls()
     end
 end
 
-local function CommitSpellIdFromBox()
-    if UI.refreshingControls or not UI.spellIdBox then
+local function CommitSpellIdsFromBox()
+    if UI.refreshingControls or not UI.spellIdsBox then
         return
     end
     local trackerId = UI.ResolveSelectedTrackerId()
     if not trackerId then
         return
     end
-    local raw = UI.spellIdBox:GetNumber()
-    local spellId = (type(raw) == "number" and raw > 0) and math.floor(raw) or 0
-    AuraTracker:SetSpellId(trackerId, spellId)
-    UI.spellIdBox:SetText(spellId > 0 and tostring(spellId) or "")
+    local spellIds = AuraTracker.ParseSpellIdsText(UI.spellIdsBox:GetText())
+    AuraTracker:SetSpellIds(trackerId, spellIds)
+    UI.spellIdsBox:SetText(AuraTracker.FormatSpellIds(AuraTracker:GetSpellIds(trackerId)))
     UI.RefreshEditorHeader(trackerId)
     UI.SyncTrackerRow(trackerId)
 end
@@ -206,15 +205,18 @@ function UI.BuildBasicSection(content)
     local spellRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local spellLabel = Widgets.CreateLabel(spellRow, Fonts.BODY, L.AURA_TRACKER_SPELL_ID)
     spellLabel:SetJustifyH("LEFT")
-    UI.spellIdBox = Widgets.CreateNumberBox(spellRow, SPELL_ID_DIGITS)
-    UI.spellIdBox:SetScript("OnEnterPressed", function(self)
-        CommitSpellIdFromBox()
+    UI.spellIdsBox = Widgets.CreateTextBox(spellRow, SPELL_IDS_BOX_WIDTH)
+    Widgets.AttachTooltip(UI.spellIdsBox, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.AURA_TRACKER_SPELL_ID_TOOLTIP)
+    end)
+    UI.spellIdsBox:SetScript("OnEnterPressed", function(self)
+        CommitSpellIdsFromBox()
         self:ClearFocus()
     end)
-    UI.spellIdBox:HookScript("OnEditFocusLost", function()
-        CommitSpellIdFromBox()
+    UI.spellIdsBox:HookScript("OnEditFocusLost", function()
+        CommitSpellIdsFromBox()
     end)
-    Layout.Row(spellRow, { spellLabel, UI.spellIdBox }, Spacing.LARGE)
+    Layout.Row(spellRow, { spellLabel, UI.spellIdsBox }, Spacing.LARGE)
 
     local unitRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     UI.unitControl = Controls.AddSegmentedRow(unitRow, L.AURA_TRACKER_UNIT, {

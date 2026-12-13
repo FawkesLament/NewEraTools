@@ -184,7 +184,7 @@ end
 ---@field isActive boolean
 ---@field selected boolean
 ---@field enabled boolean
----@field spellId integer
+---@field primarySpellId integer
 ---@field unit string
 ---@field name string
 ---@field scope string
@@ -260,7 +260,7 @@ local function CreateTrackerRow(parent, trackerId)
         isActive = false,
         selected = false,
         enabled = false,
-        spellId = -1,
+        primarySpellId = -1,
         unit = "",
         name = "",
         scope = "",
@@ -281,7 +281,7 @@ local function RowDisplayMatches(row, trackerId, isActive)
     return row.isActive == isActive
         and row.selected == (UI.selectedTrackerId == trackerId)
         and row.enabled == AuraTracker:IsTrackerEnabled(trackerId)
-        and row.spellId == AuraTracker:GetSpellId(trackerId)
+        and row.primarySpellId == AuraTracker:GetPrimarySpellId(trackerId)
         and row.unit == AuraTracker:GetUnit(trackerId)
         and row.name == AuraTracker:GetDisplayName(trackerId)
         and row.scope == AuraTracker:GetActivationScopeLabel(trackerId)
@@ -293,7 +293,7 @@ local function PaintRow(row, isActive)
     local trackerId = row.trackerId
     local selected = UI.selectedTrackerId == trackerId
     local enabled = AuraTracker:IsTrackerEnabled(trackerId)
-    local spellId = AuraTracker:GetSpellId(trackerId)
+    local primarySpellId = AuraTracker:GetPrimarySpellId(trackerId)
     local unit = AuraTracker:GetUnit(trackerId)
     local name = AuraTracker:GetDisplayName(trackerId)
     local scope = AuraTracker:GetActivationScopeLabel(trackerId)
@@ -303,7 +303,7 @@ local function PaintRow(row, isActive)
         selected and Colors.Accent.MENU or Colors.Border.DEFAULT
     )
     row.enableBox:SetChecked(enabled)
-    UI.ApplySpellIcon(row.spellIcon, spellId)
+    UI.ApplySpellIcon(row.spellIcon, primarySpellId)
     row.unitLabel:SetText(UnitLabel(unit))
     row.unitLabel:SetAlpha(isActive and 1 or 0.7)
     row.nameLabel:SetFontObject(isActive and Fonts.BODY or Fonts.MUTED)
@@ -314,7 +314,7 @@ local function PaintRow(row, isActive)
     row.isActive = isActive
     row.selected = selected
     row.enabled = enabled
-    row.spellId = spellId
+    row.primarySpellId = primarySpellId
     row.unit = unit
     row.name = name
     row.scope = scope

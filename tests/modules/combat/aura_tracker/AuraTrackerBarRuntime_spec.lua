@@ -106,6 +106,7 @@ describe("AuraTracker bar runtime", function()
         end
         function frame:AddAuraSlot(_, _, options)
             Mark("AddAuraSlot")
+            self.lastCandidateFilters = options and options.candidateFilters or nil
             local button = NewFrame("AuraButton")
             self.slotButton = button
             if options and options.initializeFrame then
@@ -123,8 +124,9 @@ describe("AuraTracker bar runtime", function()
         function frame:SetAuraSlotFilterString()
             Mark("SetAuraSlotFilterString")
         end
-        function frame:SetAuraSlotCandidateFilters()
+        function frame:SetAuraSlotCandidateFilters(_, filters)
             Mark("SetAuraSlotCandidateFilters")
+            self.lastCandidateFilters = filters
         end
         function frame:UpdateAllAuras()
             Mark("UpdateAllAuras")
@@ -198,7 +200,7 @@ describe("AuraTracker bar runtime", function()
 
     local function Prepare(id)
         AuraTracker:SetEnabled(true)
-        AuraTracker:SetSpellId(id, 774)
+        AuraTracker:SetSpellIds(id, { 774 })
         AuraTracker:SetActivationScope(id, Activation.ALWAYS, nil)
     end
 
@@ -434,7 +436,7 @@ describe("AuraTracker bar runtime", function()
             AuraTracker:SetEnabled(false)
             Bar.Update(id)
             AssertCleared(containers[1], hosts[1], scans)
-            assert.equals(774, AuraTracker:GetSpellId(id))
+            assert.same({ 774 }, AuraTracker:GetSpellIds(id))
             assert.same({ id }, AuraTracker:GetTrackerIds())
             assert.equals(1, #containers)
         end)
@@ -591,11 +593,37 @@ describe("AuraTracker bar runtime", function()
 
             editing = true
             def.onEditBegin()
-            AuraTracker:SetSpellId(id, 774)
+            AuraTracker:SetSpellIds(id, { 774 })
             Bar.Update(id)
 
             assert.equals("774", ns.LayoutEditor.registered["AuraTracker:" .. id].label)
             assert.equals(1, refreshCalls)
+        end)
+
+        it("pushes multi-spell includeSpellIDs filters and skips redundant updates on reorder", function()
+            local id = AuraTracker:AddTracker()
+            AuraTracker:SetEnabled(true)
+            AuraTracker:SetActivationScope(id, Activation.ALWAYS, nil)
+            AuraTracker:SetSpellIds(id, { 48518, 48517 })
+            Bar.Update(id)
+
+            local container = containers[1]
+            assert.same({ [48518] = true, [48517] = true }, container.lastCandidateFilters.includeSpellIDs)
+            assert.equals(0, Calls(container, "SetAuraSlotCandidateFilters"))
+
+            -- Same set in a different order does not re-push candidate filters.
+            AuraTracker:SetSpellIds(id, { 48517, 48518 })
+            Bar.Update(id)
+            assert.equals(0, Calls(container, "SetAuraSlotCandidateFilters"))
+
+            -- Changing the set updates candidate filters once.
+            AuraTracker:SetSpellIds(id, { 48518, 48517, 194223 })
+            Bar.Update(id)
+            assert.equals(1, Calls(container, "SetAuraSlotCandidateFilters"))
+            assert.same(
+                { [48518] = true, [48517] = true, [194223] = true },
+                container.lastCandidateFilters.includeSpellIDs
+            )
         end)
     end)
 end)

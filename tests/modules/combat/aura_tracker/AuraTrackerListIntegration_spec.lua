@@ -214,7 +214,7 @@ describe("AuraTracker settings list", function()
         local idUpdates = bar.ids
         local created = buttons
 
-        AuraTracker:SetSpellId(first, 774)
+        AuraTracker:SetSpellIds(first, { 774 })
 
         assert.is_true(Row(first).frame == firstFrame)
         assert.is_true(Row(second).frame == secondFrame)

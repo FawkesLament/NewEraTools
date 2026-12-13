@@ -56,7 +56,7 @@ describe("global visibility", function()
     it("does not change ShouldTrack, enablement, or activation scope", function()
         local id = AuraTracker:AddTracker()
         AuraTracker:SetEnabled(true)
-        AuraTracker:SetSpellId(id, 774)
+        AuraTracker:SetSpellIds(id, { 774 })
         AuraTracker:SetActivationScope(id, Activation.ROLE, "HEALER")
         assert.is_true(AuraTracker:ShouldTrack(id))
 

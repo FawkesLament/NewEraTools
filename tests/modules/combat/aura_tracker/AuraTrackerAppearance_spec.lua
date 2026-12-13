@@ -353,7 +353,7 @@ describe("AuraTracker deferred appearance", function()
             ns.Modules.Internals("AuraTracker").Schema.TEXT_DURATION,
             ns.Modules.Internals("AuraTracker").Schema.TEXT_OUTLINE_NONE
         )
-        AuraTracker:SetSpellId(id, 774)
+        AuraTracker:SetSpellIds(id, { 774 })
         local pending = AuraTracker.DiffDeferredAppearance(painted, AuraTracker:CaptureDeferredAppearance(id))
         assert.is_true(pending.showBar)
         assert.is_true(pending.width)
@@ -362,7 +362,7 @@ describe("AuraTracker deferred appearance", function()
         assert.is_true(pending["text.stacks.enabled"])
         assert.is_true(pending["text.duration.color"])
         assert.is_true(pending["text.duration.outline"])
-        assert.is_nil(pending.spellId)
+        assert.is_nil(pending.spellIds)
         assert.is_nil(pending.height)
 
         AuraTracker:SetHeight(id, 24)

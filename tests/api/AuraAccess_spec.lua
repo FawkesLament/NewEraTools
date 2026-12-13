@@ -19,10 +19,16 @@ describe("Aura filters", function()
         C_Secrets = savedSecrets
     end)
 
-    it("builds includeSpellIDs as a spell-ID set", function()
-        local filters = ns.Api.Aura.BuildIncludeSpellFilters(774)
-        assert.is_true(filters.includeSpellIDs[774])
-        assert.is_nil(filters.includeSpellIDs[1])
+    it("builds includeSpellIDs as a spell-ID set for a single ID or a list", function()
+        local single = ns.Api.Aura.BuildIncludeSpellFilters(774)
+        assert.is_true(single.includeSpellIDs[774])
+        assert.is_nil(single.includeSpellIDs[1])
+
+        local multi = ns.Api.Aura.BuildIncludeSpellFilters({ 48518, 48517, 0, -3 })
+        assert.is_true(multi.includeSpellIDs[48518])
+        assert.is_true(multi.includeSpellIDs[48517])
+        assert.is_nil(multi.includeSpellIDs[0])
+        assert.is_nil(multi.includeSpellIDs[-3])
     end)
 
     it("allows spell filtering for player buffs and for harmful auras on non-assistable units", function()

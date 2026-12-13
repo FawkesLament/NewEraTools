@@ -13,19 +13,35 @@ local ROLE_LABELS = {
     DAMAGER = L.ROLE_DAMAGER,
 }
 
----Display label: resolved spell name, else spell ID, else a generic untitled label.
+local MAX_DISPLAY_NAMES = 2
+
+---Display label: unique resolved spell names joined by " / " (capped with " / ..."),
+---falling back to spell IDs or a generic untitled label.
 ---@param trackerId integer
 ---@return string
 function AuraTracker:GetDisplayName(trackerId)
-    local spellId = self:GetSpellId(trackerId)
-    if spellId > 0 then
-        local name = Spell.GetName(spellId)
-        if name then
-            return name
-        end
-        return tostring(spellId)
+    local spellIds = self:GetSpellIds(trackerId)
+    if #spellIds == 0 then
+        return L.AURA_TRACKER_UNTITLED
     end
-    return L.AURA_TRACKER_UNTITLED
+    local names = {}
+    local seen = {}
+    local truncated = false
+    for _, spellId in ipairs(spellIds) do
+        local name = Spell.GetName(spellId) or tostring(spellId)
+        if not seen[name] then
+            seen[name] = true
+            if #names >= MAX_DISPLAY_NAMES then
+                truncated = true
+                break
+            end
+            names[#names + 1] = name
+        end
+    end
+    if truncated then
+        names[#names + 1] = "..."
+    end
+    return table.concat(names, " / ")
 end
 
 ---Short label for a tracker's activation scope (e.g. "Always", "Frost", "Mage", "Healer").

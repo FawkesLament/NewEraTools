@@ -66,8 +66,8 @@ describe("AuraTracker", function()
                     AuraTracker = {
                         nextTrackerId = 1,
                         trackers = {
-                            { id = 1, spellId = 774 },
-                            { id = 2, spellId = 8936 },
+                            { id = 1, spellIds = { 774 } },
+                            { id = 2, spellIds = { 8936 } },
                         },
                     },
                 },
@@ -80,8 +80,8 @@ describe("AuraTracker", function()
             assert.equals(3, raw.nextTrackerId)
             assert.equals(1, raw.trackers[1].id)
             assert.equals(2, raw.trackers[2].id)
-            assert.equals(774, raw.trackers[1].spellId)
-            assert.equals(8936, raw.trackers[2].spellId)
+            assert.same({ 774 }, raw.trackers[1].spellIds)
+            assert.same({ 8936 }, raw.trackers[2].spellIds)
 
             local third = reloaded:AddTracker()
             assert.equals(3, third)
@@ -89,18 +89,18 @@ describe("AuraTracker", function()
             assert.equals(1, raw.trackers[1].id)
             assert.equals(2, raw.trackers[2].id)
             assert.equals(3, raw.trackers[3].id)
-            assert.equals(774, raw.trackers[1].spellId)
-            assert.equals(8936, raw.trackers[2].spellId)
+            assert.same({ 774 }, raw.trackers[1].spellIds)
+            assert.same({ 8936 }, raw.trackers[2].spellIds)
             assert.same({ 1, 2, 3 }, reloaded:GetTrackerIds())
         end)
 
         it("allows multiple trackers to share a spell ID", function()
             local a = AuraTracker:AddTracker()
             local b = AuraTracker:AddTracker()
-            AuraTracker:SetSpellId(a, 774)
-            AuraTracker:SetSpellId(b, 774)
-            assert.equals(774, AuraTracker:GetSpellId(a))
-            assert.equals(774, AuraTracker:GetSpellId(b))
+            AuraTracker:SetSpellIds(a, { 774 })
+            AuraTracker:SetSpellIds(b, { 774 })
+            assert.same({ 774 }, AuraTracker:GetSpellIds(a))
+            assert.same({ 774 }, AuraTracker:GetSpellIds(b))
         end)
 
         it("duplicates a tracker after the source with a new id and independent nested settings", function()
@@ -108,7 +108,7 @@ describe("AuraTracker", function()
             local source = AuraTracker:AddTracker()
             local after = AuraTracker:AddTracker()
             AuraTracker:UpdateTracker(source, {
-                spellId = 774,
+                spellIds = { 774, 8936 },
                 enabled = false,
                 width = 240,
                 height = 28,
@@ -162,7 +162,7 @@ describe("AuraTracker", function()
             assert.equals(1, listChanged)
             assert.equals(duplicate, changedId)
 
-            assert.equals(774, AuraTracker:GetSpellId(duplicate))
+            assert.same({ 774, 8936 }, AuraTracker:GetSpellIds(duplicate))
             assert.is_false(AuraTracker:IsTrackerEnabled(duplicate))
             assert.equals(240, AuraTracker:GetWidth(duplicate))
             assert.equals(28, AuraTracker:GetHeight(duplicate))
@@ -220,31 +220,31 @@ describe("AuraTracker", function()
 
             local nested = AuraTracker:DuplicateTracker(duplicate)
             assert.same({ before, source, duplicate, nested, after }, AuraTracker:GetTrackerIds())
-            assert.equals(774, AuraTracker:GetSpellId(nested))
+            assert.same({ 774, 8936 }, AuraTracker:GetSpellIds(nested))
             assert.equals(100, AuraTracker:GetWidth(nested))
 
             AuraTracker:RemoveTracker(duplicate)
             assert.same({ before, source, nested, after }, AuraTracker:GetTrackerIds())
-            assert.equals(774, AuraTracker:GetSpellId(source))
+            assert.same({ 774, 8936 }, AuraTracker:GetSpellIds(source))
             assert.equals(100, AuraTracker:GetWidth(nested))
         end)
 
         it("keeps appearance settings independent per tracker", function()
             local a = AuraTracker:AddTracker()
             local b = AuraTracker:AddTracker()
-            AuraTracker:SetSpellId(a, 774)
-            AuraTracker:SetSpellId(b, 8936)
+            AuraTracker:SetSpellIds(a, { 774 })
+            AuraTracker:SetSpellIds(b, { 8936 })
             AuraTracker:SetWidth(a, 240)
             AuraTracker:SetWidth(b, 120)
             AuraTracker:SetFillColor(a, { r = 1, g = 0, b = 0 })
             AuraTracker:SetFillColor(b, { r = 0, g = 1, b = 0 })
-            AuraTracker:SetSpellId(a, 1126)
+            AuraTracker:SetSpellIds(a, { 1126 })
             assert.equals(240, AuraTracker:GetWidth(a))
             assert.equals(120, AuraTracker:GetWidth(b))
             assert.equals(1, AuraTracker:GetFillColor(a).r)
             assert.equals(1, AuraTracker:GetFillColor(b).g)
-            assert.equals(1126, SavedTracker(AuraTracker, a).spellId)
-            assert.equals(8936, SavedTracker(AuraTracker, b).spellId)
+            assert.same({ 1126 }, SavedTracker(AuraTracker, a).spellIds)
+            assert.same({ 8936 }, SavedTracker(AuraTracker, b).spellIds)
         end)
 
         it("UpdateTracker applies a partial settings table", function()
@@ -259,18 +259,18 @@ describe("AuraTracker", function()
             })
             AuraTracker:UpdateTracker(id, {
                 enabled = false,
-                spellId = 123,
+                spellIds = { 123, 456 },
                 width = 180,
                 reverseFill = true,
             })
             assert.is_false(AuraTracker:IsTrackerEnabled(id))
-            assert.equals(123, AuraTracker:GetSpellId(id))
+            assert.same({ 123, 456 }, AuraTracker:GetSpellIds(id))
             assert.equals(180, AuraTracker:GetWidth(id))
             assert.is_true(AuraTracker:GetReverseFill(id))
 
             local tracker = SavedTracker(AuraTracker, id)
             assert.equals(false, tracker.enabled)
-            assert.equals(123, tracker.spellId)
+            assert.same({ 123, 456 }, tracker.spellIds)
             assert.equals(180, tracker.width)
             assert.is_true(tracker.reverseFill)
             assert.equals(32, tracker.height)

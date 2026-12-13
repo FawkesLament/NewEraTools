@@ -9,7 +9,7 @@ describe("aura source", function()
 
     local function Enable(id)
         AuraTracker:SetEnabled(true)
-        AuraTracker:SetSpellId(id, 980)
+        AuraTracker:SetSpellIds(id, { 980 })
         AuraTracker:SetActivationScope(id, Activation.ALWAYS, nil)
     end
 
@@ -209,19 +209,19 @@ describe("aura source", function()
         AuraTracker:UpdateTracker(id, {
             unit = Schema.UNIT_FOCUS,
             auraType = Schema.AURA_HARMFUL,
-            spellId = 172,
+            spellIds = { 172 },
         })
         local tracker = Saved(id)
         assert.equals(Schema.UNIT_FOCUS, tracker.unit)
         assert.equals(Schema.AURA_HARMFUL, tracker.auraType)
-        assert.equals(172, tracker.spellId)
+        assert.same({ 172 }, tracker.spellIds)
         assert.equals(Schema.UNIT_FOCUS, AuraTracker:GetUnit(id))
         assert.equals(Schema.AURA_HARMFUL, AuraTracker:GetAuraType(id))
-        assert.equals(172, AuraTracker:GetSpellId(id))
+        assert.same({ 172 }, AuraTracker:GetSpellIds(id))
 
         AuraTracker:UpdateTracker(id, { unit = Schema.UNIT_TARGET })
         assert.equals(Schema.UNIT_TARGET, tracker.unit)
         assert.equals(Schema.AURA_HARMFUL, tracker.auraType)
-        assert.equals(172, tracker.spellId)
+        assert.same({ 172 }, tracker.spellIds)
     end)
 end)
