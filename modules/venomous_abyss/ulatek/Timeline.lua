@@ -4,7 +4,7 @@ local Instance = ns.Api.Instance
 
 -- Pull-relative hit times and callout lead times for Ulatek mechanics.
 
----@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"|"p2PullLine"|"p2BigEggs"|"vulnerabilityPrepare"|"vulnerability"|"potionPrepare"
+---@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"|"p2PullWarden"|"p2PullLine"|"p2BigEggs"|"vulnerabilityPrepare"|"vulnerability"|"potionPrepare"
 ---@alias UlatekPadGroupId "wave"|"boss"|"markers"
 
 ---@class UlatekPadWindow
@@ -19,6 +19,7 @@ local Instance = ns.Api.Instance
 ---@class UlatekTimelineSchedule
 ---@field causticWaves UlatekMechanicTimeline
 ---@field wretchAoe UlatekMechanicTimeline
+---@field p2PullWarden UlatekMechanicTimeline
 ---@field p2PullLine UlatekMechanicTimeline
 ---@field p2BigEggs UlatekMechanicTimeline
 ---@field vulnerabilityPrepare UlatekMechanicTimeline
@@ -27,6 +28,7 @@ local Instance = ns.Api.Instance
 
 local CAUSTIC_WAVES = "causticWaves"
 local WRETCH_AOE = "wretchAoe"
+local P2_PULL_WARDEN = "p2PullWarden"
 local P2_PULL_LINE = "p2PullLine"
 local P2_BIG_EGGS = "p2BigEggs"
 local VULNERABILITY_PREPARE = "vulnerabilityPrepare"
@@ -35,6 +37,9 @@ local POTION_PREPARE = "potionPrepare"
 local PAD_WAVE = "wave"
 local PAD_BOSS = "boss"
 local PAD_MARKERS = "markers"
+-- Mythic P2 warden-pull hit; 5s lead. Heroic has no hits.
+local P2_PULL_WARDEN_AT = 3 * 60 + 15
+local P2_PULL_WARDEN_LEAD = 5
 -- Mythic P2 pull-line hit; 8s lead. Heroic has no hits.
 local P2_PULL_LINE_AT = 3 * 60 + 33
 local P2_PULL_LINE_LEAD = 8
@@ -74,6 +79,7 @@ end
 local HEROIC = {
     causticWaves = Mechanic(5, { 48, 100, 416.7, 471.7, 521.7, 566.7 }),
     wretchAoe = Mechanic(8, {}),
+    p2PullWarden = Mechanic(P2_PULL_WARDEN_LEAD, {}),
     p2PullLine = Mechanic(P2_PULL_LINE_LEAD, {}),
     p2BigEggs = Mechanic(P2_BIG_EGGS_LEAD, {}),
     vulnerabilityPrepare = Mechanic(VULNERABILITY_PREPARE_LEAD, {}),
@@ -85,6 +91,7 @@ local HEROIC = {
 local MYTHIC = {
     causticWaves = Mechanic(5, { 56, 113, 426.7, 481.6, 531.7, 575.7 }),
     wretchAoe = Mechanic(8, { 38.4, 70.5, 107.8, 140.3 }),
+    p2PullWarden = Mechanic(P2_PULL_WARDEN_LEAD, { P2_PULL_WARDEN_AT }),
     p2PullLine = Mechanic(P2_PULL_LINE_LEAD, { P2_PULL_LINE_AT }),
     p2BigEggs = Mechanic(P2_BIG_EGGS_LEAD, { P2_BIG_EGGS_AT }),
     vulnerabilityPrepare = Mechanic(VULNERABILITY_PREPARE_LEAD, VULNERABILITY_PREPARE_HITS),
@@ -131,6 +138,9 @@ local Timeline = {
     P2_GATEWAY_AT = 166,
     -- Countdown length of the P2 gateway reminder.
     P2_GATEWAY_COUNTDOWN = 7,
+    P2_PULL_WARDEN = P2_PULL_WARDEN,
+    P2_PULL_WARDEN_AT = P2_PULL_WARDEN_AT,
+    P2_PULL_WARDEN_LEAD = P2_PULL_WARDEN_LEAD,
     P2_PULL_LINE = P2_PULL_LINE,
     P2_PULL_LINE_AT = P2_PULL_LINE_AT,
     P2_PULL_LINE_LEAD = P2_PULL_LINE_LEAD,
@@ -179,6 +189,7 @@ local Timeline = {
     MECHANICS = {
         CAUSTIC_WAVES,
         WRETCH_AOE,
+        P2_PULL_WARDEN,
         P2_PULL_LINE,
         P2_BIG_EGGS,
         VULNERABILITY_PREPARE,

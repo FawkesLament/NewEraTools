@@ -72,6 +72,11 @@ end
 
 local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 
+local P2_PULL_LINE_KEYS = {
+    Timeline.P2_PULL_WARDEN,
+    Timeline.P2_PULL_LINE,
+}
+
 local VULNERABILITY_KEYS = {
     Timeline.VULNERABILITY_PREPARE,
     Timeline.VULNERABILITY,
@@ -116,7 +121,7 @@ local function IsMechanicEnabled(mechanicId)
     if mechanicId == Timeline.WRETCH_AOE then
         return Ulatek:IsWretchAoeReminderEnabled()
     end
-    if mechanicId == Timeline.P2_PULL_LINE then
+    if mechanicId == Timeline.P2_PULL_WARDEN or mechanicId == Timeline.P2_PULL_LINE then
         return Ulatek:IsP2PullLineReminderEnabled()
     end
     if mechanicId == Timeline.P2_BIG_EGGS then
@@ -175,6 +180,9 @@ local function CalloutText(mechanicId, hitIndex)
     if mechanicId == Timeline.CAUSTIC_WAVES then
         return WaveCalloutText(hitIndex)
     end
+    if mechanicId == Timeline.P2_PULL_WARDEN then
+        return L.ULATEK_P2_PULL_WARDEN_CALLOUT
+    end
     if mechanicId == Timeline.P2_PULL_LINE then
         return L.ULATEK_P2_PULL_LINE_CALLOUT
     end
@@ -201,6 +209,11 @@ function Internals.HideMechanicCallout(mechanicId)
     -- One checkbox owns prepare, vulnerability, and potion-prepare callouts.
     if mechanicId == Timeline.VULNERABILITY then
         callouts:DismissKeys(VULNERABILITY_KEYS)
+        return
+    end
+    -- One checkbox owns both the warden-pull and pull-line callouts.
+    if mechanicId == Timeline.P2_PULL_LINE then
+        callouts:DismissKeys(P2_PULL_LINE_KEYS)
         return
     end
     callouts:Dismiss(mechanicId)
