@@ -242,7 +242,12 @@ local function Build(containerFrame)
     UI.summaryIconPath = nil
     UI.summaryHeader = nil
     UI.summaryAddButton = nil
-    UI.activationScopeSignature = nil
+    UI.scopeClassDropdown = nil
+    UI.scopeSpecDropdown = nil
+    UI.scopeSpecDropdownClass = nil
+    UI.scopeRoleControl = nil
+    UI.scopeAlwaysHint = nil
+    UI.scopeSetCurrentButton = nil
     UI.contentBody = nil
     UI.emptyEditorHost = nil
     UI.emptyEditorLabel = nil

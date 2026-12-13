@@ -27,6 +27,7 @@ local DROPDOWN_MENU_STRATA = "TOOLTIP"
 ---@class DropdownItem
 ---@field value any
 ---@field text string
+---@field color { r: number, g: number, b: number, a: number|nil }|nil
 
 ---@class Dropdown: Frame
 ---@field SetSelected fun(self: Dropdown, value: any)  Updates the trigger label for `value`.
@@ -47,6 +48,7 @@ function Dropdown.Create(parent, items, onSelect)
     local dropdown = CreateFrame("Frame", nil, parent) --[[@as Dropdown]]
     local currentItems = items
     local textByValue = {}
+    local colorByValue = {}
     local selectedValue
     local autoWidth = true
     local menu
@@ -56,6 +58,18 @@ function Dropdown.Create(parent, items, onSelect)
     local measure = dropdown:CreateFontString(nil, "OVERLAY", Fonts.SUBTITLE)
     measure:SetFontObject(Fonts.SUBTITLE)
     measure:Hide()
+
+    local function ApplySelectedLabel()
+        if not label then
+            return
+        end
+        label:SetText(textByValue[selectedValue] or selectedValue or "")
+        local color = colorByValue[selectedValue]
+            or (Theme.FontStyles[Fonts.SUBTITLE] and Theme.FontStyles[Fonts.SUBTITLE].color)
+        if color then
+            label:SetTextColor(Widgets.UnpackColor(color))
+        end
+    end
 
     local function CloseMenu()
         if menu then
@@ -92,9 +106,13 @@ function Dropdown.Create(parent, items, onSelect)
         for key in pairs(textByValue) do
             textByValue[key] = nil
         end
+        for key in pairs(colorByValue) do
+            colorByValue[key] = nil
+        end
         local maxTextWidth = 0
         for _, item in ipairs(currentItems) do
             textByValue[item.value] = item.text
+            colorByValue[item.value] = item.color
             measure:SetText(item.text)
             maxTextWidth = math.max(maxTextWidth, measure:GetStringWidth())
         end
@@ -106,7 +124,7 @@ function Dropdown.Create(parent, items, onSelect)
         end
         DiscardMenu()
         if label and selectedValue ~= nil then
-            label:SetText(textByValue[selectedValue] or selectedValue or "")
+            ApplySelectedLabel()
         end
     end
 
@@ -184,6 +202,12 @@ function Dropdown.Create(parent, items, onSelect)
                 onSelect(item.value)
             end)
             option:SetText(item.text)
+            if item.color then
+                local optionLabel = option.GetFontString and option:GetFontString()
+                if optionLabel then
+                    optionLabel:SetTextColor(Widgets.UnpackColor(item.color))
+                end
+            end
             option:SetHeight(optionHeight)
             option:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -((index - 1) * optionHeight))
             option:EnableMouseWheel(true)
@@ -260,7 +284,7 @@ function Dropdown.Create(parent, items, onSelect)
 
     function dropdown:SetSelected(value)
         selectedValue = value
-        label:SetText(textByValue[value] or value or "")
+        ApplySelectedLabel()
     end
 
     function dropdown:SetItems(nextItems)

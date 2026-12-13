@@ -263,7 +263,7 @@ describe("AuraTracker settings list", function()
         local clears = structureClears
         local scrollSets = scroll.sets
 
-        AuraTracker:SetActivationScope(moving, Activation.SPECIALIZATION, 64)
+        AuraTracker:SetActivationScope(moving, Activation.SPEC, 64)
 
         assert.is_true(Row(moving).frame == movingFrame)
         assert.is_true(Row(staying).frame == stayingFrame)

@@ -5,6 +5,8 @@ local Theme = ns.Theme
 local Layout = ns.Layout
 local Aura = ns.Api.Aura
 local Player = ns.Api.Player
+local Unit = ns.Api.Unit
+local Dropdown = ns.Dropdown
 local Widgets = ns.Widgets
 local Activation = Internals.Activation
 local Schema = Internals.Schema
@@ -16,104 +18,67 @@ local Spacing = Theme.Spacing
 local AuraTracker = ns.Modules.Get("AuraTracker")
 
 local SPELL_IDS_BOX_WIDTH = 220
-
-local ROLE_LABELS = {
-    TANK = L.ROLE_TANK,
-    HEALER = L.ROLE_HEALER,
-    DAMAGER = L.ROLE_DAMAGER,
-}
+local SCOPE_DROPDOWN_WIDTH = 130
 
 ---@class AuraTrackerUI
 local UI = Internals.UI
 
 local Controls = UI.Controls
 
----@param scope string
----@param savedTarget integer|string|nil
----@return string
-local function FormatScopeSegmentLabel(scope, savedTarget)
-    if scope == Activation.ALWAYS then
-        return L.AURA_TRACKER_SCOPE_ALWAYS
+---@return DropdownItem[]
+local function BuildClassDropdownItems()
+    local items = {}
+    for _, info in ipairs(Player.ListAllClasses()) do
+        items[#items + 1] = {
+            value = info.classFile,
+            text = info.name,
+            color = Unit.GetClassColor(info.classFile),
+        }
     end
-    if scope == Activation.SPECIALIZATION then
-        return Player.GetSpecializationName(savedTarget)
-            or Player.GetSpecializationName(Player.GetSpecializationId())
-            or "-"
-    end
-    if scope == Activation.CLASS then
-        return Player.GetClassName(savedTarget) or Player.GetClassName(Player.GetClassFile()) or "-"
-    end
-    if scope == Activation.ROLE then
-        local role = savedTarget or Player.GetRole()
-        return (role and ROLE_LABELS[role]) or "-"
-    end
-    return "-"
+    return items
 end
 
----Toggle segments in order: specialization → class → role → always.
----Selected scope uses the aura's saved target; others preview the current character.
----@param trackerId integer|nil
----@return SegmentedControlItem[]
-local function BuildActivationScopeItems(trackerId)
-    local scope, target
-    if trackerId then
-        scope, target = AuraTracker:GetActivationScope(trackerId)
+---@param classFile string|nil
+---@return DropdownItem[]
+local function BuildSpecDropdownItems(classFile)
+    local items = {}
+    if not classFile then
+        return items
     end
-    return {
-        {
-            value = Activation.SPECIALIZATION,
-            text = FormatScopeSegmentLabel(
-                Activation.SPECIALIZATION,
-                scope == Activation.SPECIALIZATION and target or nil
-            ),
-        },
-        {
-            value = Activation.CLASS,
-            text = FormatScopeSegmentLabel(Activation.CLASS, scope == Activation.CLASS and target or nil),
-        },
-        {
-            value = Activation.ROLE,
-            text = FormatScopeSegmentLabel(Activation.ROLE, scope == Activation.ROLE and target or nil),
-        },
-        {
-            value = Activation.ALWAYS,
-            text = FormatScopeSegmentLabel(Activation.ALWAYS),
-        },
-    }
+    for _, spec in ipairs(Player.ListSpecializationsForClass(classFile)) do
+        items[#items + 1] = {
+            value = spec.id,
+            text = spec.name,
+        }
+    end
+    return items
 end
 
----Assigns a new scope using the current character's identifiers; same-scope reselection keeps the saved target.
 ---@param trackerId integer
----@param scope string
-local function AssignActivationScope(trackerId, scope)
-    local currentScope = AuraTracker:GetActivationScope(trackerId)
-    if currentScope == scope then
+---@return string|nil
+local function ResolveDisplayedClassForSpec(trackerId)
+    local specId = AuraTracker:GetScopeSpecID(trackerId)
+    local fromSpec = Player.GetClassFileForSpecialization(specId)
+    if fromSpec then
+        return fromSpec
+    end
+    local savedClass = AuraTracker:GetScopeClassFile(trackerId)
+    if savedClass then
+        return savedClass
+    end
+    return Player.GetClassFile()
+end
+
+---@param classFile string|nil
+local function SyncSpecDropdownItems(classFile)
+    if not UI.scopeSpecDropdown then
         return
     end
-    if scope == Activation.ALWAYS then
-        AuraTracker:SetActivationScope(trackerId, scope, nil)
+    if UI.scopeSpecDropdownClass == classFile then
         return
     end
-    if scope == Activation.SPECIALIZATION then
-        local specializationId = Player.GetSpecializationId()
-        if specializationId then
-            AuraTracker:SetActivationScope(trackerId, scope, specializationId)
-        end
-        return
-    end
-    if scope == Activation.CLASS then
-        local classFile = Player.GetClassFile()
-        if classFile then
-            AuraTracker:SetActivationScope(trackerId, scope, classFile)
-        end
-        return
-    end
-    if scope == Activation.ROLE then
-        local role = Player.GetRole()
-        if role then
-            AuraTracker:SetActivationScope(trackerId, scope, role)
-        end
-    end
+    UI.scopeSpecDropdownClass = classFile
+    UI.scopeSpecDropdown:SetItems(BuildSpecDropdownItems(classFile))
 end
 
 function UI.RefreshActivationScopeControl()
@@ -124,20 +89,87 @@ function UI.RefreshActivationScopeControl()
     if not trackerId then
         return
     end
-    local items = BuildActivationScopeItems(trackerId)
-    local selected = AuraTracker:GetActivationScope(trackerId)
-    local parts = { selected }
-    for _, item in ipairs(items) do
-        parts[#parts + 1] = tostring(item.value)
-        parts[#parts + 1] = item.text
+    local scopeType = AuraTracker:GetScopeType(trackerId)
+    UI.activationScopeControl:SetSelected(scopeType)
+
+    local isSpec = scopeType == Activation.SPEC
+    local isClass = scopeType == Activation.CLASS
+    local isRole = scopeType == Activation.ROLE
+    local isAlways = scopeType == Activation.ALWAYS
+
+    if UI.scopeClassDropdown then
+        UI.scopeClassDropdown:SetShown(isSpec or isClass)
+        if not (isSpec or isClass) then
+            UI.scopeClassDropdown:Close()
+        end
     end
-    local signature = table.concat(parts, "\0")
-    if signature == UI.activationScopeSignature then
-        return
+    if UI.scopeSpecDropdown then
+        UI.scopeSpecDropdown:SetShown(isSpec)
+        if not isSpec then
+            UI.scopeSpecDropdown:Close()
+        end
     end
-    UI.activationScopeSignature = signature
-    UI.activationScopeControl:SetItems(items)
-    UI.activationScopeControl:SetSelected(selected)
+    if UI.scopeRoleControl then
+        UI.scopeRoleControl:SetShown(isRole)
+    end
+    if UI.scopeAlwaysHint then
+        UI.scopeAlwaysHint:SetShown(isAlways)
+    end
+
+    if isSpec then
+        local classFile = ResolveDisplayedClassForSpec(trackerId)
+        if UI.scopeClassDropdown then
+            UI.scopeClassDropdown:SetSelected(classFile or "")
+        end
+        SyncSpecDropdownItems(classFile)
+        if UI.scopeSpecDropdown then
+            local specId = AuraTracker:GetScopeSpecID(trackerId)
+            UI.scopeSpecDropdown:SetSelected(specId or "")
+        end
+    elseif isClass then
+        if UI.scopeClassDropdown then
+            local classFile = AuraTracker:GetScopeClassFile(trackerId)
+            UI.scopeClassDropdown:SetSelected(classFile or "")
+        end
+    elseif isRole then
+        if UI.scopeRoleControl then
+            UI.scopeRoleControl:SetSelected(AuraTracker:GetScopeRole(trackerId))
+        end
+    end
+
+    if UI.scopeSetCurrentButton then
+        if isAlways then
+            UI.scopeSetCurrentButton:Hide()
+        else
+            local anchor = isSpec and UI.scopeSpecDropdown or (isClass and UI.scopeClassDropdown or UI.scopeRoleControl)
+            UI.scopeSetCurrentButton:ClearAllPoints()
+            if anchor then
+                UI.scopeSetCurrentButton:SetPoint("LEFT", anchor, "RIGHT", Spacing.SMALL, 0)
+            end
+            UI.scopeSetCurrentButton:Show()
+        end
+    end
+end
+
+---@param trackerId integer
+local function ApplyCurrentPlayerToActiveScope(trackerId)
+    local scopeType = AuraTracker:GetScopeType(trackerId)
+    if scopeType == Activation.SPEC then
+        local specId = Player.GetSpecializationId()
+        if specId then
+            AuraTracker:SetScopeSpecID(trackerId, specId)
+        end
+    elseif scopeType == Activation.CLASS then
+        local classFile = Player.GetClassFile()
+        if classFile then
+            AuraTracker:SetScopeClassFile(trackerId, classFile)
+        end
+    elseif scopeType == Activation.ROLE then
+        local role = Player.GetRole()
+        if role then
+            AuraTracker:SetScopeRole(trackerId, role)
+        end
+    end
 end
 
 ---Keeps the current type when the new unit still supports it; otherwise the one type that unit allows.
@@ -257,23 +289,108 @@ function UI.BuildBasicSection(content)
     UI.sourceHintLabel:SetPoint("LEFT", UI.auraTypeControl, "RIGHT", Spacing.LARGE, 0)
     UI.sourceHintLabel:SetPoint("RIGHT", auraTypeRow, "RIGHT")
 
+    -- Tier 1: fixed 4-way scope type selector.
     local scopeRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    UI.activationScopeControl = Controls.AddSegmentedRow(
-        scopeRow,
-        L.AURA_TRACKER_ACTIVATION_SCOPE,
-        BuildActivationScopeItems(UI.ResolveSelectedTrackerId()),
-        function(scope)
-            if UI.refreshingControls or not UI.CanEditSelected() then
-                return
-            end
-            local trackerId = UI.ResolveSelectedTrackerId()
-            if not trackerId then
-                return
-            end
-            AssignActivationScope(trackerId, scope)
-            UI.RefreshActivationScopeControl()
+    local scopeLabel = Widgets.CreateLabel(scopeRow, Fonts.BODY, L.AURA_TRACKER_ACTIVATION_SCOPE)
+    scopeLabel:SetJustifyH("LEFT")
+    scopeLabel:SetPoint("LEFT", scopeRow, "LEFT")
+    UI.activationScopeControl = Widgets.CreateSegmentedControl(scopeRow, {
+        { value = Activation.SPEC, text = L.AURA_TRACKER_SCOPE_SPEC },
+        { value = Activation.CLASS, text = L.AURA_TRACKER_SCOPE_CLASS },
+        { value = Activation.ROLE, text = L.AURA_TRACKER_SCOPE_ROLE },
+        { value = Activation.ALWAYS, text = L.AURA_TRACKER_SCOPE_ALWAYS },
+    }, function(scopeType)
+        if UI.refreshingControls or not UI.CanEditSelected() then
+            return
         end
-    )
+        local trackerId = UI.ResolveSelectedTrackerId()
+        if not trackerId then
+            return
+        end
+        AuraTracker:SetScopeType(trackerId, scopeType)
+        UI.RefreshActivationScopeControl()
+    end)
+    UI.activationScopeControl:SetPoint("LEFT", scopeLabel, "RIGHT", Spacing.LARGE, 0)
+
+    -- Tier 2: dimension-specific selector + quick "Use Current" button, aligned under Tier 1.
+    local scopeDetailRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local detailOffset = scopeLabel:GetStringWidth() + Spacing.LARGE
+    local scopeDetailHost = CreateFrame("Frame", nil, scopeDetailRow)
+    scopeDetailHost:SetPoint("TOPLEFT", scopeDetailRow, "TOPLEFT", detailOffset, 0)
+    scopeDetailHost:SetPoint("BOTTOMRIGHT", scopeDetailRow, "BOTTOMRIGHT")
+
+    UI.scopeClassDropdown = Dropdown.Create(scopeDetailHost, BuildClassDropdownItems(), function(classFile)
+        if UI.refreshingControls or not UI.CanEditSelected() then
+            return
+        end
+        local trackerId = UI.ResolveSelectedTrackerId()
+        if not trackerId then
+            return
+        end
+        local scopeType = AuraTracker:GetScopeType(trackerId)
+        if scopeType == Activation.SPEC then
+            local specs = Player.ListSpecializationsForClass(classFile)
+            if specs[1] then
+                AuraTracker:SetScopeSpecID(trackerId, specs[1].id)
+            end
+        elseif scopeType == Activation.CLASS then
+            AuraTracker:SetScopeClassFile(trackerId, classFile)
+        end
+        UI.RefreshActivationScopeControl()
+    end)
+    UI.scopeClassDropdown:SetAutoWidth(false)
+    UI.scopeClassDropdown:SetWidth(SCOPE_DROPDOWN_WIDTH)
+    UI.scopeClassDropdown:SetPoint("LEFT", scopeDetailHost, "LEFT")
+
+    UI.scopeSpecDropdownClass = nil
+    UI.scopeSpecDropdown = Dropdown.Create(scopeDetailHost, {}, function(specId)
+        if UI.refreshingControls or not UI.CanEditSelected() then
+            return
+        end
+        local trackerId = UI.ResolveSelectedTrackerId()
+        if not trackerId then
+            return
+        end
+        AuraTracker:SetScopeSpecID(trackerId, specId)
+        UI.RefreshActivationScopeControl()
+    end)
+    UI.scopeSpecDropdown:SetAutoWidth(false)
+    UI.scopeSpecDropdown:SetWidth(SCOPE_DROPDOWN_WIDTH)
+    UI.scopeSpecDropdown:SetPoint("LEFT", UI.scopeClassDropdown, "RIGHT", Spacing.SMALL, 0)
+
+    UI.scopeRoleControl = Widgets.CreateSegmentedControl(scopeDetailHost, {
+        { value = "TANK", text = L.ROLE_TANK },
+        { value = "HEALER", text = L.ROLE_HEALER },
+        { value = "DAMAGER", text = L.ROLE_DAMAGER },
+    }, function(role)
+        if UI.refreshingControls or not UI.CanEditSelected() then
+            return
+        end
+        local trackerId = UI.ResolveSelectedTrackerId()
+        if not trackerId then
+            return
+        end
+        AuraTracker:SetScopeRole(trackerId, role)
+        UI.RefreshActivationScopeControl()
+    end)
+    UI.scopeRoleControl:SetPoint("LEFT", scopeDetailHost, "LEFT")
+
+    UI.scopeAlwaysHint = Widgets.CreateLabel(scopeDetailHost, Fonts.SMALL_MUTED, L.AURA_TRACKER_SCOPE_ALWAYS_HINT)
+    UI.scopeAlwaysHint:SetJustifyH("LEFT")
+    UI.scopeAlwaysHint:SetWordWrap(false)
+    UI.scopeAlwaysHint:SetPoint("LEFT", scopeDetailHost, "LEFT")
+
+    UI.scopeSetCurrentButton = Widgets.CreateTextButton(scopeDetailHost, L.AURA_TRACKER_SCOPE_SET_CURRENT, function()
+        if UI.refreshingControls or not UI.CanEditSelected() then
+            return
+        end
+        local trackerId = UI.ResolveSelectedTrackerId()
+        if not trackerId then
+            return
+        end
+        ApplyCurrentPlayerToActiveScope(trackerId)
+        UI.RefreshActivationScopeControl()
+    end)
 
     UI.RefreshSourceControls()
     UI.RefreshActivationScopeControl()

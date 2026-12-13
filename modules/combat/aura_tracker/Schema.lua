@@ -30,8 +30,10 @@ local Media = Internals.Media
 ---@field spellIds integer[]
 ---@field unit string  `player`, `target`, or `focus`.
 ---@field auraType string  `HELPFUL` or `HARMFUL`.
----@field activationScope string  `always`, `specialization`, `class`, or `role`.
----@field activationTarget integer|string|nil  Spec ID, class file, or role; nil for `always`.
+---@field scopeType string  `spec`, `class`, `role`, or `always`.
+---@field scopeSpecID integer|nil  Saved specialization ID (retained across scopeType switches).
+---@field scopeClassFile string|nil  Saved class file e.g. `"MAGE"` (retained across scopeType switches).
+---@field scopeRole PlayerRole|nil  Saved combat role (`TANK`, `HEALER`, or `DAMAGER`).
 ---@field showBar boolean  Whether the progress bar (and its chrome/border) is shown.
 ---@field progressMode string  Progress-bar fill source: `duration` or `stacks`.
 ---@field maxStacks integer  StatusBar scale for stacks progress (`current / maxStacks`).

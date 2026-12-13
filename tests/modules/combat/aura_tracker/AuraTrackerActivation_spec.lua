@@ -33,7 +33,7 @@ describe("activation scope", function()
 
     it("returns the first enabled tracker whose activation matches the current player", function()
         local otherSpec = AuraTracker:AddTracker()
-        AuraTracker:SetActivationScope(otherSpec, Activation.SPECIALIZATION, 102)
+        AuraTracker:SetActivationScope(otherSpec, Activation.SPEC, 102)
         local disabled = AuraTracker:AddTracker()
         AuraTracker:SetTrackerEnabled(disabled, false)
         local match = AuraTracker:AddTracker()
@@ -45,68 +45,150 @@ describe("activation scope", function()
         assert.is_nil(AuraTracker:GetFirstTrackerEnabledForCurrentPlayer())
     end)
 
-    it("defaults new trackers to the current specialization ID", function()
+    it("defaults new trackers to spec and populates spec, class, and role from current player", function()
         local id = AuraTracker:AddTracker()
         local scope, target = AuraTracker:GetActivationScope(id)
-        assert.equals(Activation.SPECIALIZATION, scope)
+        assert.equals(Activation.SPEC, scope)
         assert.equals(105, target)
+        assert.equals(105, AuraTracker:GetScopeSpecID(id))
+        assert.equals("DRUID", AuraTracker:GetScopeClassFile(id))
+        assert.equals("HEALER", AuraTracker:GetScopeRole(id))
 
-        Player.SetContextForTests({ specializationId = 64 })
+        Player.SetContextForTests({ classFile = "MAGE", specializationId = 64, role = "DAMAGER" })
         local other = AuraTracker:AddTracker()
         scope, target = AuraTracker:GetActivationScope(other)
-        assert.equals(Activation.SPECIALIZATION, scope)
+        assert.equals(Activation.SPEC, scope)
         assert.equals(64, target)
-        assert.equals(64, AuraTracker.db.trackers[2].activationTarget)
+        assert.equals(64, AuraTracker.db.trackers[2].scopeSpecID)
+        assert.equals("MAGE", AuraTracker.db.trackers[2].scopeClassFile)
+        assert.equals("DAMAGER", AuraTracker.db.trackers[2].scopeRole)
         assert.equals(105, select(2, AuraTracker:GetActivationScope(id)))
-        assert.equals(105, AuraTracker.db.trackers[1].activationTarget)
+        assert.equals(105, AuraTracker.db.trackers[1].scopeSpecID)
     end)
 
-    it("AppliesToPlayer matches always, specialization, class, and role", function()
+    it("AppliesToPlayer reads only the field corresponding to scopeType", function()
         local context = { classFile = "DRUID", specializationId = 105, role = "HEALER" }
         assert.is_true(Activation.AppliesToPlayer({
-            activationScope = Activation.ALWAYS,
+            scopeType = Activation.ALWAYS,
+            scopeSpecID = 62,
+            scopeClassFile = "MAGE",
+            scopeRole = "TANK",
         }, context))
         assert.is_true(Activation.AppliesToPlayer({
-            activationScope = Activation.SPECIALIZATION,
-            activationTarget = 105,
+            scopeType = Activation.SPEC,
+            scopeSpecID = 105,
+            scopeClassFile = "MAGE",
+            scopeRole = "TANK",
         }, context))
         assert.is_false(Activation.AppliesToPlayer({
-            activationScope = Activation.SPECIALIZATION,
-            activationTarget = 102,
+            scopeType = Activation.SPEC,
+            scopeSpecID = 102,
+            scopeClassFile = "DRUID",
+            scopeRole = "HEALER",
         }, context))
         assert.is_true(Activation.AppliesToPlayer({
-            activationScope = Activation.CLASS,
-            activationTarget = "DRUID",
+            scopeType = Activation.CLASS,
+            scopeSpecID = 62,
+            scopeClassFile = "DRUID",
+            scopeRole = "TANK",
         }, context))
         assert.is_false(Activation.AppliesToPlayer({
-            activationScope = Activation.CLASS,
-            activationTarget = "MAGE",
+            scopeType = Activation.CLASS,
+            scopeSpecID = 105,
+            scopeClassFile = "MAGE",
+            scopeRole = "HEALER",
         }, context))
         assert.is_true(Activation.AppliesToPlayer({
-            activationScope = Activation.ROLE,
-            activationTarget = "HEALER",
+            scopeType = Activation.ROLE,
+            scopeSpecID = 62,
+            scopeClassFile = "MAGE",
+            scopeRole = "HEALER",
         }, context))
         assert.is_false(Activation.AppliesToPlayer({
-            activationScope = Activation.ROLE,
-            activationTarget = "TANK",
+            scopeType = Activation.ROLE,
+            scopeSpecID = 105,
+            scopeClassFile = "DRUID",
+            scopeRole = "TANK",
         }, context))
+    end)
+
+    it("preserves saved dimension values when switching scopeType", function()
+        local id = AuraTracker:AddTracker()
+        AuraTracker:SetScopeSpecID(id, 62)
+        AuraTracker:SetScopeClassFile(id, "WARRIOR")
+        AuraTracker:SetScopeRole(id, "TANK")
+
+        AuraTracker:SetScopeType(id, Activation.CLASS)
+        assert.equals(Activation.CLASS, AuraTracker:GetScopeType(id))
+        assert.equals("WARRIOR", AuraTracker:GetScopeClassFile(id))
+        assert.equals(62, AuraTracker:GetScopeSpecID(id))
+
+        AuraTracker:SetScopeType(id, Activation.ALWAYS)
+        assert.equals(Activation.ALWAYS, AuraTracker:GetScopeType(id))
+        assert.equals(62, AuraTracker:GetScopeSpecID(id))
+        assert.equals("WARRIOR", AuraTracker:GetScopeClassFile(id))
+        assert.equals("TANK", AuraTracker:GetScopeRole(id))
+
+        AuraTracker:SetScopeType(id, Activation.SPEC)
+        assert.equals(Activation.SPEC, AuraTracker:GetScopeType(id))
+        assert.equals(62, AuraTracker:GetScopeSpecID(id))
+    end)
+
+    it("derives missing class from scopeSpecID instead of overwriting with current player class", function()
+        local id = AuraTracker:AddTracker()
+        local tracker = AuraTracker.db.trackers[1]
+        tracker.scopeType = Activation.SPEC
+        tracker.scopeSpecID = 62
+        tracker.scopeClassFile = nil
+        tracker.scopeRole = nil
+
+        -- Current player is DRUID (Restoration / HEALER), tracker is Arcane Mage (62 / DAMAGER).
+        AuraTracker:SetScopeType(id, Activation.CLASS)
+        assert.equals("MAGE", AuraTracker:GetScopeClassFile(id))
+        assert.equals(62, AuraTracker:GetScopeSpecID(id))
+
+        AuraTracker:SetScopeType(id, Activation.ROLE)
+        assert.equals("DAMAGER", AuraTracker:GetScopeRole(id))
+        assert.equals("MAGE", AuraTracker:GetScopeClassFile(id))
+        assert.equals(62, AuraTracker:GetScopeSpecID(id))
+    end)
+
+    it("derives missing spec from scopeClassFile when switching from class to spec", function()
+        local id = AuraTracker:AddTracker()
+        local tracker = AuraTracker.db.trackers[1]
+        tracker.scopeType = Activation.CLASS
+        tracker.scopeClassFile = "MAGE"
+        tracker.scopeSpecID = nil
+
+        AuraTracker:SetScopeType(id, Activation.SPEC)
+        assert.equals(62, AuraTracker:GetScopeSpecID(id))
+    end)
+
+    it("normalizes unmigrated legacy activationScope and activationTarget fields", function()
+        local legacy = { activationScope = "specialization", activationTarget = 62 }
+        Activation.Normalize(legacy)
+        assert.equals(Activation.SPEC, legacy.scopeType)
+        assert.equals(62, legacy.scopeSpecID)
+        assert.is_nil(legacy.scopeClassFile)
+        assert.is_nil(legacy.activationScope)
+        assert.is_nil(legacy.activationTarget)
     end)
 
     it("keeps inactive auras in the saved list when the scope does not match", function()
         local id = AuraTracker:AddTracker()
         AuraTracker:SetEnabled(true)
         AuraTracker:SetSpellIds(id, { 774 })
-        AuraTracker:SetActivationScope(id, Activation.SPECIALIZATION, 102)
+        AuraTracker:SetActivationScope(id, Activation.SPEC, 102)
         assert.is_false(AuraTracker:ShouldTrack(id))
         assert.same({ id }, AuraTracker:GetTrackerIds())
         local scope, target = AuraTracker:GetActivationScope(id)
-        assert.equals(Activation.SPECIALIZATION, scope)
+        assert.equals(Activation.SPEC, scope)
         assert.equals(102, target)
     end)
 
     it("does not rewrite saved scopes when the specialization changes", function()
         local id = AuraTracker:AddTracker()
-        AuraTracker:SetActivationScope(id, Activation.SPECIALIZATION, 105)
+        AuraTracker:SetActivationScope(id, Activation.SPEC, 105)
         AuraTracker:SetEnabled(true)
         AuraTracker:SetSpellIds(id, { 774 })
 
@@ -124,7 +206,7 @@ describe("activation scope", function()
         Player.FireChanged()
 
         local scope, target = AuraTracker:GetActivationScope(id)
-        assert.equals(Activation.SPECIALIZATION, scope)
+        assert.equals(Activation.SPEC, scope)
         assert.equals(105, target)
         assert.is_false(AuraTracker:ShouldTrack(id))
         assert.equals(1, notifications)
@@ -136,13 +218,13 @@ describe("activation scope", function()
         local id = AuraTracker:AddTracker()
         AuraTracker:SetEnabled(true)
         AuraTracker:SetSpellIds(id, { 774 })
-        AuraTracker:SetActivationScope(id, Activation.SPECIALIZATION, 64)
+        AuraTracker:SetActivationScope(id, Activation.SPEC, 64)
 
         Player.ClearContextForTests({ "specializationId" })
         assert.is_nil(Player.GetSpecializationId())
         assert.is_false(AuraTracker:ShouldTrack(id))
         local scope, target = AuraTracker:GetActivationScope(id)
-        assert.equals(Activation.SPECIALIZATION, scope)
+        assert.equals(Activation.SPEC, scope)
         assert.equals(64, target)
 
         local notifications = 0
@@ -170,7 +252,7 @@ describe("activation scope", function()
         local id = AuraTracker:AddTracker()
         AuraTracker:SetEnabled(true)
         AuraTracker:SetSpellIds(id, { 774 })
-        AuraTracker:SetActivationScope(id, Activation.SPECIALIZATION, 102)
+        AuraTracker:SetActivationScope(id, Activation.SPEC, 102)
 
         Player.SetContextForTests({ specializationId = 102, role = "DAMAGER" })
         assert.is_true(AuraTracker:ShouldTrack(id))
@@ -248,15 +330,15 @@ describe("activation scope", function()
         end
         local tracker = AuraTracker.db.trackers[1]
         assert.is_false(pcall(AuraTracker.SetActivationScope, AuraTracker, id, "nope", nil))
-        assert.equals(Activation.SPECIALIZATION, tracker.activationScope)
-        assert.equals(105, tracker.activationTarget)
-        assert.is_false(pcall(AuraTracker.SetActivationScope, AuraTracker, id, Activation.SPECIALIZATION, 0))
-        assert.equals(Activation.SPECIALIZATION, tracker.activationScope)
-        assert.equals(105, tracker.activationTarget)
+        assert.equals(Activation.SPEC, tracker.scopeType)
+        assert.equals(105, tracker.scopeSpecID)
+        assert.is_false(pcall(AuraTracker.SetActivationScope, AuraTracker, id, Activation.SPEC, 0))
+        assert.equals(Activation.SPEC, tracker.scopeType)
+        assert.equals(105, tracker.scopeSpecID)
         assert.is_false(pcall(AuraTracker.SetActivationScope, AuraTracker, id, Activation.ROLE, "NONE"))
-        assert.equals(Activation.SPECIALIZATION, tracker.activationScope)
-        assert.equals(105, tracker.activationTarget)
-        AuraTracker:SetActivationScope(id, Activation.SPECIALIZATION, 105)
+        assert.equals(Activation.SPEC, tracker.scopeType)
+        assert.equals(105, tracker.scopeSpecID)
+        AuraTracker:SetActivationScope(id, Activation.SPEC, 105)
         assert.equals(0, calls)
         AuraTracker:SetActivationScope(id, Activation.CLASS, "DRUID")
         assert.equals(1, calls)
@@ -279,7 +361,7 @@ describe("activation scope", function()
         assert.equals("Mage", AuraTracker:GetActivationScopeLabel(id))
         AuraTracker:SetActivationScope(id, Activation.ROLE, "HEALER")
         assert.equals(ns.L.ROLE_HEALER, AuraTracker:GetActivationScopeLabel(id))
-        AuraTracker:SetActivationScope(id, Activation.SPECIALIZATION, 64)
+        AuraTracker:SetActivationScope(id, Activation.SPEC, 64)
         assert.equals("Frost", AuraTracker:GetActivationScopeLabel(id))
     end)
 end)

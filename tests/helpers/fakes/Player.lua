@@ -10,9 +10,36 @@ return function()
             MAGE = "Mage",
             WARRIOR = "Warrior",
         },
+        allClasses = {
+            { classId = 1, classFile = "WARRIOR", name = "Warrior" },
+            { classId = 8, classFile = "MAGE", name = "Mage" },
+            { classId = 11, classFile = "DRUID", name = "Druid" },
+        },
+        classSpecializations = {
+            WARRIOR = {
+                { id = 71, name = "Arms", role = "DAMAGER" },
+                { id = 72, name = "Fury", role = "DAMAGER" },
+                { id = 73, name = "Protection", role = "TANK" },
+            },
+            MAGE = {
+                { id = 62, name = "Arcane", role = "DAMAGER" },
+                { id = 63, name = "Fire", role = "DAMAGER" },
+                { id = 64, name = "Frost", role = "DAMAGER" },
+            },
+            DRUID = {
+                { id = 102, name = "Balance", role = "DAMAGER" },
+                { id = 103, name = "Feral", role = "DAMAGER" },
+                { id = 104, name = "Guardian", role = "TANK" },
+                { id = 105, name = "Restoration", role = "HEALER" },
+            },
+        },
         specializationNames = {
+            [62] = "Arcane",
+            [63] = "Fire",
             [64] = "Frost",
             [71] = "Arms",
+            [72] = "Fury",
+            [73] = "Protection",
         },
         specializations = {
             { id = 102, name = "Balance", role = "DAMAGER" },
@@ -80,6 +107,62 @@ return function()
             end
         end
         return nil
+    end
+
+    function Player.GetClassFileForSpecialization(specializationId)
+        if type(specializationId) ~= "number" then
+            return nil
+        end
+        for classFile, specs in pairs(Player.classSpecializations) do
+            for _, spec in ipairs(specs) do
+                if spec.id == specializationId then
+                    return classFile
+                end
+            end
+        end
+        return nil
+    end
+
+    function Player.GetRoleForSpecialization(specializationId)
+        if type(specializationId) ~= "number" then
+            return nil
+        end
+        for _, specs in pairs(Player.classSpecializations) do
+            for _, spec in ipairs(specs) do
+                if spec.id == specializationId then
+                    return spec.role
+                end
+            end
+        end
+        return nil
+    end
+
+    function Player.ListAllClasses()
+        local list = {}
+        for index, info in ipairs(Player.allClasses) do
+            list[index] = {
+                classId = info.classId,
+                classFile = info.classFile,
+                name = info.name,
+            }
+        end
+        return list
+    end
+
+    function Player.ListSpecializationsForClass(classFile)
+        local list = {}
+        local specs = type(classFile) == "string" and Player.classSpecializations[classFile] or nil
+        if not specs then
+            return list
+        end
+        for index, spec in ipairs(specs) do
+            list[index] = {
+                id = spec.id,
+                name = spec.name,
+                role = spec.role,
+            }
+        end
+        return list
     end
 
     function Player.GetRole()

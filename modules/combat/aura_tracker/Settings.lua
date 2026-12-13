@@ -560,25 +560,115 @@ function AuraTracker:SetAuraType(trackerId, auraType)
 end
 
 ---@param trackerId integer
----@return string scope
+---@return string scopeType
 ---@return integer|string|nil target
 function AuraTracker:GetActivationScope(trackerId)
     local tracker = RequireTracker(self, trackerId)
-    return tracker.activationScope, tracker.activationTarget
+    return tracker.scopeType, Activation.GetActiveTarget(tracker)
 end
 
----Stores a concrete scope target (spec ID / class file / role). Never stores "current" sentinels.
 ---@param trackerId integer
----@param scope string
----@param target integer|string|nil
-function AuraTracker:SetActivationScope(trackerId, scope, target)
-    local normalizedScope, normalizedTarget = Activation.Require(scope, target)
+---@return string
+function AuraTracker:GetScopeType(trackerId)
+    return RequireTracker(self, trackerId).scopeType
+end
+
+---@param trackerId integer
+---@return integer|nil
+function AuraTracker:GetScopeSpecID(trackerId)
+    return RequireTracker(self, trackerId).scopeSpecID
+end
+
+---@param trackerId integer
+---@return string|nil
+function AuraTracker:GetScopeClassFile(trackerId)
+    return RequireTracker(self, trackerId).scopeClassFile
+end
+
+---@param trackerId integer
+---@return PlayerRole|nil
+function AuraTracker:GetScopeRole(trackerId)
+    return RequireTracker(self, trackerId).scopeRole
+end
+
+---Switches `scopeType` without clearing saved targets for other dimensions.
+---Derives a missing target for the newly selected dimension from sibling fields or the live player.
+---@param trackerId integer
+---@param scopeType string
+function AuraTracker:SetScopeType(trackerId, scopeType)
+    local normalizedScope = Activation.NormalizeScopeType(scopeType)
+    assert(normalizedScope ~= nil, "Bad activation scope")
     local tracker = RequireTracker(self, trackerId)
-    if tracker.activationScope == normalizedScope and tracker.activationTarget == normalizedTarget then
+    local prevScope = tracker.scopeType
+    local prevTarget = Activation.GetActiveTarget(tracker)
+    Activation.EnsureTargetForScope(tracker, normalizedScope)
+    tracker.scopeType = normalizedScope
+    local nextTarget = Activation.GetActiveTarget(tracker)
+    if prevScope == normalizedScope and prevTarget == nextTarget then
         return
     end
-    tracker.activationScope = normalizedScope
-    tracker.activationTarget = normalizedTarget
+    NotifyTrackerChanged(trackerId)
+end
+
+---@param trackerId integer
+---@param specId integer
+function AuraTracker:SetScopeSpecID(trackerId, specId)
+    local normalized = Activation.NormalizeSpecID(specId)
+    assert(normalized ~= nil, "Bad specialization ID")
+    local tracker = RequireTracker(self, trackerId)
+    if tracker.scopeSpecID == normalized then
+        return
+    end
+    tracker.scopeSpecID = normalized
+    NotifyTrackerChanged(trackerId)
+end
+
+---@param trackerId integer
+---@param classFile string
+function AuraTracker:SetScopeClassFile(trackerId, classFile)
+    local normalized = Activation.NormalizeClassFile(classFile)
+    assert(normalized ~= nil, "Bad class file")
+    local tracker = RequireTracker(self, trackerId)
+    if tracker.scopeClassFile == normalized then
+        return
+    end
+    tracker.scopeClassFile = normalized
+    NotifyTrackerChanged(trackerId)
+end
+
+---@param trackerId integer
+---@param role PlayerRole
+function AuraTracker:SetScopeRole(trackerId, role)
+    local normalized = Activation.NormalizeRole(role)
+    assert(normalized ~= nil, "Bad role")
+    local tracker = RequireTracker(self, trackerId)
+    if tracker.scopeRole == normalized then
+        return
+    end
+    tracker.scopeRole = normalized
+    NotifyTrackerChanged(trackerId)
+end
+
+---Stores a concrete scope target for `scopeType` while retaining saved targets for other dimensions.
+---@param trackerId integer
+---@param scopeType string
+---@param target integer|string|nil
+function AuraTracker:SetActivationScope(trackerId, scopeType, target)
+    local normalizedScope, normalizedTarget = Activation.Require(scopeType, target)
+    local tracker = RequireTracker(self, trackerId)
+    local prevScope = tracker.scopeType
+    local prevTarget = Activation.GetActiveTarget(tracker)
+    if prevScope == normalizedScope and prevTarget == normalizedTarget then
+        return
+    end
+    tracker.scopeType = normalizedScope
+    if normalizedScope == Activation.SPEC then
+        tracker.scopeSpecID = normalizedTarget --[[@as integer]]
+    elseif normalizedScope == Activation.CLASS then
+        tracker.scopeClassFile = normalizedTarget --[[@as string]]
+    elseif normalizedScope == Activation.ROLE then
+        tracker.scopeRole = normalizedTarget --[[@as PlayerRole]]
+    end
     NotifyTrackerChanged(trackerId)
 end
 
@@ -1113,15 +1203,29 @@ function AuraTracker:UpdateTracker(trackerId, settings)
         local auraType = settings.auraType ~= nil and settings.auraType or tracker.auraType
         self:SetSource(trackerId, unit, auraType)
     end
+    if settings.scopeSpecID ~= nil then
+        self:SetScopeSpecID(trackerId, settings.scopeSpecID)
+    end
+    if settings.scopeClassFile ~= nil then
+        self:SetScopeClassFile(trackerId, settings.scopeClassFile)
+    end
+    if settings.scopeRole ~= nil then
+        self:SetScopeRole(trackerId, settings.scopeRole)
+    end
+    if settings.scopeType ~= nil then
+        self:SetScopeType(trackerId, settings.scopeType)
+    end
     if settings.activationScope ~= nil or settings.activationTarget ~= nil then
         local tracker = RequireTracker(self, trackerId)
         local scope = settings.activationScope
-        if scope == nil then
-            scope = tracker.activationScope
+        if scope == "specialization" then
+            scope = Activation.SPEC
+        elseif scope == nil then
+            scope = tracker.scopeType
         end
         local target = settings.activationTarget
         if target == nil and settings.activationScope == nil then
-            target = tracker.activationTarget
+            target = Activation.GetActiveTarget(tracker)
         end
         self:SetActivationScope(trackerId, scope, target)
     end

@@ -48,18 +48,18 @@ end
 ---@param trackerId integer
 ---@return string
 function AuraTracker:GetActivationScopeLabel(trackerId)
-    local scope, target = self:GetActivationScope(trackerId)
-    if scope == Activation.ALWAYS then
+    local scopeType, target = self:GetActivationScope(trackerId)
+    if scopeType == Activation.ALWAYS then
         return L.AURA_TRACKER_SCOPE_ALWAYS
     end
-    if scope == Activation.SPECIALIZATION then
-        return Player.GetSpecializationName(target) or tostring(target)
+    if scopeType == Activation.SPEC then
+        return Player.GetSpecializationName(target) or (target and tostring(target)) or "-"
     end
-    if scope == Activation.CLASS then
-        return Player.GetClassName(target) or tostring(target)
+    if scopeType == Activation.CLASS then
+        return Player.GetClassName(target) or (target and tostring(target)) or "-"
     end
-    if scope == Activation.ROLE then
-        return ROLE_LABELS[target] or tostring(target)
+    if scopeType == Activation.ROLE then
+        return (target and ROLE_LABELS[target]) or (target and tostring(target)) or "-"
     end
     return L.AURA_TRACKER_SCOPE_ALWAYS
 end

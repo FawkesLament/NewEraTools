@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 26
+local SCHEMA_VERSION = 27
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -271,6 +271,44 @@ migrations[26] = function(saved)
                 end
             end
             tracker.spellId = nil
+        end
+    end
+end
+
+-- AuraTracker: decouple activation scope into scopeType + independent per-dimension fields.
+migrations[27] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.AuraTracker or nil
+    local trackers = type(settings) == "table" and settings.trackers or nil
+    if type(trackers) ~= "table" then
+        return
+    end
+    for _, tracker in ipairs(trackers) do
+        if type(tracker) == "table" then
+            if tracker.scopeType == nil and tracker.activationScope ~= nil then
+                local oldScope = tracker.activationScope
+                local oldTarget = tracker.activationTarget
+                if oldScope == "specialization" or oldScope == "spec" then
+                    tracker.scopeType = "spec"
+                    if type(oldTarget) == "number" and oldTarget >= 1 and oldTarget == math.floor(oldTarget) then
+                        tracker.scopeSpecID = oldTarget
+                    end
+                elseif oldScope == "class" then
+                    tracker.scopeType = "class"
+                    if type(oldTarget) == "string" and oldTarget ~= "" then
+                        tracker.scopeClassFile = oldTarget
+                    end
+                elseif oldScope == "role" then
+                    tracker.scopeType = "role"
+                    if oldTarget == "TANK" or oldTarget == "HEALER" or oldTarget == "DAMAGER" then
+                        tracker.scopeRole = oldTarget
+                    end
+                elseif oldScope == "always" then
+                    tracker.scopeType = "always"
+                end
+            end
+            tracker.activationScope = nil
+            tracker.activationTarget = nil
         end
     end
 end

@@ -6,6 +6,11 @@ ns.Api.Player = Player
 
 ---@alias PlayerRole "TANK"|"HEALER"|"DAMAGER"
 
+---@class PlayerClassInfo
+---@field classId integer
+---@field classFile string  e.g. "MAGE".
+---@field name string  Localized class name.
+
 ---@class PlayerSpecialization
 ---@field id integer  Stable specialization ID (not a slot index).
 ---@field name string
@@ -21,6 +26,10 @@ local GetSpecialization = (SpecInfo and SpecInfo.GetSpecialization) or GetSpecia
 local GetSpecializationInfo = (SpecInfo and SpecInfo.GetSpecializationInfo) or GetSpecializationInfo
 local GetNumSpecializations = (SpecInfo and SpecInfo.GetNumSpecializations) or GetNumSpecializations
 local GetSpecializationInfoByID = (SpecInfo and SpecInfo.GetSpecializationInfoByID) or GetSpecializationInfoByID
+local GetNumSpecializationsForClassID = (SpecInfo and SpecInfo.GetNumSpecializationsForClassID)
+    or GetNumSpecializationsForClassID
+local GetSpecializationInfoForClassID = (SpecInfo and SpecInfo.GetSpecializationInfoForClassID)
+    or GetSpecializationInfoForClassID
 
 local ROLE_ORDER = { TANK = 1, HEALER = 2, DAMAGER = 3 }
 
@@ -126,6 +135,99 @@ function Player.GetSpecializationIcon(specializationId)
         return icon
     end
     return nil
+end
+
+---Class file (e.g. "MAGE") that owns a specialization ID, or nil when unavailable.
+---@param specializationId integer|nil
+---@return string|nil
+function Player.GetClassFileForSpecialization(specializationId)
+    local specId = NormalizeSpecializationId(specializationId)
+    if not specId or not GetSpecializationInfoByID then
+        return nil
+    end
+    local _, _, _, _, _, classFile = GetSpecializationInfoByID(specId)
+    if type(classFile) == "string" and classFile ~= "" then
+        return classFile
+    end
+    return nil
+end
+
+---Combat role for a specialization ID, or nil when unavailable.
+---@param specializationId integer|nil
+---@return PlayerRole|nil
+function Player.GetRoleForSpecialization(specializationId)
+    local specId = NormalizeSpecializationId(specializationId)
+    if not specId or not GetSpecializationInfoByID then
+        return nil
+    end
+    local _, _, _, _, role = GetSpecializationInfoByID(specId)
+    return NormalizeRole(role)
+end
+
+---All playable classes in client order.
+---@return PlayerClassInfo[]
+function Player.ListAllClasses()
+    local list = {}
+    if not GetNumClasses or not GetClassInfo then
+        return list
+    end
+    local count = GetNumClasses()
+    if type(count) ~= "number" or count < 1 then
+        return list
+    end
+    for index = 1, count do
+        local name, classFile, classId = GetClassInfo(index)
+        if type(name) == "string" and name ~= "" and type(classFile) == "string" and classFile ~= "" and classId then
+            list[#list + 1] = {
+                classId = classId,
+                classFile = classFile,
+                name = name,
+            }
+        end
+    end
+    return list
+end
+
+---Specializations available to a given class file (e.g. "MAGE").
+---@param classFile string|nil
+---@return PlayerSpecialization[]
+function Player.ListSpecializationsForClass(classFile)
+    local list = {}
+    if
+        type(classFile) ~= "string"
+        or classFile == ""
+        or not GetNumSpecializationsForClassID
+        or not GetSpecializationInfoForClassID
+    then
+        return list
+    end
+    local classId
+    for _, info in ipairs(Player.ListAllClasses()) do
+        if info.classFile == classFile then
+            classId = info.classId
+            break
+        end
+    end
+    if not classId then
+        return list
+    end
+    local count = GetNumSpecializationsForClassID(classId)
+    if type(count) ~= "number" or count < 1 then
+        return list
+    end
+    for index = 1, count do
+        local id, name, _, _, role = GetSpecializationInfoForClassID(classId, index)
+        local specId = NormalizeSpecializationId(id)
+        local normalizedRole = NormalizeRole(role)
+        if specId and type(name) == "string" and name ~= "" and normalizedRole then
+            list[#list + 1] = {
+                id = specId,
+                name = name,
+                role = normalizedRole,
+            }
+        end
+    end
+    return list
 end
 
 ---Stable ID of the player's current specialization, or nil when unavailable.
