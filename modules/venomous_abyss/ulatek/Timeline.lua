@@ -4,7 +4,7 @@ local Instance = ns.Api.Instance
 
 -- Pull-relative hit times and callout lead times for Ulatek mechanics.
 
----@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"|"p2PullWarden"|"p2PullLine"|"p2BigEggs"|"vulnerabilityPrepare"|"vulnerability"|"potionPrepare"
+---@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"|"p2PullWarden"|"p2PullLine"|"p2BigEggs"|"p2BigEggsPickup"|"p2BigEggsDeposit"|"vulnerabilityPrepare"|"vulnerability"|"potionPrepare"
 ---@alias UlatekPadGroupId "wave"|"boss"|"markers"
 
 ---@class UlatekPadWindow
@@ -21,7 +21,8 @@ local Instance = ns.Api.Instance
 ---@field wretchAoe UlatekMechanicTimeline
 ---@field p2PullWarden UlatekMechanicTimeline
 ---@field p2PullLine UlatekMechanicTimeline
----@field p2BigEggs UlatekMechanicTimeline
+---@field p2BigEggsPickup UlatekMechanicTimeline
+---@field p2BigEggsDeposit UlatekMechanicTimeline
 ---@field vulnerabilityPrepare UlatekMechanicTimeline
 ---@field vulnerability UlatekMechanicTimeline
 ---@field potionPrepare UlatekMechanicTimeline
@@ -31,6 +32,8 @@ local WRETCH_AOE = "wretchAoe"
 local P2_PULL_WARDEN = "p2PullWarden"
 local P2_PULL_LINE = "p2PullLine"
 local P2_BIG_EGGS = "p2BigEggs"
+local P2_BIG_EGGS_PICKUP = "p2BigEggsPickup"
+local P2_BIG_EGGS_DEPOSIT = "p2BigEggsDeposit"
 local VULNERABILITY_PREPARE = "vulnerabilityPrepare"
 local VULNERABILITY = "vulnerability"
 local POTION_PREPARE = "potionPrepare"
@@ -43,9 +46,11 @@ local P2_PULL_WARDEN_LEAD = 5
 -- Mythic P2 pull-line hit; 8s lead. Heroic has no hits.
 local P2_PULL_LINE_AT = 3 * 60 + 33
 local P2_PULL_LINE_LEAD = 8
--- Mythic P2 big-eggs hit; 15s lead. Heroic has no hits.
-local P2_BIG_EGGS_AT = 4 * 60 + 16
-local P2_BIG_EGGS_LEAD = 15
+-- Mythic P2 big-eggs pickup (4:01 -> 4:16) and deposit (4:16 -> 4:32). Heroic has no hits.
+local P2_BIG_EGGS_PICKUP_AT = 4 * 60 + 16
+local P2_BIG_EGGS_PICKUP_LEAD = 15
+local P2_BIG_EGGS_DEPOSIT_AT = 4 * 60 + 32
+local P2_BIG_EGGS_DEPOSIT_LEAD = P2_BIG_EGGS_DEPOSIT_AT - P2_BIG_EGGS_PICKUP_AT
 -- Mythic vulnerability-prepare hits; actual vulnerability is this many seconds later.
 local VULNERABILITY_PREPARE_HITS = { 2 * 60 + 25.5, 4 * 60 + 54.5, 9 * 60 + 43.7 }
 local VULNERABILITY_PREPARE_LEAD = 5
@@ -81,7 +86,8 @@ local HEROIC = {
     wretchAoe = Mechanic(8, {}),
     p2PullWarden = Mechanic(P2_PULL_WARDEN_LEAD, {}),
     p2PullLine = Mechanic(P2_PULL_LINE_LEAD, {}),
-    p2BigEggs = Mechanic(P2_BIG_EGGS_LEAD, {}),
+    p2BigEggsPickup = Mechanic(P2_BIG_EGGS_PICKUP_LEAD, {}),
+    p2BigEggsDeposit = Mechanic(P2_BIG_EGGS_DEPOSIT_LEAD, {}),
     vulnerabilityPrepare = Mechanic(VULNERABILITY_PREPARE_LEAD, {}),
     vulnerability = Mechanic(VULNERABILITY_LEAD, {}),
     potionPrepare = Mechanic(POTION_PREPARE_LEAD, {}),
@@ -93,7 +99,8 @@ local MYTHIC = {
     wretchAoe = Mechanic(8, { 38.4, 70.5, 107.8, 140.3 }),
     p2PullWarden = Mechanic(P2_PULL_WARDEN_LEAD, { P2_PULL_WARDEN_AT }),
     p2PullLine = Mechanic(P2_PULL_LINE_LEAD, { P2_PULL_LINE_AT }),
-    p2BigEggs = Mechanic(P2_BIG_EGGS_LEAD, { P2_BIG_EGGS_AT }),
+    p2BigEggsPickup = Mechanic(P2_BIG_EGGS_PICKUP_LEAD, { P2_BIG_EGGS_PICKUP_AT }),
+    p2BigEggsDeposit = Mechanic(P2_BIG_EGGS_DEPOSIT_LEAD, { P2_BIG_EGGS_DEPOSIT_AT }),
     vulnerabilityPrepare = Mechanic(VULNERABILITY_PREPARE_LEAD, VULNERABILITY_PREPARE_HITS),
     vulnerability = Mechanic(VULNERABILITY_LEAD, OffsetHits(VULNERABILITY_PREPARE_HITS, VULNERABILITY_LEAD)),
     potionPrepare = Mechanic(POTION_PREPARE_LEAD, { POTION_PREPARE_AT }),
@@ -145,8 +152,12 @@ local Timeline = {
     P2_PULL_LINE_AT = P2_PULL_LINE_AT,
     P2_PULL_LINE_LEAD = P2_PULL_LINE_LEAD,
     P2_BIG_EGGS = P2_BIG_EGGS,
-    P2_BIG_EGGS_AT = P2_BIG_EGGS_AT,
-    P2_BIG_EGGS_LEAD = P2_BIG_EGGS_LEAD,
+    P2_BIG_EGGS_PICKUP = P2_BIG_EGGS_PICKUP,
+    P2_BIG_EGGS_PICKUP_AT = P2_BIG_EGGS_PICKUP_AT,
+    P2_BIG_EGGS_PICKUP_LEAD = P2_BIG_EGGS_PICKUP_LEAD,
+    P2_BIG_EGGS_DEPOSIT = P2_BIG_EGGS_DEPOSIT,
+    P2_BIG_EGGS_DEPOSIT_AT = P2_BIG_EGGS_DEPOSIT_AT,
+    P2_BIG_EGGS_DEPOSIT_LEAD = P2_BIG_EGGS_DEPOSIT_LEAD,
     VULNERABILITY_PREPARE = VULNERABILITY_PREPARE,
     VULNERABILITY = VULNERABILITY,
     POTION_PREPARE = POTION_PREPARE,
@@ -191,7 +202,8 @@ local Timeline = {
         WRETCH_AOE,
         P2_PULL_WARDEN,
         P2_PULL_LINE,
-        P2_BIG_EGGS,
+        P2_BIG_EGGS_PICKUP,
+        P2_BIG_EGGS_DEPOSIT,
         VULNERABILITY_PREPARE,
         VULNERABILITY,
         POTION_PREPARE,

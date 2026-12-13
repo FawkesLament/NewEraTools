@@ -77,6 +77,11 @@ local P2_PULL_LINE_KEYS = {
     Timeline.P2_PULL_LINE,
 }
 
+local P2_BIG_EGGS_KEYS = {
+    Timeline.P2_BIG_EGGS_PICKUP,
+    Timeline.P2_BIG_EGGS_DEPOSIT,
+}
+
 local VULNERABILITY_KEYS = {
     Timeline.VULNERABILITY_PREPARE,
     Timeline.VULNERABILITY,
@@ -124,7 +129,7 @@ local function IsMechanicEnabled(mechanicId)
     if mechanicId == Timeline.P2_PULL_WARDEN or mechanicId == Timeline.P2_PULL_LINE then
         return Ulatek:IsP2PullLineReminderEnabled()
     end
-    if mechanicId == Timeline.P2_BIG_EGGS then
+    if mechanicId == Timeline.P2_BIG_EGGS_PICKUP or mechanicId == Timeline.P2_BIG_EGGS_DEPOSIT then
         return Ulatek:IsP2BigEggsReminderEnabled()
     end
     if
@@ -186,8 +191,11 @@ local function CalloutText(mechanicId, hitIndex)
     if mechanicId == Timeline.P2_PULL_LINE then
         return L.ULATEK_P2_PULL_LINE_CALLOUT
     end
-    if mechanicId == Timeline.P2_BIG_EGGS then
-        return L.ULATEK_P2_BIG_EGGS_CALLOUT
+    if mechanicId == Timeline.P2_BIG_EGGS_PICKUP then
+        return L.ULATEK_P2_BIG_EGGS_PICKUP_CALLOUT
+    end
+    if mechanicId == Timeline.P2_BIG_EGGS_DEPOSIT then
+        return L.ULATEK_P2_BIG_EGGS_DEPOSIT_CALLOUT
     end
     if mechanicId == Timeline.VULNERABILITY_PREPARE then
         if hitIndex == 3 then
@@ -214,6 +222,11 @@ function Internals.HideMechanicCallout(mechanicId)
     -- One checkbox owns both the warden-pull and pull-line callouts.
     if mechanicId == Timeline.P2_PULL_LINE then
         callouts:DismissKeys(P2_PULL_LINE_KEYS)
+        return
+    end
+    -- One checkbox owns both the egg-pickup and egg-deposit callouts.
+    if mechanicId == Timeline.P2_BIG_EGGS then
+        callouts:DismissKeys(P2_BIG_EGGS_KEYS)
         return
     end
     callouts:Dismiss(mechanicId)
