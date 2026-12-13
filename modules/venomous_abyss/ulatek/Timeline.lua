@@ -148,11 +148,24 @@ local Timeline = {
     P25_SOAK = "p25Soak",
     -- Pull-elapsed seconds when each P2.5 rattle hits.
     P25_SOAK_HITS = { 336.3, 338.3, 342.4, 344.4, 348.4, 350.9, 352.9, 354.5 },
-    -- Hit indices owned by each soak group (1-based in P25_SOAK_HITS).
+    -- Hit indices owned by each soak group per first-hit corner (1-based in P25_SOAK_HITS).
+    -- Each group owns adjacent arena corners regardless of which sequence rolls.
     P25_SOAK_GROUP_HITS = {
-        A = { 1, 4, 7 },
-        B = { 2, 5, 8 },
-        C = { 3, 6 },
+        [4] = {
+            A = { 1, 4, 6 },
+            B = { 2, 5, 8 },
+            C = { 3, 7 },
+        },
+        [5] = {
+            A = { 1, 4, 7 },
+            B = { 2, 5, 8 },
+            C = { 3, 6 },
+        },
+        [7] = {
+            A = { 2, 5, 8 },
+            B = { 1, 4, 6 },
+            C = { 3, 7 },
+        },
     },
     -- Corner of Hit 1 for each commander signal. Orders are 8 arena corners.
     P25_SOAK_YELL_CORNER = 4,

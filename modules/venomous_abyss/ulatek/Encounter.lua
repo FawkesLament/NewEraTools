@@ -475,7 +475,7 @@ function Internals.StartP25SoakAlert(pull)
     ---@param corner integer
     local function ScheduleOwnedHits(corner)
         local order = Timeline.P25_SOAK_ORDERS[corner]
-        local owned = Timeline.P25_SOAK_GROUP_HITS[Ulatek:GetP25SoakGroup()]
+        local owned = Timeline.P25_SOAK_GROUP_HITS[corner][Ulatek:GetP25SoakGroup()]
         local hits = Timeline.P25_SOAK_HITS
         local now = Timer.GetTime()
         local currentElapsed = pull:GetElapsed()
