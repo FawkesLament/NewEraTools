@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 27
+local SCHEMA_VERSION = 28
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -310,6 +310,16 @@ migrations[27] = function(saved)
             tracker.activationScope = nil
             tracker.activationTarget = nil
         end
+    end
+end
+
+-- Ulatek damage-amp reminder was stored as vulnerability.
+migrations[28] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.Ulatek or nil
+    local reminder = type(settings) == "table" and settings.mechanicReminder or nil
+    if type(reminder) == "table" then
+        RenameSavedKey(reminder, "vulnerability", "damageAmp")
     end
 end
 

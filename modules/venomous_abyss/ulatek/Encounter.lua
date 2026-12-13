@@ -82,9 +82,9 @@ local P2_BIG_EGGS_KEYS = {
     Timeline.P2_BIG_EGGS_DEPOSIT,
 }
 
-local VULNERABILITY_KEYS = {
-    Timeline.VULNERABILITY_PREPARE,
-    Timeline.VULNERABILITY,
+local DAMAGE_AMP_KEYS = {
+    Timeline.DAMAGE_AMP_PREPARE,
+    Timeline.DAMAGE_AMP,
     Timeline.POTION_PREPARE,
 }
 
@@ -133,11 +133,14 @@ local function IsMechanicEnabled(mechanicId)
         return Ulatek:IsP2BigEggsReminderEnabled()
     end
     if
-        mechanicId == Timeline.VULNERABILITY_PREPARE
-        or mechanicId == Timeline.VULNERABILITY
+        mechanicId == Timeline.DAMAGE_AMP_PREPARE
+        or mechanicId == Timeline.DAMAGE_AMP
         or mechanicId == Timeline.POTION_PREPARE
     then
-        return Ulatek:IsVulnerabilityReminderEnabled()
+        return Ulatek:IsDamageAmpReminderEnabled()
+    end
+    if mechanicId == Timeline.BLOODLUST then
+        return Ulatek:IsBloodlustReminderEnabled()
     end
     return false
 end
@@ -180,8 +183,9 @@ end
 
 ---@param mechanicId UlatekMechanicId
 ---@param hitIndex integer|nil
+---@param difficultyID integer|nil
 ---@return string
-local function CalloutText(mechanicId, hitIndex)
+local function CalloutText(mechanicId, hitIndex, difficultyID)
     if mechanicId == Timeline.CAUSTIC_WAVES then
         return WaveCalloutText(hitIndex)
     end
@@ -197,26 +201,29 @@ local function CalloutText(mechanicId, hitIndex)
     if mechanicId == Timeline.P2_BIG_EGGS_DEPOSIT then
         return L.ULATEK_P2_BIG_EGGS_DEPOSIT_CALLOUT
     end
-    if mechanicId == Timeline.VULNERABILITY_PREPARE then
-        if hitIndex == 3 then
-            return L.ULATEK_VULNERABILITY_PREPARE_POTION_CALLOUT
+    if mechanicId == Timeline.DAMAGE_AMP_PREPARE then
+        if difficultyID == Instance.DIFFICULTY_MYTHIC_RAID and hitIndex == 3 then
+            return L.ULATEK_DAMAGE_AMP_PREPARE_POTION_CALLOUT
         end
-        return L.ULATEK_VULNERABILITY_PREPARE_CALLOUT
+        return L.ULATEK_DAMAGE_AMP_PREPARE_CALLOUT
     end
-    if mechanicId == Timeline.VULNERABILITY then
-        return L.ULATEK_VULNERABILITY_CALLOUT
+    if mechanicId == Timeline.DAMAGE_AMP then
+        return L.ULATEK_DAMAGE_AMP_CALLOUT
     end
     if mechanicId == Timeline.POTION_PREPARE then
         return L.ULATEK_POTION_PREPARE_CALLOUT
+    end
+    if mechanicId == Timeline.BLOODLUST then
+        return L.ULATEK_BLOODLUST_CALLOUT
     end
     return L.ULATEK_WRETCH_AOE_CALLOUT
 end
 
 ---@param mechanicId UlatekMechanicId
 function Internals.HideMechanicCallout(mechanicId)
-    -- One checkbox owns prepare, vulnerability, and potion-prepare callouts.
-    if mechanicId == Timeline.VULNERABILITY then
-        callouts:DismissKeys(VULNERABILITY_KEYS)
+    -- One checkbox owns prepare, damage-amp, and potion-prepare callouts.
+    if mechanicId == Timeline.DAMAGE_AMP then
+        callouts:DismissKeys(DAMAGE_AMP_KEYS)
         return
     end
     -- One checkbox owns both the warden-pull and pull-line callouts.
@@ -241,7 +248,8 @@ end
 ---@param mechanicId UlatekMechanicId
 ---@param expiresAt number
 ---@param hitIndex integer|nil
-local function ShowCallout(mechanicId, expiresAt, hitIndex)
+---@param difficultyID integer|nil
+local function ShowCallout(mechanicId, expiresAt, hitIndex, difficultyID)
     if not IsMechanicEnabled(mechanicId) then
         return
     end
@@ -251,7 +259,7 @@ local function ShowCallout(mechanicId, expiresAt, hitIndex)
     end
     callouts:Show({
         key = mechanicId,
-        text = isWave and WaveCalloutText(currentWaveHitIndex) or CalloutText(mechanicId, hitIndex),
+        text = isWave and WaveCalloutText(currentWaveHitIndex) or CalloutText(mechanicId, hitIndex, difficultyID),
         expiresAt = expiresAt,
         appendTimer = true,
         speechRateOffset = isWave and WAVE_SPEECH_RATE_OFFSET or nil,
@@ -287,8 +295,9 @@ function Internals.StartAlerts(pull)
             if expiresAt > now then
                 local capturedMechanicId = mechanicId
                 local capturedIndex = index
+                local difficultyID = pull.difficultyID
                 pull:At(hitElapsed - mechanic.leadTime, function()
-                    ShowCallout(capturedMechanicId, expiresAt, capturedIndex)
+                    ShowCallout(capturedMechanicId, expiresAt, capturedIndex, difficultyID)
                 end)
             end
         end

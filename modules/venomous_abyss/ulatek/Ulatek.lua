@@ -58,7 +58,8 @@ local TAIL_LOCATOR_WIDTH_DEFAULT = 1
 ---@field p25Soak boolean
 ---@field p2BigEggs boolean
 ---@field p2PullLine boolean
----@field vulnerability boolean
+---@field damageAmp boolean
+---@field bloodlust boolean
 
 ---@class UlatekPadPosition
 ---@field point string  e.g. "CENTER".
@@ -101,8 +102,10 @@ local Ulatek = ns.Modules.New("Ulatek", {
             p2BigEggs = false,
             -- When true, the P2 pull-line reminder is shown.
             p2PullLine = true,
-            -- When true, the vulnerability reminder is shown.
-            vulnerability = false,
+            -- When true, the damage-amp reminder is shown.
+            damageAmp = false,
+            -- When true, the Bloodlust reminder is shown.
+            bloodlust = false,
         },
         -- Non-empty custom callout text for the second caustic wave, keyed by first-wave × tail.
         causticWaveCustom = {},
@@ -174,7 +177,8 @@ local function SanitizeMechanicReminder(settings)
             p25Soak = true,
             p2BigEggs = false,
             p2PullLine = true,
-            vulnerability = false,
+            damageAmp = false,
+            bloodlust = false,
         }
     end
     settings.eggDeadline = nil
@@ -185,8 +189,10 @@ local function SanitizeMechanicReminder(settings)
     settings.p2BigEggs = settings.p2BigEggs == true
     -- New default-on flag: missing values stay on; explicit non-booleans become off.
     settings.p2PullLine = settings.p2PullLine == nil or settings.p2PullLine == true
-    settings.vulnerability = settings.vulnerability == true
+    settings.damageAmp = settings.damageAmp == true
+    settings.bloodlust = settings.bloodlust == true
     settings.addSoak = nil
+    settings.vulnerability = nil
     return settings
 end
 
@@ -416,13 +422,23 @@ function Ulatek:SetP2PullLineReminderEnabled(enabled)
 end
 
 ---@return boolean
-function Ulatek:IsVulnerabilityReminderEnabled()
-    return ReminderEnabled("vulnerability")
+function Ulatek:IsDamageAmpReminderEnabled()
+    return ReminderEnabled("damageAmp")
 end
 
 ---@param enabled boolean
-function Ulatek:SetVulnerabilityReminderEnabled(enabled)
-    SetReminderEnabled("vulnerability", enabled)
+function Ulatek:SetDamageAmpReminderEnabled(enabled)
+    SetReminderEnabled("damageAmp", enabled)
+end
+
+---@return boolean
+function Ulatek:IsBloodlustReminderEnabled()
+    return ReminderEnabled("bloodlust")
+end
+
+---@param enabled boolean
+function Ulatek:SetBloodlustReminderEnabled(enabled)
+    SetReminderEnabled("bloodlust", enabled)
 end
 
 ---@return "left"|"right"

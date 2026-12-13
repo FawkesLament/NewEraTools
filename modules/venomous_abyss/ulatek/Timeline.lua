@@ -4,7 +4,7 @@ local Instance = ns.Api.Instance
 
 -- Pull-relative hit times and callout lead times for Ulatek mechanics.
 
----@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"|"p2PullWarden"|"p2PullLine"|"p2BigEggs"|"p2BigEggsPickup"|"p2BigEggsDeposit"|"vulnerabilityPrepare"|"vulnerability"|"potionPrepare"
+---@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"|"p2PullWarden"|"p2PullLine"|"p2BigEggs"|"p2BigEggsPickup"|"p2BigEggsDeposit"|"damageAmpPrepare"|"damageAmp"|"potionPrepare"|"bloodlust"
 ---@alias UlatekPadGroupId "wave"|"boss"|"markers"
 
 ---@class UlatekPadWindow
@@ -23,9 +23,10 @@ local Instance = ns.Api.Instance
 ---@field p2PullLine UlatekMechanicTimeline
 ---@field p2BigEggsPickup UlatekMechanicTimeline
 ---@field p2BigEggsDeposit UlatekMechanicTimeline
----@field vulnerabilityPrepare UlatekMechanicTimeline
----@field vulnerability UlatekMechanicTimeline
+---@field damageAmpPrepare UlatekMechanicTimeline
+---@field damageAmp UlatekMechanicTimeline
 ---@field potionPrepare UlatekMechanicTimeline
+---@field bloodlust UlatekMechanicTimeline
 
 local CAUSTIC_WAVES = "causticWaves"
 local WRETCH_AOE = "wretchAoe"
@@ -34,9 +35,10 @@ local P2_PULL_LINE = "p2PullLine"
 local P2_BIG_EGGS = "p2BigEggs"
 local P2_BIG_EGGS_PICKUP = "p2BigEggsPickup"
 local P2_BIG_EGGS_DEPOSIT = "p2BigEggsDeposit"
-local VULNERABILITY_PREPARE = "vulnerabilityPrepare"
-local VULNERABILITY = "vulnerability"
+local DAMAGE_AMP_PREPARE = "damageAmpPrepare"
+local DAMAGE_AMP = "damageAmp"
 local POTION_PREPARE = "potionPrepare"
+local BLOODLUST = "bloodlust"
 local PAD_WAVE = "wave"
 local PAD_BOSS = "boss"
 local PAD_MARKERS = "markers"
@@ -51,13 +53,20 @@ local P2_BIG_EGGS_PICKUP_AT = 4 * 60 + 16
 local P2_BIG_EGGS_PICKUP_LEAD = 15
 local P2_BIG_EGGS_DEPOSIT_AT = 4 * 60 + 32
 local P2_BIG_EGGS_DEPOSIT_LEAD = P2_BIG_EGGS_DEPOSIT_AT - P2_BIG_EGGS_PICKUP_AT
--- Mythic vulnerability-prepare hits; actual vulnerability is this many seconds later.
-local VULNERABILITY_PREPARE_HITS = { 2 * 60 + 25.5, 4 * 60 + 54.5, 9 * 60 + 43.7 }
-local VULNERABILITY_PREPARE_LEAD = 5
-local VULNERABILITY_LEAD = 20
--- Mythic potion-prepare hit. Heroic has no hits.
-local POTION_PREPARE_AT = 4 * 60 + 44.5
-local POTION_PREPARE_LEAD = 5
+-- Damage-amp prepare hits; actual damage amp is this many seconds later.
+local DAMAGE_AMP_PREPARE_HEROIC_HITS = { 2 * 60 + 15.5, 4 * 60 + 44.5, 9 * 60 + 33.6 }
+local DAMAGE_AMP_PREPARE_MYTHIC_HITS = { 2 * 60 + 25.5, 4 * 60 + 54.5, 9 * 60 + 43.7 }
+local DAMAGE_AMP_PREPARE_LEAD = 5
+local DAMAGE_AMP_LEAD = 20
+-- Potion-prepare hits (Heroic 2:05.5 -> 2:15.5, Mythic 4:39.5 -> 4:44.5).
+local POTION_PREPARE_HEROIC_AT = 2 * 60 + 15.5
+local POTION_PREPARE_HEROIC_LEAD = 10
+local POTION_PREPARE_MYTHIC_AT = 4 * 60 + 44.5
+local POTION_PREPARE_MYTHIC_LEAD = 5
+-- Bloodlust-prepare hits (Heroic 1:50.5 -> 1:55.5, Mythic 4:29.5 -> 4:34.5); 5s lead.
+local BLOODLUST_HEROIC_AT = 1 * 60 + 55.5
+local BLOODLUST_MYTHIC_AT = 4 * 60 + 34.5
+local BLOODLUST_LEAD = 5
 -- Pull-elapsed seconds when the tail locator stops tracking the boss tail.
 local TAIL_LOCATOR_MYTHIC_DURATION = 2 * 60 + 23
 local TAIL_LOCATOR_HEROIC_DURATION = 2 * 60 + 13
@@ -88,9 +97,10 @@ local HEROIC = {
     p2PullLine = Mechanic(P2_PULL_LINE_LEAD, {}),
     p2BigEggsPickup = Mechanic(P2_BIG_EGGS_PICKUP_LEAD, {}),
     p2BigEggsDeposit = Mechanic(P2_BIG_EGGS_DEPOSIT_LEAD, {}),
-    vulnerabilityPrepare = Mechanic(VULNERABILITY_PREPARE_LEAD, {}),
-    vulnerability = Mechanic(VULNERABILITY_LEAD, {}),
-    potionPrepare = Mechanic(POTION_PREPARE_LEAD, {}),
+    damageAmpPrepare = Mechanic(DAMAGE_AMP_PREPARE_LEAD, DAMAGE_AMP_PREPARE_HEROIC_HITS),
+    damageAmp = Mechanic(DAMAGE_AMP_LEAD, OffsetHits(DAMAGE_AMP_PREPARE_HEROIC_HITS, DAMAGE_AMP_LEAD)),
+    potionPrepare = Mechanic(POTION_PREPARE_HEROIC_LEAD, { POTION_PREPARE_HEROIC_AT }),
+    bloodlust = Mechanic(BLOODLUST_LEAD, { BLOODLUST_HEROIC_AT }),
 }
 
 ---@type UlatekTimelineSchedule
@@ -101,9 +111,10 @@ local MYTHIC = {
     p2PullLine = Mechanic(P2_PULL_LINE_LEAD, { P2_PULL_LINE_AT }),
     p2BigEggsPickup = Mechanic(P2_BIG_EGGS_PICKUP_LEAD, { P2_BIG_EGGS_PICKUP_AT }),
     p2BigEggsDeposit = Mechanic(P2_BIG_EGGS_DEPOSIT_LEAD, { P2_BIG_EGGS_DEPOSIT_AT }),
-    vulnerabilityPrepare = Mechanic(VULNERABILITY_PREPARE_LEAD, VULNERABILITY_PREPARE_HITS),
-    vulnerability = Mechanic(VULNERABILITY_LEAD, OffsetHits(VULNERABILITY_PREPARE_HITS, VULNERABILITY_LEAD)),
-    potionPrepare = Mechanic(POTION_PREPARE_LEAD, { POTION_PREPARE_AT }),
+    damageAmpPrepare = Mechanic(DAMAGE_AMP_PREPARE_LEAD, DAMAGE_AMP_PREPARE_MYTHIC_HITS),
+    damageAmp = Mechanic(DAMAGE_AMP_LEAD, OffsetHits(DAMAGE_AMP_PREPARE_MYTHIC_HITS, DAMAGE_AMP_LEAD)),
+    potionPrepare = Mechanic(POTION_PREPARE_MYTHIC_LEAD, { POTION_PREPARE_MYTHIC_AT }),
+    bloodlust = Mechanic(BLOODLUST_LEAD, { BLOODLUST_MYTHIC_AT }),
 }
 
 ---@type table<integer, UlatekTimelineSchedule>
@@ -158,14 +169,21 @@ local Timeline = {
     P2_BIG_EGGS_DEPOSIT = P2_BIG_EGGS_DEPOSIT,
     P2_BIG_EGGS_DEPOSIT_AT = P2_BIG_EGGS_DEPOSIT_AT,
     P2_BIG_EGGS_DEPOSIT_LEAD = P2_BIG_EGGS_DEPOSIT_LEAD,
-    VULNERABILITY_PREPARE = VULNERABILITY_PREPARE,
-    VULNERABILITY = VULNERABILITY,
+    DAMAGE_AMP_PREPARE = DAMAGE_AMP_PREPARE,
+    DAMAGE_AMP = DAMAGE_AMP,
     POTION_PREPARE = POTION_PREPARE,
-    VULNERABILITY_PREPARE_HITS = VULNERABILITY_PREPARE_HITS,
-    VULNERABILITY_PREPARE_LEAD = VULNERABILITY_PREPARE_LEAD,
-    VULNERABILITY_LEAD = VULNERABILITY_LEAD,
-    POTION_PREPARE_AT = POTION_PREPARE_AT,
-    POTION_PREPARE_LEAD = POTION_PREPARE_LEAD,
+    BLOODLUST = BLOODLUST,
+    DAMAGE_AMP_PREPARE_HEROIC_HITS = DAMAGE_AMP_PREPARE_HEROIC_HITS,
+    DAMAGE_AMP_PREPARE_MYTHIC_HITS = DAMAGE_AMP_PREPARE_MYTHIC_HITS,
+    DAMAGE_AMP_PREPARE_LEAD = DAMAGE_AMP_PREPARE_LEAD,
+    DAMAGE_AMP_LEAD = DAMAGE_AMP_LEAD,
+    POTION_PREPARE_HEROIC_AT = POTION_PREPARE_HEROIC_AT,
+    POTION_PREPARE_HEROIC_LEAD = POTION_PREPARE_HEROIC_LEAD,
+    POTION_PREPARE_MYTHIC_AT = POTION_PREPARE_MYTHIC_AT,
+    POTION_PREPARE_MYTHIC_LEAD = POTION_PREPARE_MYTHIC_LEAD,
+    BLOODLUST_HEROIC_AT = BLOODLUST_HEROIC_AT,
+    BLOODLUST_MYTHIC_AT = BLOODLUST_MYTHIC_AT,
+    BLOODLUST_LEAD = BLOODLUST_LEAD,
     P25_SOAK = "p25Soak",
     -- Pull-elapsed seconds when each P2.5 rattle hits.
     P25_SOAK_HITS = { 336.3, 338.3, 342.4, 344.4, 348.4, 350.9, 352.9, 354.5 },
@@ -204,9 +222,10 @@ local Timeline = {
         P2_PULL_LINE,
         P2_BIG_EGGS_PICKUP,
         P2_BIG_EGGS_DEPOSIT,
-        VULNERABILITY_PREPARE,
-        VULNERABILITY,
+        DAMAGE_AMP_PREPARE,
+        DAMAGE_AMP,
         POTION_PREPARE,
+        BLOODLUST,
     },
     -- First two caustic-wave callouts stay this many extra seconds after the hit.
     CAUSTIC_WAVES_EARLY_COUNT = 2,
