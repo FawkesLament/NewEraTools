@@ -200,8 +200,8 @@ describe("AddonCheck", function()
             local decoded = assert(MessageProtocol.Decode(sent.message))
             assert.equals(MessageProtocol.TYPE_RESPONSE, decoded.type)
             assert.equals("req1", decoded.correlationId)
-            local version = AddonCheck.GetVersion():gsub("%.", "%%.")
-            assert.is_true(decoded.payload:find("^1|ok|" .. MODULE_ID .. "|" .. version .. "|T2:", 1) == 1)
+            local expectedPrefix = "1|ok|" .. MODULE_ID .. "|" .. AddonCheck.GetVersion() .. "|T2:"
+            assert.is_true(decoded.payload:find(expectedPrefix, 1, true) == 1)
 
             -- Leader applies the member response through the normal pending-match path.
             Player.fullName = LEADER
