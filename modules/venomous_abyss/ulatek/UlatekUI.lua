@@ -35,7 +35,6 @@ local P25_SOAK_SPELL_ID = 1300012
 local P2_BIG_EGGS_SPELL_ID = 1306862
 local P2_PULL_LINE_SPELL_ID = 1301117
 local DAMAGE_AMP_SPELL_ID = 1299526
-local BLOODLUST_SPELL_ID = 2825
 -- Demonic Gateway icon; not a spell, so the reminder label has no tooltip.
 local P2_GATEWAY_ICON = 607512
 -- 20px icon + 8px gap + name; matches Coiled Altar's reminder row rhythm.
@@ -505,17 +504,12 @@ local function BuildContent(content)
     end, L.ULATEK_WRETCH_AOE, { spellId = WRETCH_AOE_SPELL_ID })
 
     local secondRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local damageAmpCell, bloodlustCell = Layout.SplitRow(secondRow, Spacing.MEDIUM)
+    local damageAmpCell = Layout.SplitRow(secondRow, Spacing.MEDIUM)
     AddReminderCheckbox(damageAmpCell, function()
         return Ulatek:IsDamageAmpReminderEnabled()
     end, function(enabled)
         Ulatek:SetDamageAmpReminderEnabled(enabled)
     end, L.ULATEK_DAMAGE_AMP, { spellId = DAMAGE_AMP_SPELL_ID })
-    AddReminderCheckbox(bloodlustCell, function()
-        return Ulatek:IsBloodlustReminderEnabled()
-    end, function(enabled)
-        Ulatek:SetBloodlustReminderEnabled(enabled)
-    end, L.ULATEK_BLOODLUST, { spellId = BLOODLUST_SPELL_ID })
 
     wavesDrawerGap = reminderBody:AddRow(0, 0)
     wavesDrawerRow = reminderBody:AddRow(0, 0)

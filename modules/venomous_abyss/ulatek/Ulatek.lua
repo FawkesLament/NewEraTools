@@ -59,7 +59,6 @@ local TAIL_LOCATOR_WIDTH_DEFAULT = 1
 ---@field p2BigEggs boolean
 ---@field p2PullLine boolean
 ---@field damageAmp boolean
----@field bloodlust boolean
 
 ---@class UlatekPadPosition
 ---@field point string  e.g. "CENTER".
@@ -104,8 +103,6 @@ local Ulatek = ns.Modules.New("Ulatek", {
             p2PullLine = true,
             -- When true, the damage-amp reminder is shown.
             damageAmp = false,
-            -- When true, the Bloodlust reminder is shown.
-            bloodlust = false,
         },
         -- Non-empty custom callout text for the second caustic wave, keyed by first-wave × tail.
         causticWaveCustom = {},
@@ -178,7 +175,6 @@ local function SanitizeMechanicReminder(settings)
             p2BigEggs = false,
             p2PullLine = true,
             damageAmp = false,
-            bloodlust = false,
         }
     end
     settings.eggDeadline = nil
@@ -190,7 +186,7 @@ local function SanitizeMechanicReminder(settings)
     -- New default-on flag: missing values stay on; explicit non-booleans become off.
     settings.p2PullLine = settings.p2PullLine == nil or settings.p2PullLine == true
     settings.damageAmp = settings.damageAmp == true
-    settings.bloodlust = settings.bloodlust == true
+    settings.bloodlust = nil
     settings.addSoak = nil
     settings.vulnerability = nil
     return settings
@@ -429,16 +425,6 @@ end
 ---@param enabled boolean
 function Ulatek:SetDamageAmpReminderEnabled(enabled)
     SetReminderEnabled("damageAmp", enabled)
-end
-
----@return boolean
-function Ulatek:IsBloodlustReminderEnabled()
-    return ReminderEnabled("bloodlust")
-end
-
----@param enabled boolean
-function Ulatek:SetBloodlustReminderEnabled(enabled)
-    SetReminderEnabled("bloodlust", enabled)
 end
 
 ---@return "left"|"right"

@@ -63,9 +63,8 @@ local POTION_PREPARE_HEROIC_AT = 2 * 60 + 15.5
 local POTION_PREPARE_HEROIC_LEAD = 10
 local POTION_PREPARE_MYTHIC_AT = 4 * 60 + 44.5
 local POTION_PREPARE_MYTHIC_LEAD = 5
--- Bloodlust-prepare hits (Heroic 1:50.5 -> 1:55.5, Mythic 4:29.5 -> 4:34.5); 5s lead.
+-- Bloodlust-prepare hit (Heroic 1:50.5 -> 1:55.5); 5s lead. Mythic merges Bloodlust into potionPrepare.
 local BLOODLUST_HEROIC_AT = 1 * 60 + 55.5
-local BLOODLUST_MYTHIC_AT = 4 * 60 + 34.5
 local BLOODLUST_LEAD = 5
 -- Pull-elapsed seconds when the tail locator stops tracking the boss tail.
 local TAIL_LOCATOR_MYTHIC_DURATION = 2 * 60 + 23
@@ -114,7 +113,7 @@ local MYTHIC = {
     damageAmpPrepare = Mechanic(DAMAGE_AMP_PREPARE_LEAD, DAMAGE_AMP_PREPARE_MYTHIC_HITS),
     damageAmp = Mechanic(DAMAGE_AMP_LEAD, OffsetHits(DAMAGE_AMP_PREPARE_MYTHIC_HITS, DAMAGE_AMP_LEAD)),
     potionPrepare = Mechanic(POTION_PREPARE_MYTHIC_LEAD, { POTION_PREPARE_MYTHIC_AT }),
-    bloodlust = Mechanic(BLOODLUST_LEAD, { BLOODLUST_MYTHIC_AT }),
+    bloodlust = Mechanic(BLOODLUST_LEAD, {}),
 }
 
 ---@type table<integer, UlatekTimelineSchedule>
@@ -182,7 +181,6 @@ local Timeline = {
     POTION_PREPARE_MYTHIC_AT = POTION_PREPARE_MYTHIC_AT,
     POTION_PREPARE_MYTHIC_LEAD = POTION_PREPARE_MYTHIC_LEAD,
     BLOODLUST_HEROIC_AT = BLOODLUST_HEROIC_AT,
-    BLOODLUST_MYTHIC_AT = BLOODLUST_MYTHIC_AT,
     BLOODLUST_LEAD = BLOODLUST_LEAD,
     P25_SOAK = "p25Soak",
     -- Pull-elapsed seconds when the pre-signal P2.5 soak prepare reminder activates (5:20).

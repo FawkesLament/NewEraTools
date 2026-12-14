@@ -86,6 +86,7 @@ local DAMAGE_AMP_KEYS = {
     Timeline.DAMAGE_AMP_PREPARE,
     Timeline.DAMAGE_AMP,
     Timeline.POTION_PREPARE,
+    Timeline.BLOODLUST,
 }
 
 -- Commander's boss-surface click for this pull: yell is left, raid warning is right.
@@ -136,11 +137,9 @@ local function IsMechanicEnabled(mechanicId)
         mechanicId == Timeline.DAMAGE_AMP_PREPARE
         or mechanicId == Timeline.DAMAGE_AMP
         or mechanicId == Timeline.POTION_PREPARE
+        or mechanicId == Timeline.BLOODLUST
     then
         return Ulatek:IsDamageAmpReminderEnabled()
-    end
-    if mechanicId == Timeline.BLOODLUST then
-        return Ulatek:IsBloodlustReminderEnabled()
     end
     return false
 end
@@ -211,6 +210,9 @@ local function CalloutText(mechanicId, hitIndex, difficultyID)
         return L.ULATEK_DAMAGE_AMP_CALLOUT
     end
     if mechanicId == Timeline.POTION_PREPARE then
+        if difficultyID == Instance.DIFFICULTY_MYTHIC_RAID then
+            return L.ULATEK_BLOODLUST_POTION_PREPARE_CALLOUT
+        end
         return L.ULATEK_POTION_PREPARE_CALLOUT
     end
     if mechanicId == Timeline.BLOODLUST then
@@ -221,7 +223,7 @@ end
 
 ---@param mechanicId UlatekMechanicId
 function Internals.HideMechanicCallout(mechanicId)
-    -- One checkbox owns prepare, damage-amp, and potion-prepare callouts.
+    -- One checkbox owns prepare, damage-amp, potion-prepare, and Bloodlust callouts.
     if mechanicId == Timeline.DAMAGE_AMP then
         callouts:DismissKeys(DAMAGE_AMP_KEYS)
         return
