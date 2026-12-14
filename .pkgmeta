@@ -2,6 +2,7 @@ package-as: NewEraTools
 
 ignore:
   - docs
+  - media/audio/raw
   - media/icons/raw
   - tests
   - AGENTS.md

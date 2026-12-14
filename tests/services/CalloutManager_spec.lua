@@ -183,6 +183,20 @@ describe("CalloutManager", function()
         assert.equals(10, active[2].priority)
     end)
 
+    it("stores valid voiceCountdown values (3, 4, 5), clears on upsert, and rejects invalid values", function()
+        for _, seconds in ipairs({ 3, 4, 5 }) do
+            Show({ key = "cd", text = "Count", duration = 6, voiceCountdown = seconds })
+            assert.equals(seconds, CalloutManager.GetCurrent().voiceCountdown)
+        end
+
+        Show({ key = "cd", text = "Count", duration = 6 })
+        assert.is_nil(CalloutManager.GetCurrent().voiceCountdown)
+
+        for _, invalid in ipairs({ 0, 2, 6, 3.5, "3", true, false }) do
+            assert.is_false(pcall(Show, { text = "Bad", duration = 5, voiceCountdown = invalid }))
+        end
+    end)
+
     describe("NewChannel", function()
         it("validates source and returns a read-only handle", function()
             assert.is_false(pcall(CalloutManager.NewChannel, nil))
@@ -201,12 +215,20 @@ describe("CalloutManager", function()
             channel:Show({ text = "Default", duration = 5 })
             assert.equals("boss", CalloutManager.GetCurrent().key)
 
-            channel:Show({ key = "soak", text = "Soak", duration = 3, appendTimer = true, wrap = "[%s]" })
+            channel:Show({
+                key = "soak",
+                text = "Soak",
+                duration = 3,
+                appendTimer = true,
+                wrap = "[%s]",
+                voiceCountdown = 3,
+            })
             local current = CalloutManager.GetCurrent()
             assert.equals("boss:soak", current.key)
             assert.equals("Soak", current.text)
             assert.is_true(current.appendTimer)
             assert.equals("[%s]", current.wrap)
+            assert.equals(3, current.voiceCountdown)
             assert.equals(2, #CalloutManager.GetActive())
         end)
 

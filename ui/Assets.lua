@@ -8,11 +8,17 @@ local MEDIA_PATH = "Interface\\AddOns\\" .. ns.ADDON_NAME .. "\\media\\"
 Assets.LOGO = MEDIA_PATH .. "icons\\logo"
 Assets.MINI_LOGO = MEDIA_PATH .. "icons\\mini_logo"
 
--- Shipped voice lines under media/audio/{locale}_{id}.mp3.
+-- Shipped voice lines under media/audio/{locale}_{id}.ogg.
 local AUDIO_LOCALES = {
     collect_your_souls = { zhCN = true },
     soul_collected = { zhCN = true },
     watch_your_ghost = { zhCN = true },
+    five = { zhCN = true },
+    four = { zhCN = true },
+    three = { zhCN = true },
+    two = { zhCN = true },
+    one = { zhCN = true },
+    go = { zhCN = true },
 }
 
 ---Path for a bundled locale voice line, or nil when that locale is not shipped.
@@ -28,7 +34,7 @@ function Assets.LocaleAudioPath(id)
     if not locales[locale] then
         return nil
     end
-    return MEDIA_PATH .. "audio\\" .. locale .. "_" .. id .. ".mp3"
+    return MEDIA_PATH .. "audio\\" .. locale .. "_" .. id .. ".ogg"
 end
 
 -- Bundled typefaces for SetFont; include the file extension.

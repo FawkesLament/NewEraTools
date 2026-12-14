@@ -67,6 +67,7 @@ local function BindEntries()
             text = text,
             expiresAt = current.expiresAt,
             appendTimer = current.appendTimer,
+            voiceCountdown = current.voiceCountdown,
         }
     end
     return entries
@@ -105,6 +106,10 @@ local binding = ns.CalloutMessage.Bind({
     getAppendTimer = function()
         local current = Current()
         return current and current.appendTimer
+    end,
+    getVoiceCountdown = function()
+        local current = Current()
+        return current and current.voiceCountdown
     end,
     getEntries = BindEntries,
     getPosition = function()

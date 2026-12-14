@@ -78,10 +78,10 @@ describe("CoiledAltar collect souls", function()
         assert.is_true(slot.showStacks)
         assert.equals(ns.L.COILED_ALTAR_COLLECT_SOULS_CALLOUT, slot.message)
         assert.equals(
-            "Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_collect_your_souls.mp3",
+            "Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_collect_your_souls.ogg",
             slot.sound
         )
-        assert.equals("Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_soul_collected.mp3", slot.removeSound)
+        assert.equals("Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_soul_collected.ogg", slot.removeSound)
     end)
 
     it("omits sounds when the current locale has no audio files", function()

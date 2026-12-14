@@ -21,6 +21,10 @@ local CALLOUT_SOURCE = "Ulatek"
 local DIRECTION_ICON_SIZE = 28
 -- Caustic-wave callouts can be long (directional or custom 2nd-wave text); speak them faster.
 local WAVE_SPEECH_RATE_OFFSET = 3
+local MECHANIC_VOICE_COUNTDOWN = {
+    [Timeline.P2_PULL_LINE] = 5,
+    [Timeline.P2_BIG_EGGS_PICKUP] = 3,
+}
 
 Ulatek.ENCOUNTER_ID = ENCOUNTER_ID
 
@@ -282,6 +286,7 @@ local function ShowCallout(mechanicId, expiresAt, hitIndex, difficultyID)
         expiresAt = expiresAt,
         appendTimer = true,
         speechRateOffset = isWave and WAVE_SPEECH_RATE_OFFSET or nil,
+        voiceCountdown = MECHANIC_VOICE_COUNTDOWN[mechanicId],
     })
     if isWave then
         waveCalloutExpiresAt = expiresAt

@@ -1,5 +1,5 @@
 describe("CalloutMessage", function()
-    local ns, Timer, Combat, Aura, originalCreateFrame, originalDamageTextFont
+    local ns, Timer, Combat, Aura, Client, Sound, originalCreateFrame, originalDamageTextFont
     local labels, messageLabel, timerLabel, createdContainers, soundCalls
 
     local function FakeAnimation()
@@ -295,6 +295,8 @@ describe("CalloutMessage", function()
         Timer = dofile("tests/helpers/fakes/Timer.lua")()
         Combat = dofile("tests/helpers/fakes/Combat.lua")()
         Aura = dofile("tests/helpers/fakes/Aura.lua")()
+        Client = dofile("tests/helpers/fakes/Client.lua")()
+        Sound = dofile("tests/helpers/fakes/Sound.lua")()
         soundCalls = {}
         local nextSoundId = 0
         Aura.AddAuraSound = function(spellId, sound, unitToken, trigger)
@@ -313,6 +315,7 @@ describe("CalloutMessage", function()
         messageLabel = nil
         timerLabel = nil
         ns = {
+            ADDON_NAME = "NewEraTools",
             Theme = {
                 Fonts = { CALLOUT = "Callout" },
                 FontStyles = {
@@ -328,6 +331,8 @@ describe("CalloutMessage", function()
                 Timer = Timer,
                 Combat = Combat,
                 Aura = Aura,
+                Client = Client,
+                Sound = Sound,
             },
             Widgets = {
                 CreateLabel = function()
@@ -350,9 +355,11 @@ describe("CalloutMessage", function()
         CreateFrame = function(kind, name, parent, template)
             return FakeFrame(kind, name, parent, template)
         end
+        assert(loadfile("ui/Assets.lua"))("NewEraTools", ns)
         assert(loadfile("ui/callout/_Appearance.lua"))("NewEraTools", ns)
         assert(loadfile("ui/callout/_Row.lua"))("NewEraTools", ns)
         assert(loadfile("ui/callout/_AuraTrack.lua"))("NewEraTools", ns)
+        assert(loadfile("ui/callout/_VoiceCountdown.lua"))("NewEraTools", ns)
         assert(loadfile("ui/callout/CalloutMessage.lua"))("NewEraTools", ns)
     end)
 
@@ -1257,6 +1264,187 @@ describe("CalloutMessage", function()
             assert.is_false(pcall(function()
                 frame:RegisterAuraSlot({ key = "bad", message = "Nope" })
             end))
+        end)
+    end)
+
+    describe("voiceCountdown", function()
+        local function AudioPath(id)
+            return "Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_" .. id .. ".ogg"
+        end
+
+        it("plays 3, 2, 1, go at 3.1s, 2.1s, 1.1s, and 0.1s remaining for a 3s countdown", function()
+            local frame = NewCallout()
+            frame:SetMessage("Move", { duration = 5, appendTimer = true, voiceCountdown = 3 })
+            assert.same({}, Sound.played)
+
+            Timer.Advance(1.75) -- 3.25s remaining
+            assert.same({}, Sound.played)
+
+            Timer.Advance(0.15) -- 3.1s remaining
+            assert.same({ AudioPath("three") }, Sound.played)
+
+            Timer.Advance(1.0) -- 2.1s remaining
+            assert.same({ AudioPath("three"), AudioPath("two") }, Sound.played)
+
+            Timer.Advance(1.0) -- 1.1s remaining
+            assert.same({ AudioPath("three"), AudioPath("two"), AudioPath("one") }, Sound.played)
+
+            Timer.Advance(0.75) -- 0.35s remaining
+            assert.equals(3, #Sound.played)
+
+            Timer.Advance(0.25) -- 0.1s remaining
+            assert.same({ AudioPath("three"), AudioPath("two"), AudioPath("one"), AudioPath("go") }, Sound.played)
+
+            Timer.Advance(1.0)
+            assert.equals(4, #Sound.played)
+        end)
+
+        it("supports 4s and 5s countdown lengths", function()
+            local frame = NewCallout()
+            frame:SetMessage("Four", { duration = 6, voiceCountdown = 4 })
+            Timer.Advance(1.8) -- 4.2s remaining
+            assert.same({}, Sound.played)
+            Timer.Advance(0.1 + 1e-9) -- 4.1s remaining
+            assert.same({ AudioPath("four") }, Sound.played)
+            Timer.Advance(4.1)
+            assert.same({
+                AudioPath("four"),
+                AudioPath("three"),
+                AudioPath("two"),
+                AudioPath("one"),
+                AudioPath("go"),
+            }, Sound.played)
+
+            Sound.played = {}
+            frame:SetMessage("Five", { duration = 5.1, voiceCountdown = 5 })
+            -- Exact 5.1s remaining plays "five" immediately.
+            assert.same({ AudioPath("five") }, Sound.played)
+            Timer.Advance(1.0) -- 4.1s remaining
+            assert.same({ AudioPath("five"), AudioPath("four") }, Sound.played)
+            Timer.Advance(4.1)
+            assert.same({
+                AudioPath("five"),
+                AudioPath("four"),
+                AudioPath("three"),
+                AudioPath("two"),
+                AudioPath("one"),
+                AudioPath("go"),
+            }, Sound.played)
+        end)
+
+        it("skips past steps when starting mid-countdown and plays exact-boundary cues immediately", function()
+            local frame = NewCallout()
+            frame:SetMessage("Late", { duration = 2.6, voiceCountdown = 3 })
+            assert.same({}, Sound.played)
+
+            Timer.Advance(0.5) -- 2.1s remaining
+            assert.same({ AudioPath("two") }, Sound.played)
+
+            Timer.Advance(2.1)
+            assert.same({ AudioPath("two"), AudioPath("one"), AudioPath("go") }, Sound.played)
+        end)
+
+        it("skips voice countdown when locale audio files do not exist", function()
+            Client.locale = "enUS"
+            local frame = NewCallout()
+            frame:SetMessage("Move", { duration = 5, voiceCountdown = 3 })
+            Timer.Advance(6.0)
+            assert.same({}, Sound.played)
+        end)
+
+        it("rejects countdown lengths other than 3, 4, or 5", function()
+            local frame = NewCallout()
+            for _, invalid in ipairs({ 0, 2, 6, 3.5, "3", true, false }) do
+                assert.is_false(pcall(function()
+                    frame:SetMessage("Bad", { duration = 5, voiceCountdown = invalid })
+                end))
+            end
+        end)
+
+        it("cancels pending countdown timers on Clear and Clear(key) without affecting other keys", function()
+            local frame = NewCallout()
+            frame:SetMessage("A", { key = "a", duration = 5, voiceCountdown = 3 })
+            frame:SetMessage("B", { key = "b", duration = 5, voiceCountdown = 3 })
+
+            Timer.Advance(1.9) -- 3.1s remaining: both play "three"
+            assert.equals(2, #Sound.played)
+
+            frame:Clear("a")
+            Timer.Advance(1.0) -- 2.1s remaining: only B plays "two"
+            assert.equals(3, #Sound.played)
+            assert.equals(AudioPath("two"), Sound.played[3])
+
+            frame:Clear()
+            Timer.Advance(3.0) -- B cancelled too; no further cues
+            assert.equals(3, #Sound.played)
+        end)
+
+        it("does not replay or duplicate cues on repeated SetMessage with the same expiresAt", function()
+            local frame = NewCallout()
+            local expiresAt = Timer.GetTime() + 3.1
+            frame:SetMessage("Hold", { key = "a", expiresAt = expiresAt, voiceCountdown = 3 })
+            assert.same({ AudioPath("three") }, Sound.played)
+
+            -- Repeated update (as Bind does when another entry changes) must not replay "three".
+            frame:SetMessage("Hold", { key = "a", expiresAt = expiresAt, voiceCountdown = 3 })
+            assert.same({ AudioPath("three") }, Sound.played)
+
+            Timer.Advance(3.1)
+            assert.same({ AudioPath("three"), AudioPath("two"), AudioPath("one"), AudioPath("go") }, Sound.played)
+        end)
+
+        it("reschedules or cancels when an entry is upserted with a new expiresAt or voiceCountdown = nil", function()
+            local frame = NewCallout()
+            frame:SetMessage("A", { key = "a", duration = 5, voiceCountdown = 3 })
+            Timer.Advance(1.0) -- 4.0s left, nothing played
+
+            -- Disable countdown on upsert.
+            frame:SetMessage("A", { key = "a", duration = 4 })
+            Timer.Advance(5.0)
+            assert.same({}, Sound.played)
+
+            -- Replace with a new expiry before old cues fire.
+            frame:SetMessage("B", { key = "b", duration = 4, voiceCountdown = 3 })
+            Timer.Advance(0.5)
+            frame:SetMessage("B", { key = "b", duration = 6, voiceCountdown = 3 })
+            Timer.Advance(2.0) -- old expiry would have been at 1.5s remaining, new is at 4.0s remaining
+            assert.same({}, Sound.played)
+            Timer.Advance(0.9) -- new is at 3.1s remaining
+            assert.same({ AudioPath("three") }, Sound.played)
+        end)
+
+        it("forwards voiceCountdown through CalloutMessage.Bind in keyed and single-entry modes", function()
+            local entries = {
+                { key = "soak", text = "Soak", expiresAt = 5, appendTimer = true, voiceCountdown = 3 },
+            }
+            local binding = ns.CalloutMessage.Bind(BindConfig({
+                getEntries = function()
+                    return entries
+                end,
+            }))
+            binding.Update()
+            -- Repeated Update must not duplicate cues.
+            binding.Update()
+            Timer.Advance(5.0)
+            assert.same({ AudioPath("three"), AudioPath("two"), AudioPath("one"), AudioPath("go") }, Sound.played)
+
+            Sound.played = {}
+            local singleExpires = Timer.GetTime() + 4
+            local singleBinding = ns.CalloutMessage.Bind(BindConfig({
+                getText = function()
+                    return "Single"
+                end,
+                getExpiresAt = function()
+                    return singleExpires
+                end,
+                getVoiceCountdown = function()
+                    return 3
+                end,
+            }))
+            singleBinding.Update()
+            singleBinding.Update()
+            Timer.Advance(4.0)
+            assert.same({ AudioPath("three"), AudioPath("two"), AudioPath("one"), AudioPath("go") }, Sound.played)
         end)
     end)
 end)

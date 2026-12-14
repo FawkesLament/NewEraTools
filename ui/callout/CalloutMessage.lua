@@ -16,6 +16,8 @@ local PREVIEW_ENTRY_KEY = Internal.PREVIEW_ENTRY_KEY
 local ResolveAppearance = Internal.ResolveAppearance
 local CreateRow = Internal.CreateRow
 local CreateAuraTrack = Internal.CreateAuraTrack
+local CreateVoiceCountdown = Internal.CreateVoiceCountdown
+local IsValidVoiceCountdown = Internal.IsValidVoiceCountdown
 local instances = Internal.instances
 
 ---@class CalloutMessageOptions
@@ -31,6 +33,7 @@ local instances = Internal.instances
 ---@field expiresAt number|nil  Absolute Timer.GetTime() when the message hides. Preferred over duration.
 ---@field duration number|nil  Seconds from now; used when expiresAt is omitted.
 ---@field appendTimer boolean|nil  When true, shows a separate countdown and progress bar.
+---@field voiceCountdown 3|4|5|nil  Optional voice countdown length in seconds (3, 4, or 5); skips if locale audio is missing.
 
 ---@class CalloutMessage: Frame
 ---@field SetMessage fun(self: CalloutMessage, message: any, options: CalloutMessageShowOptions|nil)
@@ -46,6 +49,7 @@ local instances = Internal.instances
 ---@field text any
 ---@field expiresAt number
 ---@field appendTimer boolean|nil
+---@field voiceCountdown 3|4|5|nil
 
 ---@class CalloutMessageBindOptions
 ---@field layoutId string
@@ -63,6 +67,7 @@ local instances = Internal.instances
 ---@field previewTick (fun(): (any, number)|nil)|nil  When set, Edit Mode samples this instead of a looping static preview.
 ---@field hasPreviewTick (fun(): boolean)|nil
 ---@field getAppendTimer fun(): boolean|nil
+---@field getVoiceCountdown (fun(): 3|4|5|nil)|nil
 ---@field auraSlots CalloutMessageAuraSlot[]|nil
 ---@field getAuraSlots (fun(): CalloutMessageAuraSlot[])|nil
 ---@field wrap string|nil
@@ -161,6 +166,7 @@ function CalloutMessage.Create(options)
         width = options.width,
         height = options.height,
     })
+    local voiceCountdown = CreateVoiceCountdown()
 
     local function HideSecondaryRows()
         for i = 2, MAX_VISIBLE_SLOTS do
@@ -185,6 +191,8 @@ function CalloutMessage.Create(options)
             if entry.expiresAt > now then
                 activeEntries[write] = entry
                 write = write + 1
+            else
+                voiceCountdown:Cancel(entry.key)
             end
         end
         for i = write, #activeEntries do
@@ -348,6 +356,9 @@ function CalloutMessage.Create(options)
         else
             options = {}
         end
+        if options.voiceCountdown ~= nil then
+            assert(IsValidVoiceCountdown(options.voiceCountdown), "CalloutMessage voiceCountdown must be 3, 4, or 5")
+        end
         local now = Timer.GetTime()
         local expiresAt = options.expiresAt
         if expiresAt == nil then
@@ -391,8 +402,10 @@ function CalloutMessage.Create(options)
                     order = nextOrder,
                 }
             end
+            voiceCountdown:Schedule(key, expiresAt, options.voiceCountdown, now)
         else
             WipeEntries()
+            voiceCountdown:CancelExcept(DEFAULT_ENTRY_KEY)
             for i = 1, MAX_VISIBLE_SLOTS do
                 rows[i].boundKey = nil
             end
@@ -405,6 +418,7 @@ function CalloutMessage.Create(options)
                 appendTimer = options.appendTimer == true,
                 order = nextOrder,
             }
+            voiceCountdown:Schedule(DEFAULT_ENTRY_KEY, expiresAt, options.voiceCountdown, now)
         end
 
         SyncEntries(now)
@@ -418,6 +432,7 @@ function CalloutMessage.Create(options)
     ---@param key string|nil
     function frame:Clear(key)
         if key ~= nil then
+            voiceCountdown:Cancel(key)
             for i = #activeEntries, 1, -1 do
                 if activeEntries[i].key == key then
                     table.remove(activeEntries, i)
@@ -428,6 +443,7 @@ function CalloutMessage.Create(options)
             return
         end
         ClearPreview()
+        voiceCountdown:CancelAll()
         WipeEntries()
         for i = 1, MAX_VISIBLE_SLOTS do
             rows[i]:Hide()
@@ -621,6 +637,7 @@ function CalloutMessage.Bind(config)
                     key = entry.key,
                     expiresAt = entry.expiresAt,
                     appendTimer = entry.appendTimer == true,
+                    voiceCountdown = entry.voiceCountdown,
                 })
             end
             for key in pairs(boundKeys) do
@@ -642,7 +659,12 @@ function CalloutMessage.Bind(config)
         if config.getAppendTimer then
             appendTimer = config.getAppendTimer()
         end
-        window:SetMessage(text, { expiresAt = expiresAt, appendTimer = appendTimer })
+        local voiceCountdownOption = config.getVoiceCountdown and config.getVoiceCountdown() or nil
+        window:SetMessage(text, {
+            expiresAt = expiresAt,
+            appendTimer = appendTimer,
+            voiceCountdown = voiceCountdownOption,
+        })
     end
 
     return binding

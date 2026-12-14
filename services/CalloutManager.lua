@@ -16,6 +16,7 @@ ns.CalloutManager = CalloutManager
 ---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body.
 ---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
 ---@field priority number|nil  Optional TTS arbitration priority (higher wins; defaults to 0).
+---@field voiceCountdown 3|4|5|nil  Optional voice countdown length in seconds (3, 4, or 5).
 
 ---@class CalloutManagerMessage
 ---@field id integer
@@ -28,6 +29,7 @@ ns.CalloutManager = CalloutManager
 ---@field wrap string|nil
 ---@field speechRateOffset number|nil
 ---@field priority number
+---@field voiceCountdown 3|4|5|nil
 
 ---@class CalloutManagerHandle
 ---@field Dismiss fun(self: CalloutManagerHandle)
@@ -42,6 +44,7 @@ ns.CalloutManager = CalloutManager
 ---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body.
 ---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
 ---@field priority number|nil  Optional TTS arbitration priority (higher wins; defaults to 0).
+---@field voiceCountdown 3|4|5|nil  Optional voice countdown length in seconds (3, 4, or 5).
 
 ---@class CalloutChannel
 ---@field Show fun(self: CalloutChannel, options: CalloutChannelShowOptions): CalloutManagerHandle
@@ -54,7 +57,7 @@ ns.CalloutManager = CalloutManager
 
 local nextId = 0
 local nextOrder = 0
----@type { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number }[]
+---@type { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number, voiceCountdown: 3|4|5|nil }[]
 local entries = {}
 local listeners = {}
 
@@ -75,7 +78,7 @@ local function EntryKey(options)
     return key
 end
 
----@param entry { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number }
+---@param entry { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number, voiceCountdown: 3|4|5|nil }
 ---@return CalloutManagerMessage
 local function PublicCopy(entry)
     return {
@@ -89,6 +92,7 @@ local function PublicCopy(entry)
         wrap = entry.wrap,
         speechRateOffset = entry.speechRateOffset,
         priority = entry.priority,
+        voiceCountdown = entry.voiceCountdown,
     }
 end
 
@@ -169,6 +173,12 @@ function CalloutManager.Show(options)
     if options.priority ~= nil then
         assert(type(options.priority) == "number", "CalloutManager.Show priority must be a number")
     end
+    if options.voiceCountdown ~= nil then
+        assert(
+            options.voiceCountdown == 3 or options.voiceCountdown == 4 or options.voiceCountdown == 5,
+            "CalloutManager.Show voiceCountdown must be 3, 4, or 5"
+        )
+    end
 
     local now = Timer.GetTime()
     local expiresAt = options.expiresAt
@@ -203,6 +213,7 @@ function CalloutManager.Show(options)
         existing.wrap = options.wrap
         existing.speechRateOffset = options.speechRateOffset
         existing.priority = priority
+        existing.voiceCountdown = options.voiceCountdown
     else
         nextOrder = nextOrder + 1
         entries[#entries + 1] = {
@@ -216,6 +227,7 @@ function CalloutManager.Show(options)
             wrap = options.wrap,
             speechRateOffset = options.speechRateOffset,
             priority = priority,
+            voiceCountdown = options.voiceCountdown,
         }
     end
     Notify()
@@ -353,6 +365,7 @@ function CalloutManager.NewChannel(source)
             wrap = options.wrap,
             speechRateOffset = options.speechRateOffset,
             priority = options.priority,
+            voiceCountdown = options.voiceCountdown,
         })
         slots[fullKey] = {
             handle = handle,

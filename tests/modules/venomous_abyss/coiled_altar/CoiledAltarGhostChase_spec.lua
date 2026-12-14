@@ -501,7 +501,7 @@ describe("CoiledAltar ghost chase", function()
         assert.equals(1285911, addedSounds[1].soundInfo.spellID)
         assert.equals("player", addedSounds[1].soundInfo.unitToken)
         assert.equals(
-            "Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_watch_your_ghost.mp3",
+            "Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_watch_your_ghost.ogg",
             addedSounds[1].soundInfo.soundFileName
         )
 

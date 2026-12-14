@@ -3,6 +3,7 @@
     <Script file="_Appearance.lua"/>
     <Script file="_Row.lua"/>
     <Script file="_AuraTrack.lua"/>
+    <Script file="_VoiceCountdown.lua"/>
     <Script file="CalloutMessage.lua"/>
     <Script file="Callout.lua"/>
 </Ui>

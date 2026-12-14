@@ -56,3 +56,21 @@ describe("Assets.PrewarmFontFiles", function()
         assert.equals(1, #UIParent.fontStrings)
     end)
 end)
+
+describe("Assets.LocaleAudioPath", function()
+    it("resolves shipped zhCN countdown audio clips and returns nil for unsupported locales", function()
+        local ns = Loader.Load()
+        ns.Api.Client.locale = "zhCN"
+        for _, id in ipairs({ "five", "four", "three", "two", "one", "go" }) do
+            assert.equals(
+                "Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_" .. id .. ".ogg",
+                ns.Assets.LocaleAudioPath(id)
+            )
+        end
+
+        ns.Api.Client.locale = "enUS"
+        for _, id in ipairs({ "five", "four", "three", "two", "one", "go" }) do
+            assert.is_nil(ns.Assets.LocaleAudioPath(id))
+        end
+    end)
+end)
