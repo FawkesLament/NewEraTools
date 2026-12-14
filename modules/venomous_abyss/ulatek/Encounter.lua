@@ -10,6 +10,7 @@ local Player = ns.Api.Player
 local Timer = ns.Api.Timer
 
 local Ulatek = ns.Modules.Get("Ulatek")
+local SoakTimeline = Internals.SoakTimeline
 local Timeline = Internals.Timeline
 
 -- Ulatek in The Venomous Abyss.
@@ -68,6 +69,19 @@ end
 
 function Internals.StopTailLocatorCombat()
     tailBeamUi.StopCombat()
+end
+
+---@type { Start: fun(beginAt: number, rate: number|nil, assignedHits: table<integer, boolean>|nil), SetAssignedHits: fun(assignedHits: table<integer, boolean>|nil), Stop: fun() }
+local soakTimelineUi = {
+    Start = function() end,
+    SetAssignedHits = function() end,
+    Stop = function() end,
+}
+
+---SoakTimeline UI binds live bar control after it loads. No-ops until then (logic-only tests).
+---@param ui { Start: fun(beginAt: number, rate: number|nil, assignedHits: table<integer, boolean>|nil), SetAssignedHits: fun(assignedHits: table<integer, boolean>|nil), Stop: fun() }
+function Internals.BindSoakTimeline(ui)
+    soakTimelineUi = ui
 end
 
 local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
@@ -237,6 +251,9 @@ function Internals.HideMechanicCallout(mechanicId)
     if mechanicId == Timeline.P2_BIG_EGGS then
         callouts:DismissKeys(P2_BIG_EGGS_KEYS)
         return
+    end
+    if mechanicId == Timeline.P25_SOAK then
+        soakTimelineUi.Stop()
     end
     callouts:Dismiss(mechanicId)
 end
@@ -527,6 +544,19 @@ function Internals.StartP25SoakAlert(pull)
         ShowSoakPrepareCallout(corner, prepareExpiresAt)
     end)
 
+    local lastHitAt = Timeline.P25_SOAK_HITS[#Timeline.P25_SOAK_HITS]
+    pull:At(SoakTimeline.START_AT, function()
+        if not Ulatek:IsP25SoakReminderEnabled() then
+            return
+        end
+        local assignedHits = firstCorner and SoakTimeline.AssignedHitsForGroup(Ulatek:GetP25SoakGroup(), firstCorner)
+            or nil
+        soakTimelineUi.Start(pull:ToWallTime(SoakTimeline.START_AT), pull.rate, assignedHits)
+    end)
+    pull:At(lastHitAt, function()
+        soakTimelineUi.Stop()
+    end)
+
     local function IsCapturing()
         local elapsed = pull:GetElapsed()
         return elapsed >= openAt and elapsed <= closeAt
@@ -575,6 +605,9 @@ function Internals.StartP25SoakAlert(pull)
             return
         end
         firstCorner = corner
+        if Ulatek:IsP25SoakReminderEnabled() then
+            soakTimelineUi.SetAssignedHits(SoakTimeline.AssignedHitsForGroup(Ulatek:GetP25SoakGroup(), corner))
+        end
         ScheduleOwnedHits(corner)
     end
 

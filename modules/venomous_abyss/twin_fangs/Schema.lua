@@ -323,7 +323,7 @@ end
 ---Factory triple-soak timeline anchor. A new table, so callers can store it without aliasing.
 ---@return FloatingWindowPosition
 function Schema.DefaultSoakTimelinePosition()
-    return { point = "CENTER", relativePoint = "CENTER", x = 0, y = -40 }
+    return ns.Position.DefaultHitTimeline()
 end
 
 ---Factory venom-roster HUD anchor. A new table, so callers can store it without aliasing.

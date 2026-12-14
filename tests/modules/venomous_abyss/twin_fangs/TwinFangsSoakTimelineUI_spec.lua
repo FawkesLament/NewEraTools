@@ -1,5 +1,6 @@
 local Loader = require("helpers.loader")
 
+local SHARED_HIT_TIMELINE_PATH = "ui/HitTimeline.lua"
 local SOAK_TIMELINE_UI_PATH = "modules/venomous_abyss/twin_fangs/ui/SoakTimeline.lua"
 
 describe("TwinFangs soak timeline UI", function()
@@ -149,6 +150,7 @@ describe("TwinFangs soak timeline UI", function()
                 onScaleChanged = callback
             end,
         }
+        assert(loadfile(SHARED_HIT_TIMELINE_PATH))(Loader.ADDON_NAME, ns)
         assert(loadfile(SOAK_TIMELINE_UI_PATH))(Loader.ADDON_NAME, ns)
     end)
 

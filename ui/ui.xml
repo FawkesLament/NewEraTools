@@ -27,6 +27,7 @@
     <Include file="callout\callout.xml"/>
     <Script file="InterruptChainHUD.lua"/>
     <Script file="InterruptRotationTracker.lua"/>
+    <Script file="HitTimeline.lua"/>
     <Script file="DebuffMonitorColumns.lua"/>
     <Script file="DebuffMonitor.lua"/>
     <Script file="CollapsiblePanel.lua"/>

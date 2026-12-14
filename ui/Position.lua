@@ -13,3 +13,9 @@ function Position.IsValid(position)
         and type(position.x) == "number"
         and type(position.y) == "number"
 end
+
+---Factory anchor shared by HitTimeline instances. Returns a fresh table on every call.
+---@return FloatingWindowPosition
+function Position.DefaultHitTimeline()
+    return { point = "CENTER", relativePoint = "CENTER", x = 0, y = 150 }
+end

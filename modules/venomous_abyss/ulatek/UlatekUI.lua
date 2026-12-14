@@ -20,6 +20,7 @@ local Spacing = Theme.Spacing
 
 local Ulatek = ns.Modules.Get("Ulatek")
 local Map = Internals.Map
+local SoakTimelineUI = Internals.SoakTimelineUI
 local TailBeam = Internals.TailBeam
 local Timeline = Internals.Timeline
 local WavesCustomDrawer = Internals.WavesCustomDrawer
@@ -550,6 +551,9 @@ local function BuildContent(content)
         return Ulatek:IsP25SoakReminderEnabled()
     end, function(enabled)
         Ulatek:SetP25SoakReminderEnabled(enabled)
+        if LayoutEditor.IsEditing() then
+            LayoutEditor.Refresh()
+        end
     end, L.ULATEK_P25_SOAK, { spellId = P25_SOAK_SPELL_ID })
 
     reminderSection:SetContentHeight(reminderBody:GetHeight())
@@ -776,9 +780,10 @@ function Ulatek:OnEnable()
         id = SCOPE_ID,
         label = L.LAYOUT_EDIT_SCOPE_BOSS:format(L.ULATEK_TITLE),
         order = 8,
-        elementIds = { Window.LAYOUT_ID, ns.Callout.LAYOUT_ID },
+        elementIds = { Window.LAYOUT_ID, SoakTimelineUI.LAYOUT_ID, ns.Callout.LAYOUT_ID },
         prepare = function()
             Window.Ensure()
+            SoakTimelineUI.Ensure()
             ns.Callout.Ensure()
         end,
     })

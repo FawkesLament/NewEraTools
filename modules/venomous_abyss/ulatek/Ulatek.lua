@@ -74,6 +74,7 @@ local TAIL_LOCATOR_WIDTH_DEFAULT = 1
 ---@field cornerMarkers table<integer, WorldMarker>
 ---@field p2Group "left"|"right"
 ---@field p25SoakGroup "A"|"B"|"C"
+---@field p25SoakTimelinePosition UlatekPadPosition
 ---@field tacticalPadPosition UlatekPadPosition
 ---@field tacticalPadScale number
 ---@field tacticalPadTestRate number
@@ -110,6 +111,9 @@ local Ulatek = ns.Modules.New("Ulatek", {
         p2Group = P2_GROUP_LEFT,
         -- Phase 2.5 soak-group assignment.
         p25SoakGroup = P25_SOAK_A,
+        -- Anchor of the P2.5 8-hit soak timeline bar.
+        ---@type UlatekPadPosition
+        p25SoakTimelinePosition = ns.Position.DefaultHitTimeline(),
         ---@type table<integer, WorldMarker>  Corner index to marker; every vertex is marked.
         cornerMarkers = {
             [1] = "STAR",
@@ -306,6 +310,9 @@ function Ulatek:OnInit()
     if not P25_SOAK_GROUPS[self.db.p25SoakGroup] then
         self.db.p25SoakGroup = P25_SOAK_A
     end
+    if not ns.Position.IsValid(self.db.p25SoakTimelinePosition) then
+        self.db.p25SoakTimelinePosition = Ulatek.DefaultSoakTimelinePosition()
+    end
     self:RepairCornerMarkers()
     if not ns.Position.IsValid(self.db.tacticalPadPosition) then
         self.db.tacticalPadPosition = { point = "CENTER", relativePoint = "CENTER", x = 0, y = 0 }
@@ -447,6 +454,24 @@ end
 function Ulatek:SetP25SoakGroup(group)
     assert(P25_SOAK_GROUPS[group], "Bad P2.5 soak group")
     self.db.p25SoakGroup = group
+end
+
+---@return UlatekPadPosition
+function Ulatek.DefaultSoakTimelinePosition()
+    return ns.Position.DefaultHitTimeline()
+end
+
+---@return UlatekPadPosition
+function Ulatek:GetSoakTimelinePosition()
+    return self.db.p25SoakTimelinePosition
+end
+
+---@param position UlatekPadPosition
+function Ulatek:SetSoakTimelinePosition(position)
+    assert(ns.Position.IsValid(position), "Bad position")
+    local saved = self.db.p25SoakTimelinePosition
+    saved.point, saved.relativePoint = position.point, position.relativePoint
+    saved.x, saved.y = position.x, position.y
 end
 
 ---@return UlatekPadPosition
