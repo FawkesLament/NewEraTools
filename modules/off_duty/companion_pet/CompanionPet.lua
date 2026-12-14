@@ -1,6 +1,7 @@
 -- Core logic for automatic battle pet summoning (daily random pets and profession utility pets).
 local _, ns = ...
 local L = ns.L
+local ResourceScope = ns.ResourceScope
 local Util = ns.Util
 local Combat = ns.Api.Combat
 local Instance = ns.Api.Instance
@@ -70,14 +71,14 @@ end
 ---@class CompanionPet: Module
 local CompanionPet = ns.Modules.New("CompanionPet", {
     defaults = {
-        enabled = false,
+        casualEnabled = false,
         ---@type CompanionPetPetPool
         petPool = POOL_ALL,
         ---@type integer|nil
         specificSpeciesID = nil,
         cooldownMinutes = DEFAULT_COOLDOWN_MINUTES,
         disableInInstance = true,
-        enableUtilityPets = true,
+        utilityEnabled = false,
     },
 })
 
@@ -99,9 +100,10 @@ local pendingRandomTimer = nil
 local randomAnnounceUnsub = nil
 ---@type table|nil
 local randomAnnounceTimer = nil
----@type fun()[]
-local unsubscribers = {}
-local listening = false
+---@type ResourceScope|nil
+local casualScope = nil
+---@type ResourceScope|nil
+local utilityScope = nil
 
 local function CancelPendingRandomTimer()
     if pendingRandomTimer then
@@ -189,7 +191,7 @@ end
 ---Attempts to summon a battle pet according to the configured pet pool, honoring cooldown and safety guards.
 ---@return boolean  True when a pet summon was requested.
 local function TrySummonRandomPet()
-    if not CompanionPet:IsEnabled() then
+    if not CompanionPet:IsCasualEnabled() then
         return false
     end
     local now = Timer.GetTime()
@@ -238,7 +240,7 @@ end
 
 ---Schedules a short deferred random-pet summon (for loading screens and popup events).
 local function ScheduleRandomSummon()
-    if not CompanionPet:IsEnabled() then
+    if not CompanionPet:IsCasualEnabled() then
         return
     end
     CancelPendingRandomTimer()
@@ -267,7 +269,7 @@ end
 ---Ignores random-summon cooldown and instance restrictions, and does not refresh random cooldown.
 ---@return boolean  True when a profession pet summon was requested.
 local function TrySummonProfessionPet()
-    if not CompanionPet:IsEnabled() or not CompanionPet:IsUtilityPetsEnabled() then
+    if not CompanionPet:IsUtilityEnabled() then
         return false
     end
     if Combat.IsLockedDown() then
@@ -305,50 +307,66 @@ local function TrySummonProfessionPet()
     return false
 end
 
-local function SubscribeEvents()
-    if listening then
+local function SubscribeCasualEvents()
+    if casualScope then
         return
     end
-    listening = true
-    unsubscribers = {
-        Player.OnQuestTurnedIn(TrySummonRandomPet),
-        Player.OnAchievementEarned(ScheduleRandomSummon),
-        Instance.OnEnteringWorld(ScheduleRandomSummon),
-        Instance.OnZoneChangedNewArea(ScheduleRandomSummon),
-        Player.OnTradeCompleted(TrySummonRandomPet),
-        Profession.OnTradeSkillShow(TrySummonProfessionPet),
-    }
+    local scope = ResourceScope.New()
+    scope:Subscribe(Player.OnQuestTurnedIn, TrySummonRandomPet)
+    scope:Subscribe(Player.OnAchievementEarned, ScheduleRandomSummon)
+    scope:Subscribe(Instance.OnEnteringWorld, ScheduleRandomSummon)
+    scope:Subscribe(Instance.OnZoneChangedNewArea, ScheduleRandomSummon)
+    scope:Subscribe(Player.OnTradeCompleted, TrySummonRandomPet)
+    scope:Add(CancelPendingRandomTimer)
+    scope:Add(CancelRandomAnnounceWatcher)
+    casualScope = scope
 end
 
-local function UnsubscribeEvents()
-    CancelPendingRandomTimer()
-    CancelRandomAnnounceWatcher()
-    if not listening then
+local function UnsubscribeCasualEvents()
+    if not casualScope then
+        CancelPendingRandomTimer()
+        CancelRandomAnnounceWatcher()
         return
     end
-    listening = false
-    for i = 1, #unsubscribers do
-        unsubscribers[i]()
+    local scope = casualScope
+    casualScope = nil
+    scope:Dispose()
+end
+
+local function SubscribeUtilityEvents()
+    if utilityScope then
+        return
     end
-    unsubscribers = {}
+    local scope = ResourceScope.New()
+    scope:Subscribe(Profession.OnTradeSkillShow, TrySummonProfessionPet)
+    utilityScope = scope
+end
+
+local function UnsubscribeUtilityEvents()
+    if not utilityScope then
+        return
+    end
+    local scope = utilityScope
+    utilityScope = nil
+    scope:Dispose()
 end
 
 ---@return boolean
-function CompanionPet:IsEnabled()
-    return self.db.enabled == true
+function CompanionPet:IsCasualEnabled()
+    return self.db.casualEnabled == true
 end
 
 ---@param enabled boolean
-function CompanionPet:SetEnabled(enabled)
+function CompanionPet:SetCasualEnabled(enabled)
     enabled = enabled == true
-    if self.db.enabled == enabled then
+    if self.db.casualEnabled == enabled then
         return
     end
-    self.db.enabled = enabled
+    self.db.casualEnabled = enabled
     if enabled then
-        SubscribeEvents()
+        SubscribeCasualEvents()
     else
-        UnsubscribeEvents()
+        UnsubscribeCasualEvents()
     end
 end
 
@@ -455,20 +473,34 @@ function CompanionPet:SetDisableInInstance(disable)
 end
 
 ---@return boolean
-function CompanionPet:IsUtilityPetsEnabled()
-    return self.db.enableUtilityPets ~= false
+function CompanionPet:IsUtilityEnabled()
+    return self.db.utilityEnabled == true
 end
 
 ---@param enabled boolean
-function CompanionPet:SetUtilityPetsEnabled(enabled)
-    self.db.enableUtilityPets = enabled == true
+function CompanionPet:SetUtilityEnabled(enabled)
+    enabled = enabled == true
+    if self.db.utilityEnabled == enabled then
+        return
+    end
+    self.db.utilityEnabled = enabled
+    if enabled then
+        SubscribeUtilityEvents()
+    else
+        UnsubscribeUtilityEvents()
+    end
 end
 
----Applies the persisted enabled state to event subscriptions. Called from OnEnable.
+---Applies the persisted enabled states to event subscriptions. Called from OnEnable.
 function CompanionPet:StartMonitoring()
-    if self:IsEnabled() then
-        SubscribeEvents()
+    if self:IsCasualEnabled() then
+        SubscribeCasualEvents()
     else
-        UnsubscribeEvents()
+        UnsubscribeCasualEvents()
+    end
+    if self:IsUtilityEnabled() then
+        SubscribeUtilityEvents()
+    else
+        UnsubscribeUtilityEvents()
     end
 end

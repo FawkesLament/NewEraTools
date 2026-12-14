@@ -30,16 +30,27 @@ local function BuildContent(content)
         spacing = Spacing.MEDIUM,
     })
 
-    -- Card 1: Summon Rules
-    local rulesSection = FeatureSection.Create(body, {
-        title = L.COMPANION_PET_SECTION_RULES,
-        toggle = false,
+    -- Card 1: Casual Companion (independent header toggle controls casualEnabled)
+    local casualSection = FeatureSection.Create(body, {
+        title = L.COMPANION_PET_SECTION_CASUAL,
+        enabled = CompanionPet:IsCasualEnabled(),
+        onEnabledChanged = function(enabled)
+            CompanionPet:SetCasualEnabled(enabled)
+        end,
     })
-    local rulesBody = Layout.Stack(rulesSection.content, {
+    local casualBody = Layout.Stack(casualSection.content, {
         spacing = Spacing.SMALL,
     })
 
-    local poolRow = rulesBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local casualDescRow = casualBody:AddRow(DESC_FALLBACK_HEIGHT)
+    local casualDescLabel = Widgets.CreateLabel(casualDescRow, Fonts.SMALL_MUTED, L.COMPANION_PET_CASUAL_DESC)
+    casualDescLabel:SetJustifyH("LEFT")
+    casualDescLabel:SetJustifyV("TOP")
+    casualDescLabel:SetWordWrap(true)
+    casualDescLabel:SetPoint("TOPLEFT", casualDescRow, "TOPLEFT")
+    casualDescLabel:SetPoint("TOPRIGHT", casualDescRow, "TOPRIGHT")
+
+    local poolRow = casualBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, Spacing.MEDIUM)
 
     local poolLabel = Widgets.CreateLabel(poolRow, Fonts.BODY, L.COMPANION_PET_PET_POOL)
     poolLabel:SetJustifyH("LEFT")
@@ -121,7 +132,7 @@ local function BuildContent(content)
         { value = CompanionPet.POOL_FAVORITES, text = L.COMPANION_PET_PET_POOL_FAVORITES },
         { value = CompanionPet.POOL_SPECIFIC, text = L.COMPANION_PET_PET_POOL_SPECIFIC },
     }, function(poolValue)
-        if not CompanionPet:IsEnabled() then
+        if not CompanionPet:IsCasualEnabled() then
             return
         end
         CompanionPet:SetPetPool(poolValue)
@@ -138,7 +149,7 @@ local function BuildContent(content)
     speciesStatus:SetPoint("RIGHT", poolRow, "RIGHT")
     SyncSpecificControls()
 
-    local cooldownRow = rulesBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local cooldownRow = casualBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local cooldownCell, instanceCell = Layout.SplitRow(cooldownRow, Spacing.XLARGE)
 
     local cooldownLabel = Widgets.CreateLabel(cooldownCell, Fonts.BODY, L.COMPANION_PET_COOLDOWN)
@@ -159,7 +170,7 @@ local function BuildContent(content)
     local instanceBox = Checkbox.Create(instanceCell)
     instanceBox:SetChecked(CompanionPet:IsDisableInInstance())
     instanceBox:SetScript("OnClick", function(self)
-        if not CompanionPet:IsEnabled() then
+        if not CompanionPet:IsCasualEnabled() then
             self:SetChecked(CompanionPet:IsDisableInInstance())
             return
         end
@@ -172,15 +183,26 @@ local function BuildContent(content)
     Layout.Row(instanceCell, { instanceBox, instanceLabel }, Spacing.SMALL)
     instanceBox:SetHitRectInsets(0, -(instanceLabel:GetStringWidth() + Spacing.SMALL), 0, 0)
 
-    rulesSection:SetContentHeight(rulesBody:GetHeight())
-    rulesSection:RefreshContentInteractive()
+    local function SyncCasualHeight()
+        local measured = casualDescLabel:GetStringHeight()
+        local descHeight = (type(measured) == "number" and measured > 0) and math.ceil(measured) or DESC_FALLBACK_HEIGHT
+        casualBody:SetEntryHeight(casualDescRow, descHeight)
+        casualSection:SetContentHeight(casualBody:GetHeight())
+        if content.SetContentHeight then
+            content:SetContentHeight(body:GetHeight())
+        end
+    end
 
-    -- Card 2: Utility Pets (header toggle controls enableUtilityPets; dims body automatically when off)
+    Layout.OnWidth(casualSection.content, SyncCasualHeight)
+    SyncCasualHeight()
+    casualSection:RefreshContentInteractive()
+
+    -- Card 2: Utility Companion (independent header toggle controls utilityEnabled)
     local utilitySection = FeatureSection.Create(body, {
-        title = L.COMPANION_PET_SECTION_UTILITY_PETS,
-        enabled = CompanionPet:IsUtilityPetsEnabled(),
+        title = L.COMPANION_PET_SECTION_UTILITY,
+        enabled = CompanionPet:IsUtilityEnabled(),
         onEnabledChanged = function(enabled)
-            CompanionPet:SetUtilityPetsEnabled(enabled)
+            CompanionPet:SetUtilityEnabled(enabled)
         end,
     })
     local utilityBody = Layout.Stack(utilitySection.content, {
@@ -188,7 +210,7 @@ local function BuildContent(content)
     })
 
     local descRow = utilityBody:AddRow(DESC_FALLBACK_HEIGHT)
-    local descLabel = Widgets.CreateLabel(descRow, Fonts.SMALL_MUTED, L.COMPANION_PET_UTILITY_PETS_DESC)
+    local descLabel = Widgets.CreateLabel(descRow, Fonts.SMALL_MUTED, L.COMPANION_PET_UTILITY_DESC)
     descLabel:SetJustifyH("LEFT")
     descLabel:SetJustifyV("TOP")
     descLabel:SetWordWrap(true)
@@ -228,9 +250,7 @@ end
 ---@param container Frame
 ---@return number
 local function Build(container)
-    local height = BuildContent(container)
-    container:RefreshContentInteractive()
-    return height
+    return BuildContent(container)
 end
 
 function CompanionPet:OnEnable()
@@ -238,10 +258,6 @@ function CompanionPet:OnEnable()
         title = L.COMPANION_PET_TITLE,
         group = ns.PanelGroups.OFF_DUTY,
         subtitle = L.COMPANION_PET_SUBTITLE,
-        enabled = CompanionPet:IsEnabled(),
-        onEnabledChanged = function(enabled)
-            CompanionPet:SetEnabled(enabled)
-        end,
         build = Build,
     })
     self:StartMonitoring()

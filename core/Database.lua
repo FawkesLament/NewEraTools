@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 29
+local SCHEMA_VERSION = 30
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -330,6 +330,26 @@ migrations[29] = function(saved)
     local reminder = type(settings) == "table" and settings.mechanicReminder or nil
     if type(reminder) == "table" then
         reminder.bloodlust = nil
+    end
+end
+
+-- CompanionPet split into two independent sub-features: casual companion and utility companion.
+migrations[30] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.CompanionPet or nil
+    if type(settings) ~= "table" then
+        return
+    end
+    if settings.enabled ~= nil or settings.enableUtilityPets ~= nil then
+        local wasEnabled = settings.enabled == true
+        if settings.casualEnabled == nil then
+            settings.casualEnabled = wasEnabled
+        end
+        if settings.utilityEnabled == nil then
+            settings.utilityEnabled = wasEnabled and (settings.enableUtilityPets ~= false)
+        end
+        settings.enabled = nil
+        settings.enableUtilityPets = nil
     end
 end
 

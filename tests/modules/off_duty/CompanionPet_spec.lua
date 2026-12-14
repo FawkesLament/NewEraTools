@@ -29,9 +29,10 @@ describe("CompanionPet", function()
         CompanionPet:StartMonitoring()
     end)
 
-    describe("lifecycle and toggle", function()
-        it("starts disabled with no active subscriptions", function()
-            assert.is_false(CompanionPet:IsEnabled())
+    describe("lifecycle and independent toggles", function()
+        it("starts with both sub-features disabled and no active subscriptions", function()
+            assert.is_false(CompanionPet:IsCasualEnabled())
+            assert.is_false(CompanionPet:IsUtilityEnabled())
             assert.equals(0, #Player.questTurnedInCallbacks)
             assert.equals(0, #Player.achievementEarnedCallbacks)
             assert.equals(0, #Player.tradeCompletedCallbacks)
@@ -40,24 +41,31 @@ describe("CompanionPet", function()
             assert.equals(0, #Profession.tradeSkillShowCallbacks)
         end)
 
-        it("subscribes when enabled and unsubscribes cleanly when disabled", function()
-            CompanionPet:SetEnabled(true)
+        it("subscribes and unsubscribes casual and utility events independently", function()
+            CompanionPet:SetCasualEnabled(true)
+            assert.equals(1, #Player.questTurnedInCallbacks)
+            assert.equals(0, #Profession.tradeSkillShowCallbacks)
+
+            CompanionPet:SetUtilityEnabled(true)
             assert.equals(1, #Player.questTurnedInCallbacks)
             assert.equals(1, #Profession.tradeSkillShowCallbacks)
 
-            CompanionPet:SetEnabled(false)
+            CompanionPet:SetCasualEnabled(false)
             assert.equals(0, #Player.questTurnedInCallbacks)
             assert.equals(0, #Player.achievementEarnedCallbacks)
             assert.equals(0, #Player.tradeCompletedCallbacks)
             assert.equals(0, #Instance.enteringWorldCallbacks)
             assert.equals(0, #Instance.zoneChangedNewAreaCallbacks)
+            assert.equals(1, #Profession.tradeSkillShowCallbacks)
+
+            CompanionPet:SetUtilityEnabled(false)
             assert.equals(0, #Profession.tradeSkillShowCallbacks)
         end)
 
-        it("cancels pending delayed summon when disabled", function()
-            CompanionPet:SetEnabled(true)
+        it("cancels pending delayed summon when casual companion is disabled", function()
+            CompanionPet:SetCasualEnabled(true)
             Instance.FireEnteringWorld()
-            CompanionPet:SetEnabled(false)
+            CompanionPet:SetCasualEnabled(false)
 
             Timer.Advance(5)
             assert.equals(0, #PetJournal.randomSummonCalls)
@@ -65,12 +73,16 @@ describe("CompanionPet", function()
 
         it("does not accumulate subscriptions across repeated enable/disable cycles", function()
             for _ = 1, 3 do
-                CompanionPet:SetEnabled(true)
-                CompanionPet:SetEnabled(false)
+                CompanionPet:SetCasualEnabled(true)
+                CompanionPet:SetCasualEnabled(false)
+                CompanionPet:SetUtilityEnabled(true)
+                CompanionPet:SetUtilityEnabled(false)
             end
-            CompanionPet:SetEnabled(true)
+            CompanionPet:SetCasualEnabled(true)
+            CompanionPet:SetUtilityEnabled(true)
 
             assert.equals(1, #Player.questTurnedInCallbacks)
+            assert.equals(1, #Profession.tradeSkillShowCallbacks)
             Player.FireQuestTurnedIn()
             assert.equals(1, #PetJournal.randomSummonCalls)
         end)
@@ -78,7 +90,7 @@ describe("CompanionPet", function()
         it("fills missing new settings defaults when loading older saved data", function()
             local legacyNs = Loader.Load()
             local saved = {
-                schemaVersion = legacyNs.Database.SCHEMA_VERSION,
+                schemaVersion = 29,
                 modules = {
                     CompanionPet = { enabled = true },
                 },
@@ -86,18 +98,18 @@ describe("CompanionPet", function()
             legacyNs.Modules.Start(legacyNs.Database.Load(saved))
             local legacyBuddy = legacyNs.Modules.Get("CompanionPet")
 
-            assert.is_true(legacyBuddy:IsEnabled())
+            assert.is_true(legacyBuddy:IsCasualEnabled())
+            assert.is_true(legacyBuddy:IsUtilityEnabled())
             assert.equals(legacyBuddy.POOL_ALL, legacyBuddy:GetPetPool())
             assert.is_nil(legacyBuddy:GetSpecificSpeciesID())
             assert.equals(3, legacyBuddy:GetCooldownMinutes())
             assert.is_true(legacyBuddy:IsDisableInInstance())
-            assert.is_true(legacyBuddy:IsUtilityPetsEnabled())
         end)
     end)
 
-    describe("daily random pet summon", function()
+    describe("casual companion summon", function()
         before_each(function()
-            CompanionPet:SetEnabled(true)
+            CompanionPet:SetCasualEnabled(true)
         end)
 
         it("summons a non-favorite-only random pet on quest turn-in and completed trade", function()
@@ -137,7 +149,7 @@ describe("CompanionPet", function()
             Timer.Advance(180)
             Player.FireQuestTurnedIn()
             assert.equals(1, #PetJournal.summonedPetChangedCallbacks)
-            CompanionPet:SetEnabled(false)
+            CompanionPet:SetCasualEnabled(false)
             assert.equals(0, #PetJournal.summonedPetChangedCallbacks)
         end)
 
@@ -321,13 +333,13 @@ describe("CompanionPet", function()
         end)
     end)
 
-    describe("profession utility pet summon", function()
+    describe("utility companion summon", function()
         local LIL_RAGNAROS_SPECIES = 297
         local PIERRE_SPECIES = 1204
         local ALVIN_SPECIES = 3274
 
         before_each(function()
-            CompanionPet:SetEnabled(true)
+            CompanionPet:SetUtilityEnabled(true)
             PetJournal.AddOwnedPet(LIL_RAGNAROS_SPECIES, "BattlePet-0-RAG", true, "|Hbattlepet:297|h[小拉格]|h")
             PetJournal.AddOwnedPet(PIERRE_SPECIES, "BattlePet-0-PIERRE", true, "|Hbattlepet:1204|h[皮埃尔]|h")
             PetJournal.AddOwnedPet(ALVIN_SPECIES, "BattlePet-0-ALVIN", true, "|Hbattlepet:3274|h[铁砧阿尔文]|h")
@@ -360,14 +372,20 @@ describe("CompanionPet", function()
             assert.same({ string.format(ns.L.COMPANION_PET_SUMMON_COOKING, "|Hbattlepet:1204|h[皮埃尔]|h") }, printed)
         end)
 
-        it("skips profession utility pets when enableUtilityPets is turned off", function()
-            CompanionPet:SetUtilityPetsEnabled(false)
+        it("works independently when casual companion is disabled and skips when utility is disabled", function()
+            assert.is_false(CompanionPet:IsCasualEnabled())
+            Profession.FireTradeSkillShow(Profession.COOKING)
+            assert.same({ "BattlePet-0-RAG" }, PetJournal.guidSummonCalls)
+
+            PetJournal.summonedGUID = nil
+            CompanionPet:SetUtilityEnabled(false)
             Profession.FireTradeSkillShow(Profession.COOKING)
             Profession.FireTradeSkillShow(Profession.BLACKSMITHING)
-            assert.equals(0, #PetJournal.guidSummonCalls)
+            assert.equals(1, #PetJournal.guidSummonCalls)
         end)
 
         it("ignores random cooldown, works inside instances, and does not reset random cooldown", function()
+            CompanionPet:SetCasualEnabled(true)
             -- Trigger random summon to start the 180s cooldown, then enter an instance.
             Player.FireQuestTurnedIn()
             assert.equals(1, #PetJournal.randomSummonCalls)

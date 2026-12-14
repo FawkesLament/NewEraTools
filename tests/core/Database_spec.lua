@@ -30,7 +30,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.is_true(saved.modules.Sszorak.mapRotated)
             assert.is_false(saved.modules.Sszorak.mapEnabled)
             assert.is_true(saved.modules.CombatTimer.enabled)
@@ -48,7 +48,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.is_nil(saved.modules.CoiledAltar.mechanicReminder.enabled)
             assert.is_true(saved.modules.CoiledAltar.mechanicReminder.interrupt)
         end)
@@ -65,7 +65,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.equals(48, saved.modules.BossAlert.callout.countdownFontSize)
             assert.is_nil(saved.modules.BossAlert.callout.fontSize)
             assert.equals(1.1, saved.modules.BossAlert.callout.scale)
@@ -129,7 +129,7 @@ describe("Database", function()
             })
 
             local coiled = saved.modules.CoiledAltar
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.equals("MELEE", coiled.markedChain)
             assert.same({}, coiled.assignments.MELEE)
             assert.same({ { type = "player", value = "Alice-TestRealm" } }, coiled.assignments.RANGED)
@@ -195,7 +195,7 @@ describe("Database", function()
 
             local roster = saved.modules.TwinFangs.venomRoster
             local monitor = saved.modules.BossAlert.debuffMonitor
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.equals(24, monitor.rowHeight)
             assert.equals(8, monitor.columnGap)
             assert.equals(2, monitor.rowGap)
@@ -249,7 +249,7 @@ describe("Database", function()
             })
 
             local reminder = saved.modules.Ulatek.mechanicReminder
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.is_true(reminder.wretchAoe)
             assert.is_nil(reminder.eggDeadline)
             assert.is_nil(reminder.addSoak)
@@ -290,7 +290,7 @@ describe("Database", function()
             })
 
             local reminder = saved.modules.Ulatek.mechanicReminder
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.is_nil(reminder.eggDeadline)
             assert.is_true(reminder.causticWaves)
             assert.is_false(reminder.wretchAoe)
@@ -306,7 +306,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.is_true(saved.modules.Sszorak.minimapEnabled)
             assert.is_true(saved.modules.Sszorak.mapEnabled)
         end)
@@ -336,7 +336,7 @@ describe("Database", function()
             })
 
             local settings = saved.modules.TheLostExplorers
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.is_nil(settings.enabled)
             assert.is_nil(settings.feedOrder)
             assert.is_true(settings.feedFish.enabled)
@@ -393,7 +393,7 @@ describe("Database", function()
 
             local roster = saved.modules.TwinFangs.venomRoster
             local monitor = saved.modules.BossAlert.debuffMonitor
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.is_true(roster.enabled)
             assert.equals(3, roster.columns)
             assert.same({ r = 0.1, g = 0.2, b = 0.3 }, roster.barColor)
@@ -458,7 +458,7 @@ describe("Database", function()
                     ChoreBuddy = { enabled = true, onlyFavorites = true },
                 },
             })
-            assert.equals(29, savedFav.schemaVersion)
+            assert.equals(30, savedFav.schemaVersion)
             assert.is_nil(savedFav.modules.ChoreBuddy)
             assert.equals("FAVORITES", savedFav.modules.CompanionPet.petPool)
             assert.is_nil(savedFav.modules.CompanionPet.onlyFavorites)
@@ -481,7 +481,7 @@ describe("Database", function()
                     ChoreBuddy = { enabled = true, petPool = "SPECIFIC", specificSpeciesID = 297 },
                 },
             })
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.is_nil(saved.modules.ChoreBuddy)
             assert.equals("SPECIFIC", saved.modules.CompanionPet.petPool)
             assert.equals(297, saved.modules.CompanionPet.specificSpeciesID)
@@ -527,7 +527,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             local first = saved.modules.AuraTracker.trackers[1]
             local second = saved.modules.AuraTracker.trackers[2]
             assert.is_true(first.showBar)
@@ -555,7 +555,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             local trackers = saved.modules.AuraTracker.trackers
             assert.same({ 774 }, trackers[1].spellIds)
             assert.is_nil(trackers[1].spellId)
@@ -584,7 +584,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             local trackers = saved.modules.AuraTracker.trackers
             assert.equals("spec", trackers[1].scopeType)
             assert.equals(62, trackers[1].scopeSpecID)
@@ -616,7 +616,7 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.is_true(saved.modules.Ulatek.mechanicReminder.damageAmp)
             assert.is_nil(saved.modules.Ulatek.mechanicReminder.vulnerability)
         end)
@@ -633,9 +633,74 @@ describe("Database", function()
                 },
             })
 
-            assert.equals(29, saved.schemaVersion)
+            assert.equals(30, saved.schemaVersion)
             assert.is_false(saved.modules.Ulatek.mechanicReminder.damageAmp)
             assert.is_nil(saved.modules.Ulatek.mechanicReminder.bloodlust)
+        end)
+    end)
+
+    describe("CompanionPet v30 migration", function()
+        it("splits enabled and enableUtilityPets into independent casualEnabled and utilityEnabled", function()
+            local bothOn = Database.Load({
+                schemaVersion = 29,
+                modules = {
+                    CompanionPet = { enabled = true, enableUtilityPets = true },
+                },
+            })
+            assert.equals(30, bothOn.schemaVersion)
+            assert.is_true(bothOn.modules.CompanionPet.casualEnabled)
+            assert.is_true(bothOn.modules.CompanionPet.utilityEnabled)
+            assert.is_nil(bothOn.modules.CompanionPet.enabled)
+            assert.is_nil(bothOn.modules.CompanionPet.enableUtilityPets)
+
+            local casualOnly = Database.Load({
+                schemaVersion = 29,
+                modules = {
+                    CompanionPet = { enabled = true, enableUtilityPets = false },
+                },
+            })
+            assert.is_true(casualOnly.modules.CompanionPet.casualEnabled)
+            assert.is_false(casualOnly.modules.CompanionPet.utilityEnabled)
+            assert.is_nil(casualOnly.modules.CompanionPet.enabled)
+            assert.is_nil(casualOnly.modules.CompanionPet.enableUtilityPets)
+
+            local masterOff = Database.Load({
+                schemaVersion = 29,
+                modules = {
+                    CompanionPet = { enabled = false, enableUtilityPets = true },
+                },
+            })
+            assert.is_false(masterOff.modules.CompanionPet.casualEnabled)
+            assert.is_false(masterOff.modules.CompanionPet.utilityEnabled)
+            assert.is_nil(masterOff.modules.CompanionPet.enabled)
+            assert.is_nil(masterOff.modules.CompanionPet.enableUtilityPets)
+
+            local legacyDefaultUtility = Database.Load({
+                schemaVersion = 29,
+                modules = {
+                    CompanionPet = { enabled = true },
+                },
+            })
+            assert.is_true(legacyDefaultUtility.modules.CompanionPet.casualEnabled)
+            assert.is_true(legacyDefaultUtility.modules.CompanionPet.utilityEnabled)
+        end)
+
+        it("preserves already-split casualEnabled and utilityEnabled keys", function()
+            local saved = Database.Load({
+                schemaVersion = 29,
+                modules = {
+                    CompanionPet = {
+                        enabled = false,
+                        enableUtilityPets = false,
+                        casualEnabled = false,
+                        utilityEnabled = true,
+                    },
+                },
+            })
+            assert.is_false(saved.modules.CompanionPet.casualEnabled)
+            assert.is_true(saved.modules.CompanionPet.utilityEnabled)
+            assert.is_nil(saved.modules.CompanionPet.enabled)
+            assert.is_nil(saved.modules.CompanionPet.enableUtilityPets)
         end)
     end)
 end)
