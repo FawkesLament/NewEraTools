@@ -5,7 +5,7 @@ describe("Ulatek alerts", function()
 
     local HEROIC_WAVES = { 48, 100, 416.7, 471.7, 521.7, 566.7 }
     local MYTHIC_WAVES = { 56, 113, 426.7, 481.6, 531.7, 575.7 }
-    local MYTHIC_WRETCH = { 38.4, 70.5, 107.8, 140.3 }
+    local MYTHIC_WRETCH = { 38.4, 70.5, 107.8, 140.3, 464.9, 497 }
     local WAVES_LEAD = 5
     local WAVES_HOLD = 9
     local WRETCH_LEAD = 8

@@ -105,7 +105,7 @@ local HEROIC = {
 ---@type UlatekTimelineSchedule
 local MYTHIC = {
     causticWaves = Mechanic(5, { 56, 113, 426.7, 481.6, 531.7, 575.7 }),
-    wretchAoe = Mechanic(8, { 38.4, 70.5, 107.8, 140.3 }),
+    wretchAoe = Mechanic(8, { 38.4, 70.5, 107.8, 140.3, 464.9, 497 }),
     p2PullWarden = Mechanic(P2_PULL_WARDEN_LEAD, { P2_PULL_WARDEN_AT }),
     p2PullLine = Mechanic(P2_PULL_LINE_LEAD, { P2_PULL_LINE_AT }),
     p2BigEggsPickup = Mechanic(P2_BIG_EGGS_PICKUP_LEAD, { P2_BIG_EGGS_PICKUP_AT }),
