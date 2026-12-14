@@ -459,10 +459,10 @@ local function DirectionMarkup(texture)
     return "|T" .. texture .. ":" .. DIRECTION_ICON_SIZE .. ":" .. DIRECTION_ICON_SIZE .. "|t "
 end
 
-local function SoakCalloutText(isPrepare, fromCorner, toCorner)
+local function SoakCalloutText(isFirst, fromCorner, toCorner)
     local icon = SoakMarkerIcon(toCorner)
-    if isPrepare then
-        return L.ULATEK_P25_SOAK_PREPARE:format(icon)
+    if isFirst then
+        return L.ULATEK_P25_SOAK_GO:format(icon)
     end
     assert(fromCorner, "Soak travel callout needs a previous corner")
     local walk = Ulatek.CornerWalk(fromCorner, toCorner)
@@ -475,23 +475,37 @@ local function SoakCalloutText(isPrepare, fromCorner, toCorner)
     return L.ULATEK_P25_SOAK_DIAGONAL:format(icon)
 end
 
----@param isPrepare boolean
----@param fromCorner integer|nil
----@param toCorner integer
+---@param corner integer
 ---@param expiresAt number
-local function ShowSoakCallout(isPrepare, fromCorner, toCorner, expiresAt)
+local function ShowSoakPrepareCallout(corner, expiresAt)
     if not Ulatek:IsP25SoakReminderEnabled() then
         return
     end
     callouts:Show({
         key = Timeline.P25_SOAK,
-        text = SoakCalloutText(isPrepare, fromCorner, toCorner),
+        text = L.ULATEK_P25_SOAK_PREPARE:format(SoakMarkerIcon(corner)),
         expiresAt = expiresAt,
         appendTimer = true,
     })
 end
 
----Listens for the first-hit commander signal, then shows this player's remaining soak callouts.
+---@param isFirst boolean
+---@param fromCorner integer|nil
+---@param toCorner integer
+---@param expiresAt number
+local function ShowSoakCallout(isFirst, fromCorner, toCorner, expiresAt)
+    if not Ulatek:IsP25SoakReminderEnabled() then
+        return
+    end
+    callouts:Show({
+        key = Timeline.P25_SOAK,
+        text = SoakCalloutText(isFirst, fromCorner, toCorner),
+        expiresAt = expiresAt,
+        appendTimer = true,
+    })
+end
+
+---Shows the 5:20 staging callout, listens for the first-hit commander signal, then shows this player's remaining soak callouts.
 ---@param pull EncounterPull
 function Internals.StartP25SoakAlert(pull)
     local window = Timeline.GetMarkersPadWindow(pull.difficultyID)
@@ -501,6 +515,15 @@ function Internals.StartP25SoakAlert(pull)
     local openAt = window.openAt
     local closeAt = window.closeAt + Timeline.PAD_SIGNAL_GRACE
     local firstCorner = nil
+
+    local prepareExpiresAt = pull:ToWallTime(Timeline.P25_SOAK_HITS[1])
+    pull:At(Timeline.P25_SOAK_PREPARE_AT, function()
+        if firstCorner then
+            return
+        end
+        local corner = Timeline.P25_SOAK_PREPARE_CORNERS[Ulatek:GetP25SoakGroup()]
+        ShowSoakPrepareCallout(corner, prepareExpiresAt)
+    end)
 
     local function IsCapturing()
         local elapsed = pull:GetElapsed()
@@ -533,11 +556,11 @@ function Internals.StartP25SoakAlert(pull)
                     if index > 1 then
                         fromCorner = order[owned[index - 1]]
                     end
-                    local capturedPrepare = index == 1
+                    local capturedFirst = index == 1
                     local capturedFrom = fromCorner
                     local capturedTo = order[hitIndex]
                     pull:At(showElapsed, function()
-                        ShowSoakCallout(capturedPrepare, capturedFrom, capturedTo, expiresAt)
+                        ShowSoakCallout(capturedFirst, capturedFrom, capturedTo, expiresAt)
                     end)
                 end
             end

@@ -185,6 +185,14 @@ local Timeline = {
     BLOODLUST_MYTHIC_AT = BLOODLUST_MYTHIC_AT,
     BLOODLUST_LEAD = BLOODLUST_LEAD,
     P25_SOAK = "p25Soak",
+    -- Pull-elapsed seconds when the pre-signal P2.5 soak prepare reminder activates (5:20).
+    P25_SOAK_PREPARE_AT = 5 * 60 + 20,
+    -- Pre-signal staging corner per soak group (A: upper-left, B: lower-right, C: lower-left).
+    P25_SOAK_PREPARE_CORNERS = {
+        A = 4,
+        B = 8,
+        C = 6,
+    },
     -- Pull-elapsed seconds when each P2.5 rattle hits.
     P25_SOAK_HITS = { 336.3, 338.3, 342.4, 344.4, 348.4, 350.9, 352.9, 354.5 },
     -- Hit indices owned by each soak group per first-hit corner (1-based in P25_SOAK_HITS).
