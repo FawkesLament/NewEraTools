@@ -19,7 +19,7 @@ describe("CalloutAnchor", function()
 
     it("starts the three bosses on one factory anchor", function()
         local position = Sszorak:GetCalloutPosition()
-        assert.same({ point = "CENTER", relativePoint = "CENTER", x = 0, y = 160 }, position)
+        assert.same({ point = "CENTER", relativePoint = "CENTER", x = 0, y = 250 }, position)
         assert.equals(position, TheLostExplorers:GetCalloutPosition())
         assert.equals(position, TwinFangs:GetCalloutPosition())
         assert.equals(position, ns.CalloutAnchor.GetPosition())

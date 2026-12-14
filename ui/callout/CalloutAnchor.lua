@@ -17,7 +17,7 @@ local savedPosition
 
 ---@return CalloutAnchor
 local function FactoryPosition()
-    return { point = "CENTER", relativePoint = "CENTER", x = 0, y = 160 }
+    return { point = "CENTER", relativePoint = "CENTER", x = 0, y = 250 }
 end
 
 ---Factory anchor. A new table, so callers can store it without aliasing the saved one.
