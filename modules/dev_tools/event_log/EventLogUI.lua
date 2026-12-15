@@ -14,6 +14,7 @@ local EventLog = ns.Modules.Get("EventLog")
 
 ---@class EventLogRow
 ---@field frame Frame
+---@field deleteButton Button
 ---@field label FontString
 ---@field button Button
 ---@field logID integer|nil
@@ -58,6 +59,12 @@ local function EnsureRow(index)
     end
     local frame = CreateFrame("Frame", nil, listFrame)
     row = { frame = frame }
+    row.deleteButton = Widgets.CreateTextButton(frame, L.EVENT_LOG_DELETE, function()
+        if row.logID then
+            EventLog:DeleteLog(row.logID)
+        end
+    end, Fonts.LINK_DANGER)
+    row.deleteButton:SetPoint("LEFT", frame, "LEFT")
     row.button = Widgets.CreateTextButton(frame, L.EVENT_LOG_VIEW, function()
         local text = row.logID and EventLog:GetLogText(row.logID)
         if text then
@@ -69,7 +76,7 @@ local function EnsureRow(index)
     row.label = Widgets.CreateLabel(frame, Fonts.BODY, "")
     row.label:SetJustifyH("LEFT")
     row.label:SetWordWrap(false)
-    row.label:SetPoint("LEFT", frame, "LEFT")
+    row.label:SetPoint("LEFT", row.deleteButton, "RIGHT", Spacing.MEDIUM, 0)
     row.label:SetPoint("RIGHT", row.button, "LEFT", -Spacing.LARGE, 0)
     rows[index] = row
     return row, true
@@ -107,9 +114,14 @@ local function RefreshList()
         contentFrame:RefreshContentInteractive()
     end
 
-    local text = shownLogID and EventLog:GetLogText(shownLogID)
-    if text then
-        Internals.LogPopup.RefreshIfShown(text)
+    if shownLogID then
+        local text = EventLog:GetLogText(shownLogID)
+        if text then
+            Internals.LogPopup.RefreshIfShown(text)
+        else
+            shownLogID = nil
+            Internals.LogPopup.Hide()
+        end
     end
 end
 

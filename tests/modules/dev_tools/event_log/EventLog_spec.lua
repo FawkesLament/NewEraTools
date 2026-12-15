@@ -274,6 +274,38 @@ describe("EventLog", function()
             Module:SetMaxLogs(4.4)
             assert.equals(4, Module:GetMaxLogs())
         end)
+
+        it("deletes a saved log by id and notifies", function()
+            Pull(1, "a")
+            Pull(2, "b")
+            Pull(3, "c")
+            local targetID = Module:GetSavedLogs()[2].id
+            local seen = 0
+            function Module:OnSavedLogChanged()
+                seen = seen + 1
+            end
+
+            assert.is_true(Module:DeleteLog(targetID))
+            assert.same({ 3, 1 }, SavedIDs())
+            assert.is_nil(Module:GetLogText(targetID))
+            assert.equals(1, seen)
+
+            assert.is_false(Module:DeleteLog(targetID))
+            assert.equals(1, seen)
+        end)
+
+        it("stops recording when the active log is deleted mid-encounter", function()
+            Encounter.FireStart(10, "Active Boss", 16, 20)
+            GameEvents.Fire("INSTANCE_ENCOUNTER_ENGAGE_UNIT")
+            local activeID = Module:GetSavedLogs()[1].id
+
+            assert.is_true(Module:DeleteLog(activeID))
+            assert.same({}, Module:GetSavedLogs())
+
+            GameEvents.Fire("ENCOUNTER_STATE_CHANGED", 1)
+            assert.same({}, Module:GetSavedLogs())
+            assert.is_nil(Module:GetLogText(activeID))
+        end)
     end)
 
     describe("persistence in SavedVariables", function()

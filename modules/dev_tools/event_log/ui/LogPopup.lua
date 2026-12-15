@@ -208,3 +208,10 @@ function LogPopup.RefreshIfShown(text)
         ApplyText(text)
     end
 end
+
+---Hides the log window when it is open.
+function LogPopup.Hide()
+    if window then
+        window:Hide()
+    end
+end

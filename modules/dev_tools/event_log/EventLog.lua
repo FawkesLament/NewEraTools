@@ -368,6 +368,23 @@ function EventLog:GetLogText(id)
     return table.concat(record.lines, "\n")
 end
 
+---Deletes one saved log by id. Stops recording if it is the active log.
+---@param id integer
+---@return boolean  True when a log was removed.
+function EventLog:DeleteLog(id)
+    for i = 1, #logs do
+        if logs[i].id == id then
+            if recording == logs[i] then
+                StopSession()
+            end
+            table.remove(logs, i)
+            NotifySavedLogChanged()
+            return true
+        end
+    end
+    return false
+end
+
 function EventLog:OnInit()
     logs = self.db.logs
     local maxID = 0

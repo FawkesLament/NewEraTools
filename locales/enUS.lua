@@ -516,6 +516,7 @@ L.EVENT_LOG_ENCOUNTER_FALLBACK = "Encounter ID %d"
 L.EVENT_LOG_RECORDING = "Recording"
 L.EVENT_LOG_DURATION = "Duration %s"
 L.EVENT_LOG_VIEW = "View"
+L.EVENT_LOG_DELETE = "Delete"
 
 L.INTERRUPT_CLAIM_TITLE = "Interrupt Claim"
 L.INTERRUPT_CLAIM_SUBTITLE = "Click a nameplate or unitframe with the chosen hotkey to focus"
