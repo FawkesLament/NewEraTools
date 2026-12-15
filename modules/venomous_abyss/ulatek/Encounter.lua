@@ -12,6 +12,7 @@ local Timer = ns.Api.Timer
 local Ulatek = ns.Modules.Get("Ulatek")
 local SoakTimeline = Internals.SoakTimeline
 local Timeline = Internals.Timeline
+local WretchAoe = Internals.WretchAoe
 
 -- Ulatek in The Venomous Abyss.
 local ENCOUNTER_ID = 3492
@@ -105,6 +106,13 @@ local DAMAGE_AMP_KEYS = {
     Timeline.DAMAGE_AMP,
     Timeline.POTION_PREPARE,
     Timeline.BLOODLUST,
+}
+
+-- Maps Wretch AoE state-machine casts (recordId, castIndex) to Mythic wretchAoe hit indices 1..6.
+local WRETCH_HIT_INDEX = {
+    [1] = { [1] = 1, [2] = 2 },
+    [2] = { [1] = 3, [2] = 4 },
+    [3] = { [1] = 5, [2] = 6 },
 }
 
 -- Commander's boss-surface click for this pull: yell is left, raid warning is right.
@@ -310,6 +318,11 @@ function Internals.StartAlerts(pull)
         return
     end
     local now = pull.startTime
+    ---@type table<integer, { expiresAt: number, cancelled: boolean, activated: boolean }>
+    local wretchHits = {}
+    ---@type integer|nil
+    local activeWretchHitIndex = nil
+
     for _, mechanicId in ipairs(Timeline.MECHANICS) do
         local mechanic = schedule[mechanicId]
         for index = 1, #mechanic.hits do
@@ -320,12 +333,64 @@ function Internals.StartAlerts(pull)
                 local capturedMechanicId = mechanicId
                 local capturedIndex = index
                 local difficultyID = pull.difficultyID
-                pull:At(hitElapsed - mechanic.leadTime, function()
-                    ShowCallout(capturedMechanicId, expiresAt, capturedIndex, difficultyID)
-                end)
+                if mechanicId == Timeline.WRETCH_AOE then
+                    local hitState = {
+                        expiresAt = expiresAt,
+                        cancelled = false,
+                        activated = false,
+                    }
+                    wretchHits[index] = hitState
+                    pull:At(hitElapsed - mechanic.leadTime, function()
+                        if hitState.cancelled then
+                            return
+                        end
+                        hitState.activated = true
+                        activeWretchHitIndex = capturedIndex
+                        ShowCallout(capturedMechanicId, hitState.expiresAt, capturedIndex, difficultyID)
+                    end)
+                else
+                    pull:At(hitElapsed - mechanic.leadTime, function()
+                        ShowCallout(capturedMechanicId, expiresAt, capturedIndex, difficultyID)
+                    end)
+                end
             end
         end
     end
+
+    if not pull.isTest and pull.difficultyID == Instance.DIFFICULTY_MYTHIC_RAID then
+        local machine = WretchAoe.GetActive()
+        if machine then
+            pull.scope:Add(machine:OnEvent(function(eventType, entry)
+                local byCast = WRETCH_HIT_INDEX[entry.recordId]
+                local hitIndex = byCast and byCast[entry.castIndex]
+                local hitState = hitIndex and wretchHits[hitIndex]
+                if not hitState then
+                    return
+                end
+                if eventType == WretchAoe.EVENTS.CONFIRMED then
+                    hitState.expiresAt = entry.estimatedLand
+                    if
+                        hitState.activated
+                        and not hitState.cancelled
+                        and activeWretchHitIndex == hitIndex
+                        and Ulatek:IsWretchAoeReminderEnabled()
+                    then
+                        local updated = callouts:UpdateExpiresAt(Timeline.WRETCH_AOE, entry.estimatedLand)
+                        if not updated and entry.estimatedLand > Timer.GetTime() then
+                            ShowCallout(Timeline.WRETCH_AOE, entry.estimatedLand, hitIndex, pull.difficultyID)
+                        end
+                    end
+                elseif eventType == WretchAoe.EVENTS.CANCELLED then
+                    hitState.cancelled = true
+                    if activeWretchHitIndex == hitIndex then
+                        activeWretchHitIndex = nil
+                        callouts:Dismiss(Timeline.WRETCH_AOE)
+                    end
+                end
+            end))
+        end
+    end
+
     pull.scope:Add(ClearCallouts)
 end
 
@@ -697,6 +762,9 @@ Internals.Encounter:SetHandlers({
         if Ulatek:IsTailLocatorEnabled() then
             tailBeamUi.StartCombat(Timeline.GetTailLocatorDuration(pull.difficultyID))
             pull.scope:Add(Internals.StopTailLocatorCombat)
+        end
+        if pull.difficultyID == Instance.DIFFICULTY_MYTHIC_RAID then
+            WretchAoe.Start(pull)
         end
         Internals.StartPull(pull)
     end,

@@ -308,5 +308,42 @@ describe("CalloutManager", function()
             assert.is_nil(beta:GetCurrent())
             assert.equals("AlphaSoon", alpha:GetCurrent().text)
         end)
+
+        it("UpdateExpiresAt adjusts expiry in place without changing entry id or prematurely expiring", function()
+            local channel = CalloutManager.NewChannel("boss")
+            local notifications = 0
+            local unsub = CalloutManager.OnChanged(function()
+                notifications = notifications + 1
+            end)
+
+            channel:Show({ key = "aoe", text = "Wretch AoE", duration = 5 })
+            local initial = channel:GetCurrent()
+            assert(initial ~= nil)
+            local initialId = initial.id
+            assert.equals(5, initial.expiresAt)
+
+            Timer.Advance(3)
+            -- Extend from t=5 to t=9.
+            local updated = channel:UpdateExpiresAt("aoe", 9)
+            assert.is_true(updated)
+            local afterUpdate = channel:GetCurrent()
+            assert(afterUpdate ~= nil)
+            assert.equals(initialId, afterUpdate.id)
+            assert.equals(9, afterUpdate.expiresAt)
+            assert.equals(2, notifications)
+
+            -- Passing the old expiry (t=5) must not hide the extended entry.
+            Timer.Advance(3)
+            assert.equals("Wretch AoE", CalloutManager.GetDisplayed())
+            assert.equals(9, CalloutManager.GetExpiresAt())
+
+            -- Reaching the new expiry (t=9) hides it.
+            Timer.Advance(3)
+            assert.is_nil(CalloutManager.GetDisplayed())
+
+            -- Updating an inactive key returns false.
+            assert.is_false(channel:UpdateExpiresAt("aoe", 20))
+            unsub()
+        end)
     end)
 end)

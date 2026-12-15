@@ -48,6 +48,7 @@ ns.CalloutManager = CalloutManager
 
 ---@class CalloutChannel
 ---@field Show fun(self: CalloutChannel, options: CalloutChannelShowOptions): CalloutManagerHandle
+---@field UpdateExpiresAt fun(self: CalloutChannel, key: string|nil, expiresAt: number): boolean
 ---@field Dismiss fun(self: CalloutChannel, key: string|nil)
 ---@field DismissKeys fun(self: CalloutChannel, keys: string[])
 ---@field DismissTag fun(self: CalloutChannel, tag: string)
@@ -57,7 +58,8 @@ ns.CalloutManager = CalloutManager
 
 local nextId = 0
 local nextOrder = 0
----@type { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number, voiceCountdown: 3|4|5|nil }[]
+local nextExpireToken = 0
+---@type { id: integer, order: integer, expireToken: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number, voiceCountdown: 3|4|5|nil }[]
 local entries = {}
 local listeners = {}
 
@@ -147,6 +149,17 @@ local function HideId(id)
 end
 
 ---@param id integer
+---@param token integer
+local function HideIdIfToken(id, token)
+    local index = FindIndexById(id)
+    if not index or entries[index].expireToken ~= token then
+        return
+    end
+    table.remove(entries, index)
+    Notify()
+end
+
+---@param id integer
 ---@return CalloutManagerHandle
 local function NewHandle(id)
     local handle = {}
@@ -204,8 +217,11 @@ function CalloutManager.Show(options)
 
     local _, existing = FindByKey(key)
     local priority = options.priority or 0
+    nextExpireToken = nextExpireToken + 1
+    local expireToken = nextExpireToken
     if existing then
         existing.id = id
+        existing.expireToken = expireToken
         existing.source = options.source
         existing.text = options.text
         existing.expiresAt = expiresAt
@@ -219,6 +235,7 @@ function CalloutManager.Show(options)
         entries[#entries + 1] = {
             id = id,
             order = nextOrder,
+            expireToken = expireToken,
             source = options.source,
             key = key,
             text = options.text,
@@ -232,9 +249,39 @@ function CalloutManager.Show(options)
     end
     Notify()
     Timer.After(expiresAt - now, function()
-        HideId(id)
+        HideIdIfToken(id, expireToken)
     end)
     return NewHandle(id)
+end
+
+---Updates `expiresAt` on an active entry in place without changing its `id` (so TTS does not replay).
+---Returns true if an active entry with `key` was updated or expired, false if no such entry exists.
+---@param key string
+---@param expiresAt number
+---@return boolean
+function CalloutManager.UpdateExpiresAt(key, expiresAt)
+    assert(type(key) == "string" and key ~= "", "CalloutManager.UpdateExpiresAt requires key")
+    assert(type(expiresAt) == "number", "CalloutManager.UpdateExpiresAt requires expiresAt")
+    local index, existing = FindByKey(key)
+    if not existing then
+        return false
+    end
+    local now = Timer.GetTime()
+    if expiresAt <= now then
+        table.remove(entries, index)
+        Notify()
+        return true
+    end
+    nextExpireToken = nextExpireToken + 1
+    local expireToken = nextExpireToken
+    existing.expiresAt = expiresAt
+    existing.expireToken = expireToken
+    local id = existing.id
+    Notify()
+    Timer.After(expiresAt - now, function()
+        HideIdIfToken(id, expireToken)
+    end)
+    return true
 end
 
 ---Hides messages that belong to `source`. Other sources are left alone.
@@ -372,6 +419,13 @@ function CalloutManager.NewChannel(source)
             tag = options.tag,
         }
         return handle
+    end
+
+    ---@param key string|nil
+    ---@param expiresAt number
+    ---@return boolean
+    function methods:UpdateExpiresAt(key, expiresAt)
+        return CalloutManager.UpdateExpiresAt(FullKey(key), expiresAt)
     end
 
     ---@param key string|nil
