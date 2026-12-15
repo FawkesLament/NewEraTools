@@ -54,6 +54,7 @@ local EventLog = ns.Modules.New("EventLog", {
     defaults = {
         enabled = false,
         maxLogs = 1,
+        logs = {},
     },
 })
 
@@ -62,7 +63,7 @@ EventLog.MAX_LOGS_MAX = MAX_LOGS_MAX
 EventLog.MAX_LOGS_STEP = MAX_LOGS_STEP
 
 ---@class EventLogSaved
----@field id integer  Unique for the session; stable while the log is kept.
+---@field id integer  Unique across saved logs; stable while the log is kept.
 ---@field encounterID number
 ---@field encounterName string|nil  Nil when the game did not provide a readable name.
 ---@field startedAt string  Local wall-clock start, `YYYY-MM-DDTHH:MM:SS`.
@@ -365,6 +366,34 @@ function EventLog:GetLogText(id)
         return nil
     end
     return table.concat(record.lines, "\n")
+end
+
+function EventLog:OnInit()
+    logs = self.db.logs
+    local maxID = 0
+    for i = 1, #logs do
+        local record = logs[i]
+        if type(record) == "table" then
+            if type(record.id) == "number" and record.id > maxID then
+                maxID = record.id
+            end
+            if type(record.lines) ~= "table" then
+                record.lines = {}
+            end
+            if record.duration == nil then
+                record.duration = 0
+            end
+        end
+    end
+    nextLogID = maxID + 1
+    for i = 1, #logs do
+        local record = logs[i]
+        if type(record) == "table" and type(record.id) ~= "number" then
+            record.id = nextLogID
+            nextLogID = nextLogID + 1
+        end
+    end
+    TrimLogs(self:GetMaxLogs())
 end
 
 ---Registers encounter start/end listeners once. Called from OnEnable.

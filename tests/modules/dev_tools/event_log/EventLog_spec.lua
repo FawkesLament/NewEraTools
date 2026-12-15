@@ -275,4 +275,108 @@ describe("EventLog", function()
             assert.equals(4, Module:GetMaxLogs())
         end)
     end)
+
+    describe("persistence in SavedVariables", function()
+        local function ReloadWith(saved)
+            ns = Loader.Load()
+            ns.Modules.Start(ns.Database.Load(saved))
+            Module = ns.Modules.Get("EventLog")
+            Encounter = ns.Api.Encounter
+            GameEvents = ns.Api.GameEvents
+            Timer = ns.Api.Timer
+            Unit = ns.Api.Unit
+            Module:StartListening()
+            Unit.SetForTests("boss1", { exists = true, isEnemy = true })
+            Timer.now = 10
+        end
+
+        it("stores recorded logs in SavedVariables and restores them across reloads", function()
+            local saved = ns.Database.Load(nil)
+            ReloadWith(saved)
+            Module:SetEnabled(true)
+            Module:SetMaxLogs(3)
+
+            Encounter.FireStart(3134, "Coiled Altar", 16, 20)
+            Timer.now = 12.5
+            GameEvents.Fire("UNIT_SPELLCAST_SUCCEEDED", "boss1", "Cast-1", 441395)
+            Timer.now = 45
+            Encounter.FireEnd(3134, "Coiled Altar", 16, 20, 1)
+
+            assert.equals(1, #saved.modules.EventLog.logs)
+            local firstID = saved.modules.EventLog.logs[1].id
+
+            -- Simulate /reload with the persisted SavedVariables table.
+            ReloadWith(saved)
+
+            local restored = Module:GetSavedLogs()
+            assert.equals(1, #restored)
+            assert.equals(firstID, restored[1].id)
+            assert.equals(3134, restored[1].encounterID)
+            assert.equals("Coiled Altar", restored[1].encounterName)
+            assert.equals(35, restored[1].duration)
+            assert.same({ "UNIT_SPELLCAST_SUCCEEDED 2.500 boss1 Cast-1 441395" }, Module:GetLines(firstID))
+
+            -- A new encounter after reload gets a fresh non-colliding ID.
+            Encounter.FireStart(3135, "Twin Fangs", 16, 20)
+            GameEvents.Fire("INSTANCE_ENCOUNTER_ENGAGE_UNIT")
+            Timer.now = 25
+            Encounter.FireEnd(3135, "Twin Fangs", 16, 20, 1)
+
+            local afterSecond = Module:GetSavedLogs()
+            assert.equals(2, #afterSecond)
+            assert.is_true(afterSecond[1].id > firstID)
+            assert.equals("INSTANCE_ENCOUNTER_ENGAGE_UNIT 0.000", Module:GetLogText(afterSecond[1].id))
+            assert.equals("UNIT_SPELLCAST_SUCCEEDED 2.500 boss1 Cast-1 441395", Module:GetLogText(firstID))
+        end)
+
+        it("finalizes interrupted logs and trims excess entries on load", function()
+            local saved = {
+                modules = {
+                    EventLog = {
+                        enabled = true,
+                        maxLogs = 2,
+                        logs = {
+                            {
+                                id = 10,
+                                encounterID = 1,
+                                encounterName = "One",
+                                startedAt = "2026-01-01T00:00:00",
+                                lines = { "A 0.000" },
+                            },
+                            {
+                                id = 7,
+                                encounterID = 2,
+                                encounterName = "Two",
+                                startedAt = "2026-01-01T00:01:00",
+                                duration = 20,
+                                lines = { "B 0.000" },
+                            },
+                            {
+                                id = 4,
+                                encounterID = 3,
+                                encounterName = "Three",
+                                startedAt = "2026-01-01T00:02:00",
+                                duration = 15,
+                                lines = { "C 0.000" },
+                            },
+                        },
+                    },
+                },
+            }
+
+            ReloadWith(saved)
+
+            local restored = Module:GetSavedLogs()
+            assert.equals(2, #restored)
+            assert.equals(10, restored[1].id)
+            assert.equals(0, restored[1].duration)
+            assert.equals(7, restored[2].id)
+            assert.equals(20, restored[2].duration)
+            assert.equals(2, #saved.modules.EventLog.logs)
+
+            -- Next recorded log continues after the highest loaded ID.
+            Encounter.FireStart(4, "Four", 16, 20)
+            assert.equals(11, Module:GetSavedLogs()[1].id)
+        end)
+    end)
 end)
