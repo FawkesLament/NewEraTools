@@ -2,6 +2,8 @@
     <Script file="CalloutAnchor.lua"/>
     <Script file="_Appearance.lua"/>
     <Script file="_Row.lua"/>
+    <Script file="_AuraButton.lua"/>
+    <Script file="_AuraContainer.lua"/>
     <Script file="_AuraTrack.lua"/>
     <Script file="_VoiceCountdown.lua"/>
     <Script file="CalloutMessage.lua"/>

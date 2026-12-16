@@ -61,7 +61,9 @@ local binding = ns.CalloutMessage.Bind({
 1. **Register before combat**: Call `SetAuraSlots` / `RegisterAuraSlot` out of combat (e.g., on zone-in, `OnEnable`, or settings change). Calls made during combat are safely deferred until combat ends, so they will not take effect for the current pull.
 2. **Matching rules**: Each slot must provide a `candidateFilters` table, which is passed through unchanged. `SetAuraSlots` registers in array order (`1 .. #slots`); put more specific heuristics before broader ones so they are not preempted.
 3. **Engine-managed aura sounds**: Bind sounds separately through `ns.AuraSoundBinding` (`services/AuraSoundBinding.lua`) rather than through aura slots.
-4. **Multiple active auras**: Only 1 aura row is displayed at a time (earlier slots take priority, with no text overlap). When the displayed aura ends, the next active aura immediately appears in its place.
+4. **Multiple active auras**:
+   - **Shared slots (`visible == nil`)**: Only 1 aura row is displayed at a time (earlier slots take priority, with no text overlap). When the displayed aura ends, the next active aura immediately appears in its place.
+   - **Gated slots (`visible` is a boolean)**: Each gated slot uses its own `AuraContainer` anchored to the same row and does not share flow layout with other gated slots or with shared slots. If a visible gated slot matches at the same time as another visible gated slot or a shared slot, their rows will overlap. Only use `visible` when the gated slot is mutually exclusive with other active aura slots.
 5. **Positioning & Edit Mode**:
    - When no queued callout is active, the aura row centers on the primary callout position.
    - When a queued callout is active or Edit Mode is open, the aura row automatically shifts above the primary row.

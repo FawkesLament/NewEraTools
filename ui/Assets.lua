@@ -10,7 +10,6 @@ Assets.MINI_LOGO = MEDIA_PATH .. "icons\\mini_logo"
 
 -- Shipped voice lines under media/audio/{locale}_{id}.ogg.
 local AUDIO_LOCALES = {
-    circle_on_you = { zhCN = true },
     collect_your_souls = { zhCN = true },
     soul_collected = { zhCN = true },
     watch_your_ghost = { zhCN = true },

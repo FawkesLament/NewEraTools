@@ -12,11 +12,6 @@ local Instance = ns.Api.Instance
 ---@field openAt number  Pull-elapsed seconds when the group unlocks and fades in.
 ---@field closeAt number  Pull-elapsed seconds when the group locks and fades out.
 
----@class UlatekSerpentsBiteWindow
----@field openAt number  Pull-elapsed seconds when the aura callout activates.
----@field closeAt number  Pull-elapsed seconds when the aura callout deactivates.
----@field side "frontLeft"|"frontRight"|nil  Mythic stack side; nil on Heroic (generic circle callout).
-
 ---@class UlatekVolatilePurgeWindow
 ---@field openAt number  Pull-elapsed seconds when the Volatile Purge aura callout activates.
 ---@field closeAt number  Pull-elapsed seconds when the Volatile Purge aura callout deactivates.
@@ -160,28 +155,6 @@ local schedules = {
 local tailLocatorDurations = {
     [Instance.DIFFICULTY_HEROIC_RAID] = TAIL_LOCATOR_HEROIC_DURATION,
     [Instance.DIFFICULTY_MYTHIC_RAID] = TAIL_LOCATOR_MYTHIC_DURATION,
-}
-
--- P3 Serpent's Bite aura callout windows, from ENCOUNTER_START.
----@type UlatekSerpentsBiteWindow[]
-local MYTHIC_SERPENTS_BITE_CALLOUT_WINDOWS = {
-    { openAt = 400, closeAt = 420, side = "frontLeft" },
-    { openAt = 464, closeAt = 484, side = "frontRight" },
-    { openAt = 568, closeAt = 588, side = "frontLeft" },
-}
-
----@type UlatekSerpentsBiteWindow[]
-local HEROIC_SERPENTS_BITE_CALLOUT_WINDOWS = {
-    { openAt = 390, closeAt = 410 },
-    { openAt = 461, closeAt = 481 },
-    { openAt = 498, closeAt = 518 },
-    { openAt = 558, closeAt = 578 },
-}
-
----@type table<integer, UlatekSerpentsBiteWindow[]>
-local serpentsBiteCalloutWindows = {
-    [Instance.DIFFICULTY_HEROIC_RAID] = HEROIC_SERPENTS_BITE_CALLOUT_WINDOWS,
-    [Instance.DIFFICULTY_MYTHIC_RAID] = MYTHIC_SERPENTS_BITE_CALLOUT_WINDOWS,
 }
 
 -- P3 Serpent's Bite follow-up Volatile Purge aura callout windows, from ENCOUNTER_START.
@@ -357,13 +330,6 @@ function Timeline.CalloutHoldAfterHit(mechanicId, hitIndex)
         return Timeline.CAUSTIC_WAVES_EARLY_HOLD
     end
     return 0
-end
-
----P3 Serpent's Bite aura callout windows (Heroic and Mythic). Empty on other difficulties.
----@param difficultyID number|nil
----@return UlatekSerpentsBiteWindow[]
-function Timeline.GetSerpentsBiteCalloutWindows(difficultyID)
-    return serpentsBiteCalloutWindows[difficultyID] or {}
 end
 
 ---P3 Serpent's Bite follow-up Volatile Purge aura callout windows (Heroic and Mythic). Empty on other difficulties.
