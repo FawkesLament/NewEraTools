@@ -28,6 +28,7 @@ local CLIP_WIDTH = 1600
 ---@field appendTimer boolean|nil
 ---@field showIcon boolean|nil
 ---@field showStacks boolean|nil -- Defaults to false; when true, shows the engine-managed stack count to the left of the message
+---@field visible boolean|nil -- When boolean, gives the slot its own unprotected host + AuraContainer so SetSlotVisible can toggle visibility in combat
 
 ---@class CalloutMessageAuraTrackOptions
 ---@field parent Frame|nil
@@ -39,7 +40,9 @@ local CLIP_WIDTH = 1600
 
 ---@class CalloutMessageAuraTrack
 ---@field RegisterSlot fun(self: CalloutMessageAuraTrack, slot: CalloutMessageAuraSlot)
+---@field UnregisterSlot fun(self: CalloutMessageAuraTrack, key: string)
 ---@field SetSlots fun(self: CalloutMessageAuraTrack, slots: CalloutMessageAuraSlot[]|nil)
+---@field SetSlotVisible fun(self: CalloutMessageAuraTrack, key: string, visible: boolean)
 ---@field SetStackedAboveRegular fun(self: CalloutMessageAuraTrack, stacked: boolean)
 ---@field ApplyAppearance fun(self: CalloutMessageAuraTrack, scale: number, fontPath: string, messageFontSize: number, timerFontSize: number, flags: string, fontColor: RgbColor)
 ---@field HasSlots fun(self: CalloutMessageAuraTrack): boolean
@@ -161,6 +164,7 @@ local function NormalizeSlot(slot)
     assert(type(slot.key) == "string" and slot.key ~= "", "CalloutMessage aura slot requires a non-empty key")
     assert(type(slot.candidateFilters) == "table", "CalloutMessage aura slot requires a candidateFilters table")
     assert(type(slot.message) == "string", "CalloutMessage aura slot requires a string message")
+    assert(slot.visible == nil or type(slot.visible) == "boolean", "CalloutMessage aura slot visible must be boolean or nil")
     return {
         key = slot.key,
         candidateFilters = slot.candidateFilters,
@@ -170,6 +174,7 @@ local function NormalizeSlot(slot)
         appendTimer = slot.appendTimer ~= false,
         showIcon = slot.showIcon == true,
         showStacks = slot.showStacks == true,
+        visible = slot.visible,
     }
 end
 
@@ -263,6 +268,10 @@ local function CreateAuraTrack(hostFrame, options)
     local slotOrder = {}
     ---@type table<string, { candidateFilters: table, filter: string, enabled: boolean, isGroup: boolean }>
     local appliedSlots = {}
+    ---@type table<string, { host: Frame, container: Frame|nil, failed: boolean, applied: { candidateFilters: table, filter: string, enabled: boolean, isGroup: boolean }|nil }>
+    local gatedByKey = {}
+    ---@type table<string, boolean>
+    local slotVisibility = {}
     ---@type table<string, table>
     local buttonsByKey = {}
 
@@ -427,7 +436,8 @@ local function CreateAuraTrack(hostFrame, options)
     ---@param key string
     ---@param button Frame
     ---@param isGroup boolean|nil
-    local function InitializeButton(key, button, isGroup)
+    ---@param ownerContainer Frame|nil
+    local function InitializeButton(key, button, isGroup, ownerContainer)
         if not button then
             return
         end
@@ -443,10 +453,11 @@ local function CreateAuraTrack(hostFrame, options)
 
         -- Flow layout anchors AuraGroup buttons automatically; only standalone AuraSlot
         -- buttons need manual anchoring inside initializeFrame.
-        if not isGroup and container and button.ClearAllPoints and button.SetPoint then
+        local anchorTarget = ownerContainer or container
+        if not isGroup and anchorTarget and button.ClearAllPoints and button.SetPoint then
             pcall(function()
                 button:ClearAllPoints()
-                button:SetPoint("BOTTOM", container, "BOTTOM", 0, 0)
+                button:SetPoint("BOTTOM", anchorTarget, "BOTTOM", 0, 0)
             end)
         end
 
@@ -493,6 +504,63 @@ local function CreateAuraTrack(hostFrame, options)
         end
     end
 
+    ---@param hostFrame Frame
+    ---@param shown boolean
+    local function SetFrameShown(hostFrame, shown)
+        if hostFrame.SetShown then
+            hostFrame:SetShown(shown)
+        elseif shown then
+            hostFrame:Show()
+        else
+            hostFrame:Hide()
+        end
+    end
+
+    ---@param parentFrame Frame
+    ---@return Frame|nil
+    local function CreateAuraContainer(parentFrame)
+        local aura = AuraApi()
+        if aura and type(aura.EnsureLoaded) == "function" then
+            aura.EnsureLoaded()
+        end
+
+        local ok, created = pcall(CreateFrame, "AuraContainer", nil, parentFrame, "CustomAuraContainerTemplate")
+        if not ok or not created then
+            return nil
+        end
+
+        created:SetFrameStrata("MEDIUM")
+        if created.SetToplevel then
+            created:SetToplevel(true)
+        end
+        if created.EnableMouse then
+            created:EnableMouse(false)
+        end
+        created:SetSize(defaultWidth, defaultHeight)
+        created:ClearAllPoints()
+        created:SetPoint("BOTTOM", parentFrame, "BOTTOM", 0, 0)
+
+        if created.SetFlowLayoutAnchorPoint then
+            pcall(created.SetFlowLayoutAnchorPoint, created, "BOTTOM")
+        end
+        local verticalAxis = GetFlowLayoutVerticalAxis()
+        if verticalAxis ~= nil and created.SetFlowLayoutAxis then
+            pcall(created.SetFlowLayoutAxis, created, verticalAxis)
+        end
+        if created.SetFlowLayoutGrowthDirection then
+            pcall(created.SetFlowLayoutGrowthDirection, created, 1, 1)
+        end
+        if created.SetFlowLayoutMaximumLineSize then
+            pcall(created.SetFlowLayoutMaximumLineSize, created, 9999)
+        end
+        if created.SetFlowLayoutPadding then
+            pcall(created.SetFlowLayoutPadding, created, 0, 0, SLOT_SPACING, 0)
+        end
+
+        created:Hide()
+        return created
+    end
+
     ---@return Frame|nil
     local function EnsureContainer()
         if container then
@@ -501,223 +569,354 @@ local function CreateAuraTrack(hostFrame, options)
         if containerFailed then
             return nil
         end
-        local aura = AuraApi()
-        if aura and type(aura.EnsureLoaded) == "function" then
-            aura.EnsureLoaded()
-        end
-
         -- Parent to auraAnchor (whose parent is options.parent/UIParent, not hostFrame) so
         -- hiding hostFrame never hides active aura alerts, scale is inherited once without
         -- double-scaling, and auraAnchor:SetClipsChildren clips simultaneous overflow rows.
-        local ok, created = pcall(CreateFrame, "AuraContainer", nil, auraAnchor, "CustomAuraContainerTemplate")
-        if not ok or not created then
+        local created = CreateAuraContainer(auraAnchor)
+        if not created then
             containerFailed = true
             return nil
         end
-
         container = created
-        container:SetFrameStrata("MEDIUM")
-        if container.SetToplevel then
-            container:SetToplevel(true)
-        end
-        if container.EnableMouse then
-            container:EnableMouse(false)
-        end
-        container:SetSize(defaultWidth, defaultHeight)
-        container:ClearAllPoints()
-        container:SetPoint("BOTTOM", auraAnchor, "BOTTOM", 0, 0)
-
-        if container.SetFlowLayoutAnchorPoint then
-            pcall(container.SetFlowLayoutAnchorPoint, container, "BOTTOM")
-        end
-        local verticalAxis = GetFlowLayoutVerticalAxis()
-        if verticalAxis ~= nil and container.SetFlowLayoutAxis then
-            pcall(container.SetFlowLayoutAxis, container, verticalAxis)
-        end
-        if container.SetFlowLayoutGrowthDirection then
-            pcall(container.SetFlowLayoutGrowthDirection, container, 1, 1)
-        end
-        if container.SetFlowLayoutMaximumLineSize then
-            pcall(container.SetFlowLayoutMaximumLineSize, container, 9999)
-        end
-        if container.SetFlowLayoutPadding then
-            pcall(container.SetFlowLayoutPadding, container, 0, 0, SLOT_SPACING, 0)
-        end
-
-        container:Hide()
         return container
+    end
+
+    ---@param key string
+    ---@return { host: Frame, container: Frame|nil, failed: boolean, applied: { candidateFilters: table, filter: string, enabled: boolean, isGroup: boolean }|nil }
+    local function EnsureGatedEntry(key)
+        local entry = gatedByKey[key]
+        if entry then
+            return entry
+        end
+        -- Unprotected host above a dedicated AuraContainer so SetSlotVisible can Show/Hide
+        -- in combat without touching forbidden AuraContainer descendants.
+        local host = CreateFrame("Frame", nil, auraAnchor)
+        host:SetFrameStrata("MEDIUM")
+        if host.EnableMouse then
+            host:EnableMouse(false)
+        end
+        if host.SetAllPoints then
+            host:SetAllPoints(auraAnchor)
+        else
+            host:SetSize(defaultWidth, defaultHeight)
+            host:ClearAllPoints()
+            host:SetPoint("BOTTOM", auraAnchor, "BOTTOM", 0, 0)
+        end
+        SetFrameShown(host, slotVisibility[key] == true)
+        entry = {
+            host = host,
+            container = nil,
+            failed = false,
+            applied = nil,
+        }
+        gatedByKey[key] = entry
+        return entry
+    end
+
+    ---@param target Frame
+    ---@param key string
+    ---@param slot CalloutMessageAuraSlot
+    ---@param applied { candidateFilters: table, filter: string, enabled: boolean, isGroup: boolean }|nil
+    ---@param fontPath string
+    ---@param messageFontSize number
+    ---@param timerFontSize number
+    ---@param flags string
+    ---@param fontColor RgbColor
+    ---@return { candidateFilters: table, filter: string, enabled: boolean, isGroup: boolean }|nil
+    ---@return number
+    ---@return number
+    local function ApplySlotToContainer(
+        target,
+        key,
+        slot,
+        applied,
+        fontPath,
+        messageFontSize,
+        timerFontSize,
+        flags,
+        fontColor
+    )
+        local useGroups = type(target.AddAuraGroup) == "function"
+        local slotWidth = defaultWidth
+        local slotHeight = defaultHeight
+
+        if applied == nil then
+            local sortMethod, sortDirection = GetSortOptions()
+            if useGroups then
+                local ok = pcall(function()
+                    target:AddAuraGroup(slot.key, slot.filter, {
+                        maxFrameCount = 1,
+                        candidateFilters = slot.candidateFilters,
+                        sortMethod = sortMethod,
+                        sortDirection = sortDirection,
+                        initializeFrame = function(button)
+                            InitializeButton(slot.key, button, true, target)
+                        end,
+                    })
+                end)
+                if ok then
+                    applied = {
+                        candidateFilters = slot.candidateFilters,
+                        filter = slot.filter,
+                        enabled = true,
+                        isGroup = true,
+                    }
+                end
+            else
+                local auraButton
+                local ok = pcall(function()
+                    auraButton = target:AddAuraSlot(slot.key, slot.filter, {
+                        candidateFilters = slot.candidateFilters,
+                        sortMethod = sortMethod,
+                        sortDirection = sortDirection,
+                        initializeFrame = function(button)
+                            InitializeButton(slot.key, button, false, target)
+                        end,
+                    })
+                end)
+                if ok then
+                    if auraButton and not buttonsByKey[slot.key] then
+                        InitializeButton(slot.key, auraButton, false, target)
+                    end
+                    applied = {
+                        candidateFilters = slot.candidateFilters,
+                        filter = slot.filter,
+                        enabled = true,
+                        isGroup = false,
+                    }
+                end
+            end
+        else
+            if applied.filter ~= slot.filter then
+                if applied.isGroup and target.SetAuraGroupFilterString then
+                    pcall(target.SetAuraGroupFilterString, target, key, slot.filter)
+                elseif not applied.isGroup and target.SetAuraSlotFilterString then
+                    pcall(target.SetAuraSlotFilterString, target, key, slot.filter)
+                end
+                applied.filter = slot.filter
+            end
+            if applied.candidateFilters ~= slot.candidateFilters then
+                if applied.isGroup and target.SetAuraGroupCandidateFilters then
+                    pcall(target.SetAuraGroupCandidateFilters, target, key, slot.candidateFilters)
+                elseif not applied.isGroup and target.SetAuraSlotCandidateFilters then
+                    pcall(target.SetAuraSlotCandidateFilters, target, key, slot.candidateFilters)
+                end
+                applied.candidateFilters = slot.candidateFilters
+            end
+            if not applied.enabled then
+                if applied.isGroup and target.SetAuraGroupEnabled then
+                    pcall(target.SetAuraGroupEnabled, target, key, true)
+                    applied.enabled = true
+                elseif not applied.isGroup and target.SetAuraSlotEnabled then
+                    pcall(target.SetAuraSlotEnabled, target, key, true)
+                    applied.enabled = true
+                end
+            end
+            local visual = buttonsByKey[key]
+            if visual then
+                slotWidth, slotHeight =
+                    LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor)
+                if
+                    slot.appendTimer ~= false
+                    and not visual.durationTextBound
+                    and type(visual.frame.SetDurationText) == "function"
+                    and CanAccessObject(visual.frame)
+                then
+                    local ok = pcall(
+                        visual.frame.SetDurationText,
+                        visual.frame,
+                        visual.timerLabel,
+                        GetDurationTextOptions()
+                    )
+                    if ok then
+                        visual.durationTextBound = true
+                    end
+                end
+                BindApplicationCount(visual, slot)
+            end
+        end
+
+        return applied, slotWidth, slotHeight
     end
 
     local function SyncSlots()
         pendingSync = false
         UnsubscribeCombatLeave()
 
-        if #slotOrder == 0 and not container then
-            return
-        end
-
-        local target = EnsureContainer()
-        if not target then
-            return
-        end
-
-        for key, applied in pairs(appliedSlots) do
-            if not slotsByKey[key] and applied.enabled then
-                if applied.isGroup and target.SetAuraGroupEnabled then
-                    pcall(target.SetAuraGroupEnabled, target, key, false)
-                elseif not applied.isGroup and target.SetAuraSlotEnabled then
-                    pcall(target.SetAuraSlotEnabled, target, key, false)
-                end
-                applied.enabled = false
+        local sharedKeys = {}
+        local gatedKeys = {}
+        for i = 1, #slotOrder do
+            local key = slotOrder[i]
+            local slot = slotsByKey[key]
+            if slot.visible ~= nil then
+                gatedKeys[#gatedKeys + 1] = key
+            else
+                sharedKeys[#sharedKeys + 1] = key
             end
         end
 
         local _, fontPath, messageFontSize, timerFontSize, flags, fontColor = ResolveAppearance()
-        local maxWidth = defaultWidth
-        local maxHeight = defaultHeight
-        local useGroups = type(target.AddAuraGroup) == "function"
 
-        for i = 1, #slotOrder do
-            local key = slotOrder[i]
-            local slot = slotsByKey[key]
-
-            local applied = appliedSlots[key]
-            if applied == nil then
-                local sortMethod, sortDirection = GetSortOptions()
-                if useGroups then
-                    local ok = pcall(function()
-                        target:AddAuraGroup(slot.key, slot.filter, {
-                            maxFrameCount = 1,
-                            candidateFilters = slot.candidateFilters,
-                            sortMethod = sortMethod,
-                            sortDirection = sortDirection,
-                            initializeFrame = function(button)
-                                InitializeButton(slot.key, button, true)
-                            end,
-                        })
-                    end)
-                    if ok then
-                        appliedSlots[key] = {
-                            candidateFilters = slot.candidateFilters,
-                            filter = slot.filter,
-                            enabled = true,
-                            isGroup = true,
-                        }
-                    end
-                else
-                    local auraButton
-                    local ok = pcall(function()
-                        auraButton = target:AddAuraSlot(slot.key, slot.filter, {
-                            candidateFilters = slot.candidateFilters,
-                            sortMethod = sortMethod,
-                            sortDirection = sortDirection,
-                            initializeFrame = function(button)
-                                InitializeButton(slot.key, button, false)
-                            end,
-                        })
-                    end)
-                    if ok then
-                        if auraButton and not buttonsByKey[slot.key] then
-                            InitializeButton(slot.key, auraButton, false)
+        -- Sync shared (ungated) AuraContainer.
+        if #sharedKeys > 0 or container then
+            local target = EnsureContainer()
+            if target then
+                for key, applied in pairs(appliedSlots) do
+                    local slot = slotsByKey[key]
+                    if (not slot or slot.visible ~= nil) and applied.enabled then
+                        if applied.isGroup and target.SetAuraGroupEnabled then
+                            pcall(target.SetAuraGroupEnabled, target, key, false)
+                        elseif not applied.isGroup and target.SetAuraSlotEnabled then
+                            pcall(target.SetAuraSlotEnabled, target, key, false)
                         end
-                        appliedSlots[key] = {
-                            candidateFilters = slot.candidateFilters,
-                            filter = slot.filter,
-                            enabled = true,
-                            isGroup = false,
-                        }
+                        applied.enabled = false
                     end
                 end
-            else
-                if applied.filter ~= slot.filter then
-                    if applied.isGroup and target.SetAuraGroupFilterString then
-                        pcall(target.SetAuraGroupFilterString, target, key, slot.filter)
-                    elseif not applied.isGroup and target.SetAuraSlotFilterString then
-                        pcall(target.SetAuraSlotFilterString, target, key, slot.filter)
-                    end
-                    applied.filter = slot.filter
-                end
-                if applied.candidateFilters ~= slot.candidateFilters then
-                    if applied.isGroup and target.SetAuraGroupCandidateFilters then
-                        pcall(target.SetAuraGroupCandidateFilters, target, key, slot.candidateFilters)
-                    elseif not applied.isGroup and target.SetAuraSlotCandidateFilters then
-                        pcall(target.SetAuraSlotCandidateFilters, target, key, slot.candidateFilters)
-                    end
-                    applied.candidateFilters = slot.candidateFilters
-                end
-                if not applied.enabled then
-                    if applied.isGroup and target.SetAuraGroupEnabled then
-                        pcall(target.SetAuraGroupEnabled, target, key, true)
-                        applied.enabled = true
-                    elseif not applied.isGroup and target.SetAuraSlotEnabled then
-                        pcall(target.SetAuraSlotEnabled, target, key, true)
-                        applied.enabled = true
-                    end
-                end
-                local visual = buttonsByKey[key]
-                if visual then
-                    local width, height =
-                        LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSize, flags, fontColor)
+
+                local maxWidth = defaultWidth
+                local maxHeight = defaultHeight
+                local useGroups = type(target.AddAuraGroup) == "function"
+
+                for i = 1, #sharedKeys do
+                    local key = sharedKeys[i]
+                    local slot = slotsByKey[key]
+                    local nextApplied, width, height = ApplySlotToContainer(
+                        target,
+                        key,
+                        slot,
+                        appliedSlots[key],
+                        fontPath,
+                        messageFontSize,
+                        timerFontSize,
+                        flags,
+                        fontColor
+                    )
+                    appliedSlots[key] = nextApplied
                     if width > maxWidth then
                         maxWidth = width
                     end
                     if height > maxHeight then
                         maxHeight = height
                     end
-                    if
-                        slot.appendTimer ~= false
-                        and not visual.durationTextBound
-                        and type(visual.frame.SetDurationText) == "function"
-                        and CanAccessObject(visual.frame)
-                    then
-                        local ok = pcall(
-                            visual.frame.SetDurationText,
-                            visual.frame,
-                            visual.timerLabel,
-                            GetDurationTextOptions()
-                        )
-                        if ok then
-                            visual.durationTextBound = true
+                end
+
+                if not useGroups and CanAccessObject(target) then
+                    pcall(target.SetSize, target, maxWidth, maxHeight)
+                end
+
+                if #sharedKeys > 0 then
+                    if target.SetUnit then
+                        pcall(target.SetUnit, target, "player")
+                    end
+                    if target.SetEnabled then
+                        pcall(target.SetEnabled, target, true)
+                    end
+                    for i = 1, #sharedKeys do
+                        local key = sharedKeys[i]
+                        local applied = appliedSlots[key]
+                        if applied then
+                            if applied.isGroup and target.SetAuraGroupEnabled then
+                                pcall(target.SetAuraGroupEnabled, target, key, true)
+                                applied.enabled = true
+                            elseif not applied.isGroup and target.SetAuraSlotEnabled then
+                                pcall(target.SetAuraSlotEnabled, target, key, true)
+                                applied.enabled = true
+                            end
                         end
                     end
-                    BindApplicationCount(visual, slot)
+                    target:Show()
+                    if target.UpdateAllAuras then
+                        pcall(target.UpdateAllAuras, target)
+                    end
+                else
+                    if target.SetEnabled then
+                        pcall(target.SetEnabled, target, false)
+                    end
+                    target:Hide()
                 end
             end
         end
 
-        if not useGroups and CanAccessObject(target) then
-            pcall(target.SetSize, target, maxWidth, maxHeight)
+        -- Disable removed gated AuraContainers.
+        for key, entry in pairs(gatedByKey) do
+            local slot = slotsByKey[key]
+            if not slot or slot.visible == nil then
+                SetFrameShown(entry.host, false)
+                local target = entry.container
+                if target then
+                    local applied = entry.applied
+                    if applied and applied.enabled then
+                        if applied.isGroup and target.SetAuraGroupEnabled then
+                            pcall(target.SetAuraGroupEnabled, target, key, false)
+                        elseif not applied.isGroup and target.SetAuraSlotEnabled then
+                            pcall(target.SetAuraSlotEnabled, target, key, false)
+                        end
+                        applied.enabled = false
+                    end
+                    if target.SetEnabled then
+                        pcall(target.SetEnabled, target, false)
+                    end
+                    target:Hide()
+                end
+            end
         end
 
-        if #slotOrder > 0 then
-            if target.SetUnit then
-                pcall(target.SetUnit, target, "player")
+        -- Sync active gated AuraContainers.
+        for i = 1, #gatedKeys do
+            local key = gatedKeys[i]
+            local slot = slotsByKey[key]
+            local entry = EnsureGatedEntry(key)
+            local target = entry.container
+            if not target and not entry.failed then
+                target = CreateAuraContainer(entry.host)
+                if target then
+                    entry.container = target
+                else
+                    entry.failed = true
+                end
             end
-            if target.SetEnabled then
-                pcall(target.SetEnabled, target, true)
-            end
-            for i = 1, #slotOrder do
-                local key = slotOrder[i]
-                local applied = appliedSlots[key]
-                if applied then
-                    if applied.isGroup and target.SetAuraGroupEnabled then
+            if target then
+                local useGroups = type(target.AddAuraGroup) == "function"
+                local nextApplied, width, height = ApplySlotToContainer(
+                    target,
+                    key,
+                    slot,
+                    entry.applied,
+                    fontPath,
+                    messageFontSize,
+                    timerFontSize,
+                    flags,
+                    fontColor
+                )
+                entry.applied = nextApplied
+                if not useGroups and CanAccessObject(target) then
+                    pcall(target.SetSize, target, width, height)
+                end
+                if target.SetUnit then
+                    pcall(target.SetUnit, target, "player")
+                end
+                if target.SetEnabled then
+                    pcall(target.SetEnabled, target, true)
+                end
+                if nextApplied then
+                    if nextApplied.isGroup and target.SetAuraGroupEnabled then
                         pcall(target.SetAuraGroupEnabled, target, key, true)
-                        applied.enabled = true
-                    elseif not applied.isGroup and target.SetAuraSlotEnabled then
+                        nextApplied.enabled = true
+                    elseif not nextApplied.isGroup and target.SetAuraSlotEnabled then
                         pcall(target.SetAuraSlotEnabled, target, key, true)
-                        applied.enabled = true
+                        nextApplied.enabled = true
                     end
                 end
+                target:Show()
+                if target.UpdateAllAuras then
+                    pcall(target.UpdateAllAuras, target)
+                end
             end
-            target:Show()
-            if target.UpdateAllAuras then
-                pcall(target.UpdateAllAuras, target)
+            local isVisible = slotVisibility[key]
+            if isVisible == nil then
+                isVisible = slot.visible == true
             end
-        else
-            if target.SetEnabled then
-                pcall(target.SetEnabled, target, false)
-            end
-            target:Hide()
+            SetFrameShown(entry.host, isVisible)
         end
     end
 
@@ -747,6 +946,45 @@ local function CreateAuraTrack(hostFrame, options)
             slotOrder[#slotOrder + 1] = normalized.key
         end
         slotsByKey[normalized.key] = normalized
+        if normalized.visible ~= nil then
+            slotVisibility[normalized.key] = normalized.visible == true
+            local gated = gatedByKey[normalized.key]
+            if gated then
+                SetFrameShown(gated.host, normalized.visible == true)
+            end
+        else
+            slotVisibility[normalized.key] = nil
+        end
+        if IsCombatLockedDown() then
+            DeferSyncUntilCombatEnd()
+            return
+        end
+        SyncSlots()
+    end
+
+    ---@param key string
+    function track:UnregisterSlot(key)
+        assert(type(key) == "string" and key ~= "", "CalloutMessage.UnregisterAuraSlot requires a non-empty key")
+        local gated = gatedByKey[key]
+        if gated then
+            SetFrameShown(gated.host, false)
+        end
+        slotVisibility[key] = nil
+        if not slotsByKey[key] then
+            return
+        end
+        slotsByKey[key] = nil
+        for i = 1, #slotOrder do
+            if slotOrder[i] == key then
+                table.remove(slotOrder, i)
+                break
+            end
+        end
+        if #slotOrder == 0 and not container and next(gatedByKey) == nil then
+            pendingSync = false
+            UnsubscribeCombatLeave()
+            return
+        end
         if IsCombatLockedDown() then
             DeferSyncUntilCombatEnd()
             return
@@ -772,10 +1010,29 @@ local function CreateAuraTrack(hostFrame, options)
             end
         end
 
+        for key, entry in pairs(gatedByKey) do
+            local nextSlot = nextByKey[key]
+            if not nextSlot or nextSlot.visible == nil then
+                SetFrameShown(entry.host, false)
+                slotVisibility[key] = nil
+            end
+        end
+        for key, normalized in pairs(nextByKey) do
+            if normalized.visible ~= nil then
+                slotVisibility[key] = normalized.visible == true
+                local gated = gatedByKey[key]
+                if gated then
+                    SetFrameShown(gated.host, normalized.visible == true)
+                end
+            else
+                slotVisibility[key] = nil
+            end
+        end
+
         slotsByKey = nextByKey
         slotOrder = nextOrder
 
-        if #slotOrder == 0 and not container then
+        if #slotOrder == 0 and not container and next(gatedByKey) == nil then
             pendingSync = false
             UnsubscribeCombatLeave()
             return
@@ -785,6 +1042,22 @@ local function CreateAuraTrack(hostFrame, options)
             return
         end
         SyncSlots()
+    end
+
+    ---@param key string
+    ---@param visible boolean
+    function track:SetSlotVisible(key, visible)
+        assert(type(key) == "string" and key ~= "", "CalloutMessage.SetAuraSlotVisible requires a non-empty key")
+        local shown = visible == true
+        slotVisibility[key] = shown
+        local slot = slotsByKey[key]
+        if slot and slot.visible ~= nil then
+            slot.visible = shown
+        end
+        local gated = gatedByKey[key]
+        if gated then
+            SetFrameShown(gated.host, shown)
+        end
     end
 
     ---@param stacked boolean

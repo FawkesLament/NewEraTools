@@ -42,7 +42,9 @@ local instances = Internal.instances
 ---@field Clear fun(self: CalloutMessage, key: string|nil)
 ---@field ApplyAppearance fun(self: CalloutMessage): boolean|nil  Re-applies the current shared appearance. True when scale changed.
 ---@field RegisterAuraSlot fun(self: CalloutMessage, slot: CalloutMessageAuraSlot)
+---@field UnregisterAuraSlot fun(self: CalloutMessage, key: string)
 ---@field SetAuraSlots fun(self: CalloutMessage, slots: CalloutMessageAuraSlot[]|nil)
+---@field SetAuraSlotVisible fun(self: CalloutMessage, key: string, visible: boolean)
 
 ---@class CalloutMessageBindEntry
 ---@field key string
@@ -254,9 +256,20 @@ function CalloutMessage.Create(options)
         auraTrack:RegisterSlot(slot)
     end
 
+    ---@param key string
+    function frame:UnregisterAuraSlot(key)
+        auraTrack:UnregisterSlot(key)
+    end
+
     ---@param slots CalloutMessageAuraSlot[]|nil
     function frame:SetAuraSlots(slots)
         auraTrack:SetSlots(slots)
+    end
+
+    ---@param key string
+    ---@param visible boolean
+    function frame:SetAuraSlotVisible(key, visible)
+        auraTrack:SetSlotVisible(key, visible)
     end
 
     local function ApplySampler()

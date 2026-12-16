@@ -12,6 +12,11 @@ local Instance = ns.Api.Instance
 ---@field openAt number  Pull-elapsed seconds when the group unlocks and fades in.
 ---@field closeAt number  Pull-elapsed seconds when the group locks and fades out.
 
+---@class UlatekSerpentsBiteWindow
+---@field openAt number  Pull-elapsed seconds when the aura callout activates.
+---@field closeAt number  Pull-elapsed seconds when the aura callout deactivates.
+---@field side "frontLeft"|"frontRight"
+
 ---@class UlatekMechanicTimeline
 ---@field leadTime number  Seconds before the hit to show the callout.
 ---@field hits number[]  Pull-elapsed seconds when the mechanic hits.
@@ -151,6 +156,14 @@ local schedules = {
 local tailLocatorDurations = {
     [Instance.DIFFICULTY_HEROIC_RAID] = TAIL_LOCATOR_HEROIC_DURATION,
     [Instance.DIFFICULTY_MYTHIC_RAID] = TAIL_LOCATOR_MYTHIC_DURATION,
+}
+
+-- Mythic P3 Serpent's Bite aura callout windows, from ENCOUNTER_START.
+---@type UlatekSerpentsBiteWindow[]
+local MYTHIC_SERPENTS_BITE_CALLOUT_WINDOWS = {
+    { openAt = 400, closeAt = 420, side = "frontLeft" },
+    { openAt = 464, closeAt = 484, side = "frontRight" },
+    { openAt = 568, closeAt = 588, side = "frontLeft" },
 }
 
 -- Mythic tactical-pad click windows, from ENCOUNTER_START.
@@ -304,6 +317,16 @@ function Timeline.CalloutHoldAfterHit(mechanicId, hitIndex)
         return Timeline.CAUSTIC_WAVES_EARLY_HOLD
     end
     return 0
+end
+
+---Mythic P3 Serpent's Bite aura callout windows. Empty on other difficulties.
+---@param difficultyID number|nil
+---@return UlatekSerpentsBiteWindow[]
+function Timeline.GetSerpentsBiteCalloutWindows(difficultyID)
+    if difficultyID ~= Instance.DIFFICULTY_MYTHIC_RAID then
+        return {}
+    end
+    return MYTHIC_SERPENTS_BITE_CALLOUT_WINDOWS
 end
 
 ---Mythic pad click windows. Empty on other difficulties.

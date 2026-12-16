@@ -802,6 +802,7 @@ Internals.Encounter:SetHandlers({
         if pull.difficultyID == Instance.DIFFICULTY_MYTHIC_RAID then
             WretchAoe.Start(pull)
         end
+        Internals.StartSerpentsBiteCallout(pull)
         Internals.StartPull(pull)
     end,
     onPullEnd = function(pull)

@@ -498,7 +498,7 @@ end
 ---@param enabled boolean
 function Ulatek:SetP3SerpentsBiteReminderEnabled(enabled)
     if SetReminderEnabled("p3SerpentsBite", enabled) then
-        Internals.SyncSerpentsBiteSound()
+        Internals.SyncSerpentsBite()
     end
 end
 

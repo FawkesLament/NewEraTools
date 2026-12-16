@@ -33,11 +33,14 @@ callout:SetAuraSlots({
         appendTimer = true,         -- Default true; engine-managed countdown
         showIcon = false,           -- Default false; show compact icon on the left
         showStacks = false,         -- Default false; engine-managed stack count on the left (e.g. "x3 Go soak 9.8")
+        visible = nil,              -- Optional boolean; gives the slot an unprotected host for combat-safe SetAuraSlotVisible
     },
 })
 
--- Register or update a single slot
+-- Register, toggle visibility (combat-safe for slots with boolean visible), or remove a single slot
 callout:RegisterAuraSlot(slot)
+callout:SetAuraSlotVisible("my_boss_debuff", true)
+callout:UnregisterAuraSlot("my_boss_debuff")
 
 -- Clear when leaving the encounter/zone or disabling the feature
 callout:SetAuraSlots(nil)

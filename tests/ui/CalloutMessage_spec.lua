@@ -1157,6 +1157,77 @@ describe("CalloutMessage", function()
                 frame:RegisterAuraSlot({ key = "bad-spell-only", spellID = 123456, message = "Nope" })
             end))
         end)
+
+        it("gates slots with boolean visible via unprotected hosts so SetAuraSlotVisible is combat-safe", function()
+            local frame = NewCallout()
+            frame:RegisterAuraSlot({
+                key = "left",
+                candidateFilters = SpellFilters(101),
+                message = "Front-left",
+                visible = false,
+            })
+            frame:RegisterAuraSlot({
+                key = "right",
+                candidateFilters = SpellFilters(102),
+                message = "Front-right",
+                visible = false,
+            })
+
+            assert.equals(2, #createdContainers)
+            local leftContainer = createdContainers[1]
+            local rightContainer = createdContainers[2]
+            local leftHost = leftContainer.parent
+            local rightHost = rightContainer.parent
+            assert.is_true(leftHost ~= rightHost)
+            assert.is_true(leftHost.parent == rightHost.parent)
+            assert.is_false(leftHost.shown)
+            assert.is_false(rightHost.shown)
+            assert.is_true(leftContainer.shown)
+            assert.is_true(rightContainer.shown)
+
+            -- Toggling visibility during combat only touches the unprotected host frames.
+            Combat.inCombat = true
+            local leftUpdatesBefore = leftContainer.updateAllAurasCalls
+            frame:SetAuraSlotVisible("left", true)
+            assert.is_true(leftHost.shown)
+            assert.is_false(rightHost.shown)
+            assert.equals(leftUpdatesBefore, leftContainer.updateAllAurasCalls)
+            assert.equals(0, #Combat.leaveCallbacks)
+
+            frame:SetAuraSlotVisible("left", false)
+            frame:SetAuraSlotVisible("right", true)
+            assert.is_false(leftHost.shown)
+            assert.is_true(rightHost.shown)
+
+            -- Unregistering in combat hides the host immediately and defers container teardown until combat ends.
+            frame:UnregisterAuraSlot("right")
+            assert.is_false(rightHost.shown)
+            assert.is_true(rightContainer.shown)
+            assert.equals(1, #Combat.leaveCallbacks)
+
+            Combat.FireLeave()
+            assert.is_false(rightContainer.shown)
+            assert.is_false(rightContainer.slotEnabled.right)
+            assert.is_true(leftContainer.shown)
+        end)
+
+        it("unregisters a single slot without disturbing other registered slots", function()
+            local frame = NewCallout()
+            frame:RegisterAuraSlot({ key = "shared", candidateFilters = SpellFilters(201), message = "Shared" })
+            frame:RegisterAuraSlot({
+                key = "gated",
+                candidateFilters = SpellFilters(202),
+                message = "Gated",
+                visible = true,
+            })
+
+            assert.equals(2, #createdContainers)
+            frame:UnregisterAuraSlot("gated")
+            assert.is_true(createdContainers[1].shown)
+            assert.is_true(createdContainers[1].slotEnabled.shared)
+            assert.is_false(createdContainers[2].shown)
+            assert.is_false(createdContainers[2].parent.shown)
+        end)
     end)
 
     describe("voiceCountdown", function()
