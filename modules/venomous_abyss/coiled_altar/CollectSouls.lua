@@ -1,7 +1,9 @@
--- AuraContainer collect-souls callout while standing in the Coiled Altar room.
+-- AuraContainer collect-souls callout and aura sounds while standing in the Coiled Altar room.
 local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
 local Assets = ns.Assets
+local Aura = ns.Api.Aura
+local AuraSoundBinding = ns.AuraSoundBinding
 local L = ns.L
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
@@ -11,9 +13,17 @@ local SLOT_KEY = "CoiledAltarCollectSouls"
 
 CoiledAltar.COLLECT_SOULS_SPELL_ID = SPELL_ID
 
+---@return boolean
+local function ShouldBindCollectSouls()
+    return CoiledAltar:IsCollectSoulsReminderEnabled() and Internals.Encounter:IsInRoom()
+end
+
 ---@return string|nil
 ---@return string|nil
 local function CollectSoulsSounds()
+    if not ShouldBindCollectSouls() then
+        return nil, nil
+    end
     local apply = Assets.LocaleAudioPath("collect_your_souls")
     local remove = Assets.LocaleAudioPath("soul_collected")
     if apply == nil or remove == nil then
@@ -22,15 +32,31 @@ local function CollectSoulsSounds()
     return apply, remove
 end
 
+local applySound = AuraSoundBinding.New({
+    spellID = SPELL_ID,
+    unit = Aura.UNIT_PLAYER,
+    trigger = Aura.SOUND_TRIGGER_ADDED,
+    getSound = function()
+        local apply = CollectSoulsSounds()
+        return apply
+    end,
+})
+
+local removeSound = AuraSoundBinding.New({
+    spellID = SPELL_ID,
+    unit = Aura.UNIT_PLAYER,
+    trigger = Aura.SOUND_TRIGGER_REMOVED,
+    getSound = function()
+        local _, remove = CollectSoulsSounds()
+        return remove
+    end,
+})
+
 ---@return CalloutMessageAuraSlot[]|nil
 function Internals.CollectSoulsAuraSlots()
-    if not CoiledAltar:IsCollectSoulsReminderEnabled() then
+    if not ShouldBindCollectSouls() then
         return nil
     end
-    if not Internals.Encounter:IsInRoom() then
-        return nil
-    end
-    local sound, removeSound = CollectSoulsSounds()
     return {
         {
             key = SLOT_KEY,
@@ -40,17 +66,16 @@ function Internals.CollectSoulsAuraSlots()
                 isFromPlayerOrPlayerPet = false,
                 maxDuration = 20,
             },
-            spellID = SPELL_ID,
             message = L.COILED_ALTAR_COLLECT_SOULS_CALLOUT,
             appendTimer = true,
             showStacks = true,
-            sound = sound,
-            removeSound = removeSound,
         },
     }
 end
 
 function Internals.SyncCollectSoulsCallout()
+    applySound:Sync()
+    removeSound:Sync()
     local callout = ns.Callout and ns.Callout.Ensure and ns.Callout.Ensure()
     if not callout or type(callout.SetAuraSlots) ~= "function" then
         return
@@ -58,7 +83,7 @@ function Internals.SyncCollectSoulsCallout()
     callout:SetAuraSlots(Internals.CollectSoulsAuraSlots())
 end
 
----Registers the aura callout while the player is in the boss room. Called from OnEnable.
+---Registers the aura callout and sounds while the player is in the boss room. Called from OnEnable.
 function CoiledAltar:ListenForCollectSouls()
     Internals.Encounter:OnRoomChanged(function()
         Internals.SyncCollectSoulsCallout()

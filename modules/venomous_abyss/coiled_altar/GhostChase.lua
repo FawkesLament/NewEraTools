@@ -3,6 +3,7 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
 local Assets = ns.Assets
 local Aura = ns.Api.Aura
+local AuraSoundBinding = ns.AuraSoundBinding
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 
@@ -29,89 +30,18 @@ CoiledAltar.GHOST_CHASE_SPELL_ID = SPELL_ID
 ---@field candidateFilters table
 
 local phaseActive = false
----@type integer|nil
-local registeredSoundID = nil
----@type string|nil
-local registeredSoundPath = nil
-local pendingSoundSync = false
----@type fun()|nil
-local restrictionUnsub = nil
 
-local function UnsubscribeRestriction()
-    if restrictionUnsub then
-        local unsub = restrictionUnsub
-        restrictionUnsub = nil
-        unsub()
-    end
-end
-
-local SyncAuraSound
-
-local function DeferSoundSyncUntilUnrestricted()
-    pendingSoundSync = true
-    if restrictionUnsub then
-        return
-    end
-    if type(Aura.OnRestrictionChanged) == "function" then
-        restrictionUnsub = Aura.OnRestrictionChanged(function()
-            if pendingSoundSync and (type(Aura.CanModifyAuraSounds) ~= "function" or Aura.CanModifyAuraSounds()) then
-                UnsubscribeRestriction()
-                SyncAuraSound()
-            end
-        end)
-    end
-end
-
----@return string|nil
-local function DesiredAuraSound()
-    if not Internals.ShouldBindGhostChase() then
-        return nil
-    end
-    return Assets.LocaleAudioPath(SOUND_AUDIO_ID)
-end
-
-SyncAuraSound = function()
-    pendingSoundSync = false
-    local desired = DesiredAuraSound()
-    local canModify = type(Aura.CanModifyAuraSounds) ~= "function" or Aura.CanModifyAuraSounds()
-    local deferred = false
-
-    if registeredSoundID ~= nil and registeredSoundPath ~= desired then
-        if not canModify then
-            deferred = true
-        elseif type(Aura.RemoveAuraSound) == "function" then
-            if Aura.RemoveAuraSound(registeredSoundID) then
-                registeredSoundID = nil
-                registeredSoundPath = nil
-            else
-                deferred = true
-            end
-        else
-            registeredSoundID = nil
-            registeredSoundPath = nil
+local auraSound = AuraSoundBinding.New({
+    spellID = SPELL_ID,
+    unit = UNIT,
+    trigger = Aura.SOUND_TRIGGER_ADDED,
+    getSound = function()
+        if not Internals.ShouldBindGhostChase() then
+            return nil
         end
-    end
-
-    if desired ~= nil and registeredSoundID == nil then
-        if not canModify then
-            deferred = true
-        elseif type(Aura.AddAuraSound) == "function" then
-            local soundID = Aura.AddAuraSound(SPELL_ID, desired, UNIT, Aura.SOUND_TRIGGER_ADDED)
-            if soundID ~= nil then
-                registeredSoundID = soundID
-                registeredSoundPath = desired
-            else
-                deferred = true
-            end
-        end
-    end
-
-    if deferred then
-        DeferSoundSyncUntilUnrestricted()
-    else
-        UnsubscribeRestriction()
-    end
-end
+        return Assets.LocaleAudioPath(SOUND_AUDIO_ID)
+    end,
+})
 
 ---@param phase CoiledAltarPhase|nil
 ---@return boolean
@@ -165,7 +95,7 @@ function Internals.ShouldShowGhostChaseVignette()
 end
 
 function Internals.SyncGhostChase()
-    SyncAuraSound()
+    auraSound:Sync()
     if CoiledAltar.OnGhostChaseStateChanged then
         CoiledAltar:OnGhostChaseStateChanged()
     end

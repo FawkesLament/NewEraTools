@@ -36,6 +36,8 @@ local P25_SOAK_SPELL_ID = 1300012
 local P2_BIG_EGGS_SPELL_ID = 1306862
 local P2_PULL_LINE_SPELL_ID = 1301117
 local DAMAGE_AMP_SPELL_ID = 1299526
+local P3_DESTROY_PLATFORM_SPELL_ID = 1315341
+local P3_SERPENTS_BITE_SPELL_ID = 1295905
 -- Demonic Gateway icon; not a spell, so the reminder label has no tooltip.
 local P2_GATEWAY_ICON = 607512
 -- 20px icon + 8px gap + name; matches Coiled Altar's reminder row rhythm.
@@ -43,6 +45,8 @@ local SPELL_ICON_SIZE = 20
 local SPELL_ICON_CROP = 0.08
 local SPELL_HINT_GAP = 8
 local REMINDER_LABEL_WIDTH = 100
+local CHECKBOX_TEXT_GAP = 10
+local PHASE_GROUP_GAP = 20
 -- Phase caption sits in a gap in the card's hairline; keep the row as tall as BODY.
 local PHASE_DIVIDER_HEIGHT = 14
 
@@ -150,7 +154,7 @@ local function SnapHairline(texture)
     end
 end
 
----Hairline split at 15% from the left by a phase caption (P2 / P2.5).
+---Hairline split at 15% from the left by a phase caption (P2 / P2.5 / P3).
 ---@param parent Frame
 ---@param labelText string
 local function CreatePhaseDivider(parent, labelText)
@@ -391,6 +395,29 @@ local function BuildContent(content)
         },
     })
 
+    ---@param cell Frame
+    ---@param isEnabled fun(): boolean
+    ---@param setEnabled fun(enabled: boolean)
+    ---@param labelText string
+    ---@return Frame
+    local function AddLabeledCheckbox(cell, isEnabled, setEnabled, labelText)
+        local group = CreateFrame("Frame", nil, cell)
+        local box = Checkbox.Create(group)
+        box:SetChecked(isEnabled())
+        box:SetScript("OnClick", function(self)
+            setEnabled(self:GetChecked())
+            self:SetChecked(isEnabled())
+        end)
+        local label = Widgets.CreateLabel(group, Fonts.BODY, labelText)
+        label:SetJustifyH("LEFT")
+        label:SetWordWrap(false)
+        Layout.Row(group, { box, label }, CHECKBOX_TEXT_GAP)
+        local labelWidth = label:GetStringWidth() or 0
+        box:SetHitRectInsets(0, -(labelWidth + CHECKBOX_TEXT_GAP), 0, 0)
+        group:SetSize(Sizes.CHECKBOX + CHECKBOX_TEXT_GAP + labelWidth, Sizes.CONTROL_ROW_HEIGHT)
+        return group
+    end
+
     local tacticsSection = FeatureSection.Create(body, {
         title = L.ULATEK_SECTION_TACTICS,
         divider = true,
@@ -427,6 +454,33 @@ local function BuildContent(content)
     end)
     soakControl:SetSelected(Ulatek:GetP25SoakGroup())
     Layout.Row(soakCell, { soakLabel, soakControl }, Spacing.LARGE)
+
+    tacticsBody:AddRow(Spacing.SMALL, 0)
+    local p3SoakRow = tacticsBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
+    local p3SoakLabel = Widgets.CreateLabel(p3SoakRow, Fonts.BODY, L.ULATEK_P3_SOAK_TASKS)
+    p3SoakLabel:SetJustifyH("LEFT")
+    local p3SoakGroups = {
+        AddLabeledCheckbox(p3SoakRow, function()
+            return Ulatek:IsP3SoakPlatform1Enabled()
+        end, function(enabled)
+            Ulatek:SetP3SoakPlatform1Enabled(enabled)
+        end, L.ULATEK_P3_SOAK_PLATFORM_1),
+        AddLabeledCheckbox(p3SoakRow, function()
+            return Ulatek:IsP3SoakPlatform2Enabled()
+        end, function(enabled)
+            Ulatek:SetP3SoakPlatform2Enabled(enabled)
+        end, L.ULATEK_P3_SOAK_PLATFORM_2),
+        AddLabeledCheckbox(p3SoakRow, function()
+            return Ulatek:IsP3SoakPlatform4Enabled()
+        end, function(enabled)
+            Ulatek:SetP3SoakPlatform4Enabled(enabled)
+        end, L.ULATEK_P3_SOAK_PLATFORM_4),
+    }
+    Layout.Row(p3SoakRow, { p3SoakLabel, p3SoakGroups[1] }, Spacing.LARGE)
+    for index = 2, #p3SoakGroups do
+        p3SoakGroups[index]:ClearAllPoints()
+        p3SoakGroups[index]:SetPoint("LEFT", p3SoakGroups[index - 1], "RIGHT", PHASE_GROUP_GAP, 0)
+    end
 
     tacticsBody:AddRow(Spacing.SMALL, 0)
     local autoReleaseRow = tacticsBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
@@ -555,6 +609,21 @@ local function BuildContent(content)
             LayoutEditor.Refresh()
         end
     end, L.ULATEK_P25_SOAK, { spellId = P25_SOAK_SPELL_ID })
+
+    CreatePhaseDivider(reminderBody:AddRow(PHASE_DIVIDER_HEIGHT), L.ULATEK_REMINDER_P3)
+
+    local p3Row = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local p3DestroyCell, p3SerpentsBiteCell = Layout.SplitRow(p3Row, Spacing.MEDIUM)
+    AddReminderCheckbox(p3DestroyCell, function()
+        return Ulatek:IsP3DestroyPlatformReminderEnabled()
+    end, function(enabled)
+        Ulatek:SetP3DestroyPlatformReminderEnabled(enabled)
+    end, L.ULATEK_P3_DESTROY_PLATFORM, { spellId = P3_DESTROY_PLATFORM_SPELL_ID })
+    AddReminderCheckbox(p3SerpentsBiteCell, function()
+        return Ulatek:IsP3SerpentsBiteReminderEnabled()
+    end, function(enabled)
+        Ulatek:SetP3SerpentsBiteReminderEnabled(enabled)
+    end, L.ULATEK_P3_SERPENTS_BITE, { spellId = P3_SERPENTS_BITE_SPELL_ID })
 
     reminderSection:SetContentHeight(reminderBody:GetHeight())
     reminderSection:RefreshContentInteractive()
@@ -806,6 +875,7 @@ function Ulatek:OnEnable()
     self:ListenForBroadcasts()
     self:ListenForEncounter()
     self:ListenForAutoRelease()
+    self:ListenForSerpentsBite()
     -- Secure callout buttons must be created out of combat; OnEnable runs before pulls.
     Window.Ensure()
     Window.ListenForCombatDeferral()

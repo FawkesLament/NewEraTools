@@ -69,6 +69,7 @@
     <Script file="ulatek\SoakTimeline.lua"/>
     <Script file="ulatek\WretchAoe.lua"/>
     <Script file="ulatek\Encounter.lua"/>
+    <Script file="ulatek\SerpentsBite.lua"/>
     <Script file="ulatek\ui\Map.lua"/>
     <Script file="ulatek\ui\Window.lua"/>
     <Script file="ulatek\ui\WavesCustomDrawer.lua"/>

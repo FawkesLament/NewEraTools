@@ -108,6 +108,13 @@ local DAMAGE_AMP_KEYS = {
     Timeline.BLOODLUST,
 }
 
+local P3_SERPENTS_BITE_KEYS = {
+    Timeline.P3_SERPENTS_BITE,
+    Timeline.P3_SOAK_PLATFORM_1,
+    Timeline.P3_SOAK_PLATFORM_2,
+    Timeline.P3_SOAK_PLATFORM_4,
+}
+
 -- Maps Wretch AoE state-machine casts (recordId, castIndex) to Mythic wretchAoe hit indices 1..6.
 local WRETCH_HIT_INDEX = {
     [1] = { [1] = 1, [2] = 2 },
@@ -167,6 +174,18 @@ local function IsMechanicEnabled(mechanicId)
     then
         return Ulatek:IsDamageAmpReminderEnabled()
     end
+    if mechanicId == Timeline.P3_DESTROY_PLATFORM then
+        return Ulatek:IsP3DestroyPlatformReminderEnabled()
+    end
+    if mechanicId == Timeline.P3_SOAK_PLATFORM_1 then
+        return Ulatek:IsP3SerpentsBiteReminderEnabled() and Ulatek:IsP3SoakPlatform1Enabled()
+    end
+    if mechanicId == Timeline.P3_SOAK_PLATFORM_2 then
+        return Ulatek:IsP3SerpentsBiteReminderEnabled() and Ulatek:IsP3SoakPlatform2Enabled()
+    end
+    if mechanicId == Timeline.P3_SOAK_PLATFORM_4 then
+        return Ulatek:IsP3SerpentsBiteReminderEnabled() and Ulatek:IsP3SoakPlatform4Enabled()
+    end
     return false
 end
 
@@ -191,6 +210,9 @@ end
 ---@param hitIndex integer|nil
 ---@return string
 local function WaveCalloutText(hitIndex)
+    if hitIndex and hitIndex > Timeline.CAUSTIC_WAVES_EARLY_COUNT then
+        return L.ULATEK_CAUSTIC_WAVES_GAP_CALLOUT
+    end
     if not waveSafeSide then
         return L.ULATEK_CAUSTIC_WAVES_CALLOUT
     end
@@ -244,6 +266,15 @@ local function CalloutText(mechanicId, hitIndex, difficultyID)
     if mechanicId == Timeline.BLOODLUST then
         return L.ULATEK_BLOODLUST_CALLOUT
     end
+    if mechanicId == Timeline.P3_DESTROY_PLATFORM then
+        return L.ULATEK_P3_DESTROY_PLATFORM_CALLOUT
+    end
+    if mechanicId == Timeline.P3_SOAK_PLATFORM_1 or mechanicId == Timeline.P3_SOAK_PLATFORM_4 then
+        return L.ULATEK_P3_SERPENTS_BITE_SOAK_FRONT_LEFT_CALLOUT
+    end
+    if mechanicId == Timeline.P3_SOAK_PLATFORM_2 then
+        return L.ULATEK_P3_SERPENTS_BITE_SOAK_FRONT_RIGHT_CALLOUT
+    end
     return L.ULATEK_WRETCH_AOE_CALLOUT
 end
 
@@ -262,6 +293,11 @@ function Internals.HideMechanicCallout(mechanicId)
     -- One checkbox owns both the egg-pickup and egg-deposit callouts.
     if mechanicId == Timeline.P2_BIG_EGGS then
         callouts:DismissKeys(P2_BIG_EGGS_KEYS)
+        return
+    end
+    -- One checkbox owns Serpent's Bite and its P3 platform soak callouts.
+    if mechanicId == Timeline.P3_SERPENTS_BITE then
+        callouts:DismissKeys(P3_SERPENTS_BITE_KEYS)
         return
     end
     if mechanicId == Timeline.P25_SOAK then

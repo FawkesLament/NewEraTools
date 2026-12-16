@@ -35,6 +35,16 @@ describe("Ulatek", function()
         assert.is_true(Module.db.mechanicReminder.p2PullLine)
         assert.is_false(Module:IsDamageAmpReminderEnabled())
         assert.is_false(Module.db.mechanicReminder.damageAmp)
+        assert.is_true(Module:IsP3DestroyPlatformReminderEnabled())
+        assert.is_true(Module.db.mechanicReminder.p3DestroyPlatform)
+        assert.is_true(Module:IsP3SerpentsBiteReminderEnabled())
+        assert.is_true(Module.db.mechanicReminder.p3SerpentsBite)
+        assert.is_false(Module:IsP3SoakPlatform1Enabled())
+        assert.is_false(Module.db.p3SoakTasks.platform1)
+        assert.is_false(Module:IsP3SoakPlatform2Enabled())
+        assert.is_false(Module.db.p3SoakTasks.platform2)
+        assert.is_false(Module:IsP3SoakPlatform4Enabled())
+        assert.is_false(Module.db.p3SoakTasks.platform4)
         assert.is_nil(Module.db.mechanicReminder.bloodlust)
         assert.is_true(Module:IsDefaultCornerMarkers())
         assert.equals("STAR", Module:GetCornerMarker(1))
@@ -63,6 +73,11 @@ describe("Ulatek", function()
         Module:SetP2BigEggsReminderEnabled(true)
         Module:SetP2PullLineReminderEnabled(false)
         Module:SetDamageAmpReminderEnabled(true)
+        Module:SetP3DestroyPlatformReminderEnabled(false)
+        Module:SetP3SerpentsBiteReminderEnabled(false)
+        Module:SetP3SoakPlatform1Enabled(true)
+        Module:SetP3SoakPlatform2Enabled(true)
+        Module:SetP3SoakPlatform4Enabled(true)
         Module:SetCausticWavesReminderEnabled(false)
         assert.is_false(Module:IsCausticWavesReminderEnabled())
         Module:SetCausticWavesReminderEnabled(true)
@@ -73,6 +88,11 @@ describe("Ulatek", function()
         assert.is_true(Module:IsP2BigEggsReminderEnabled())
         assert.is_false(Module:IsP2PullLineReminderEnabled())
         assert.is_true(Module:IsDamageAmpReminderEnabled())
+        assert.is_false(Module:IsP3DestroyPlatformReminderEnabled())
+        assert.is_false(Module:IsP3SerpentsBiteReminderEnabled())
+        assert.is_true(Module:IsP3SoakPlatform1Enabled())
+        assert.is_true(Module:IsP3SoakPlatform2Enabled())
+        assert.is_true(Module:IsP3SoakPlatform4Enabled())
         assert.is_true(Module.db.mechanicReminder.causticWaves)
         assert.is_true(Module.db.mechanicReminder.wretchAoe)
         assert.is_true(Module.db.mechanicReminder.p2Gateway)
@@ -80,6 +100,11 @@ describe("Ulatek", function()
         assert.is_true(Module.db.mechanicReminder.p2BigEggs)
         assert.is_false(Module.db.mechanicReminder.p2PullLine)
         assert.is_true(Module.db.mechanicReminder.damageAmp)
+        assert.is_false(Module.db.mechanicReminder.p3DestroyPlatform)
+        assert.is_false(Module.db.mechanicReminder.p3SerpentsBite)
+        assert.is_true(Module.db.p3SoakTasks.platform1)
+        assert.is_true(Module.db.p3SoakTasks.platform2)
+        assert.is_true(Module.db.p3SoakTasks.platform4)
     end)
 
     it("coerces invalid reminder flags to false", function()
@@ -96,7 +121,18 @@ describe("Ulatek", function()
                         p2BigEggs = "yes",
                         p2PullLine = "on",
                         damageAmp = "yes",
+                        p3DestroyPlatform = "on",
+                        p3SerpentsBite = "on",
+                        p3SerpentsBiteRedCircle = "on",
+                        p3SerpentsBiteSoak1 = "yes",
+                        p3SerpentsBiteSoak2 = "yes",
+                        p3SerpentsBiteSoak3 = "yes",
                         bloodlust = "yes",
+                    },
+                    p3SoakTasks = {
+                        platform1 = "yes",
+                        platform2 = "yes",
+                        platform4 = "yes",
                     },
                 },
             },
@@ -110,10 +146,19 @@ describe("Ulatek", function()
         assert.is_false(ulatek:IsP2BigEggsReminderEnabled())
         assert.is_false(ulatek:IsP2PullLineReminderEnabled())
         assert.is_false(ulatek:IsDamageAmpReminderEnabled())
+        assert.is_false(ulatek:IsP3DestroyPlatformReminderEnabled())
+        assert.is_false(ulatek:IsP3SerpentsBiteReminderEnabled())
+        assert.is_nil(ulatek.db.mechanicReminder.p3SerpentsBiteRedCircle)
+        assert.is_nil(ulatek.db.mechanicReminder.p3SerpentsBiteSoak1)
+        assert.is_nil(ulatek.db.mechanicReminder.p3SerpentsBiteSoak2)
+        assert.is_nil(ulatek.db.mechanicReminder.p3SerpentsBiteSoak3)
+        assert.is_false(ulatek:IsP3SoakPlatform1Enabled())
+        assert.is_false(ulatek:IsP3SoakPlatform2Enabled())
+        assert.is_false(ulatek:IsP3SoakPlatform4Enabled())
         assert.is_nil(ulatek.db.mechanicReminder.bloodlust)
     end)
 
-    it("turns on the P2 pull-line reminder when the saved flag is missing", function()
+    it("turns on default-on reminders when the saved flags are missing", function()
         local ns = Loader.Load()
         ns.Modules.Start(ns.Database.Load({
             schemaVersion = 17,
@@ -127,6 +172,11 @@ describe("Ulatek", function()
         assert.is_false(ulatek:IsP2BigEggsReminderEnabled())
         assert.is_true(ulatek:IsP2PullLineReminderEnabled())
         assert.is_false(ulatek:IsDamageAmpReminderEnabled())
+        assert.is_true(ulatek:IsP3DestroyPlatformReminderEnabled())
+        assert.is_true(ulatek:IsP3SerpentsBiteReminderEnabled())
+        assert.is_false(ulatek:IsP3SoakPlatform1Enabled())
+        assert.is_false(ulatek:IsP3SoakPlatform2Enabled())
+        assert.is_false(ulatek:IsP3SoakPlatform4Enabled())
     end)
 
     describe("caustic wave custom text", function()

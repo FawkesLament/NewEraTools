@@ -59,6 +59,13 @@ local TAIL_LOCATOR_WIDTH_DEFAULT = 1
 ---@field p2BigEggs boolean
 ---@field p2PullLine boolean
 ---@field damageAmp boolean
+---@field p3DestroyPlatform boolean
+---@field p3SerpentsBite boolean
+
+---@class UlatekP3SoakTasks
+---@field platform1 boolean
+---@field platform2 boolean
+---@field platform4 boolean
 
 ---@class UlatekPadPosition
 ---@field point string  e.g. "CENTER".
@@ -74,6 +81,7 @@ local TAIL_LOCATOR_WIDTH_DEFAULT = 1
 ---@field cornerMarkers table<integer, WorldMarker>
 ---@field p2Group "left"|"right"
 ---@field p25SoakGroup "A"|"B"|"C"
+---@field p3SoakTasks UlatekP3SoakTasks
 ---@field p25SoakTimelinePosition UlatekPadPosition
 ---@field tacticalPadPosition UlatekPadPosition
 ---@field tacticalPadScale number
@@ -104,6 +112,10 @@ local Ulatek = ns.Modules.New("Ulatek", {
             p2PullLine = true,
             -- When true, the damage-amp reminder is shown.
             damageAmp = false,
+            -- When true, the P3 destroy-platform reminder is shown.
+            p3DestroyPlatform = true,
+            -- When true, the P3 Serpent's Bite reminder is shown.
+            p3SerpentsBite = true,
         },
         -- Non-empty custom callout text for the second caustic wave, keyed by first-wave × tail.
         causticWaveCustom = {},
@@ -111,6 +123,12 @@ local Ulatek = ns.Modules.New("Ulatek", {
         p2Group = P2_GROUP_LEFT,
         -- Phase 2.5 soak-group assignment.
         p25SoakGroup = P25_SOAK_A,
+        -- Phase 3 platform soak assignments (Platform 1 / 2 / 4).
+        p3SoakTasks = {
+            platform1 = false,
+            platform2 = false,
+            platform4 = false,
+        },
         -- Anchor of the P2.5 8-hit soak timeline bar.
         ---@type UlatekPadPosition
         p25SoakTimelinePosition = ns.Position.DefaultHitTimeline(),
@@ -179,6 +197,8 @@ local function SanitizeMechanicReminder(settings)
             p2BigEggs = false,
             p2PullLine = true,
             damageAmp = false,
+            p3DestroyPlatform = true,
+            p3SerpentsBite = true,
         }
     end
     settings.eggDeadline = nil
@@ -187,13 +207,36 @@ local function SanitizeMechanicReminder(settings)
     settings.p2Gateway = settings.p2Gateway == true
     settings.p25Soak = settings.p25Soak == true
     settings.p2BigEggs = settings.p2BigEggs == true
-    -- New default-on flag: missing values stay on; explicit non-booleans become off.
+    -- New default-on flags: missing values stay on; explicit non-booleans become off.
     settings.p2PullLine = settings.p2PullLine == nil or settings.p2PullLine == true
     settings.damageAmp = settings.damageAmp == true
+    settings.p3DestroyPlatform = settings.p3DestroyPlatform == nil or settings.p3DestroyPlatform == true
+    settings.p3SerpentsBite = settings.p3SerpentsBite == nil or settings.p3SerpentsBite == true
+    settings.p3SerpentsBiteRedCircle = nil
+    settings.p3SerpentsBiteSoak1 = nil
+    settings.p3SerpentsBiteSoak2 = nil
+    settings.p3SerpentsBiteSoak3 = nil
     settings.bloodlust = nil
     settings.addSoak = nil
     settings.vulnerability = nil
     return settings
+end
+
+---@param settings any
+---@return UlatekP3SoakTasks
+local function SanitizeP3SoakTasks(settings)
+    if type(settings) ~= "table" then
+        return {
+            platform1 = false,
+            platform2 = false,
+            platform4 = false,
+        }
+    end
+    return {
+        platform1 = settings.platform1 == true,
+        platform2 = settings.platform2 == true,
+        platform4 = settings.platform4 == true,
+    }
 end
 
 ---@param text string
@@ -290,15 +333,17 @@ end
 
 ---@param key string
 ---@param enabled boolean
+---@return boolean changed
 local function SetReminderEnabled(key, enabled)
     enabled = enabled == true
     if Ulatek.db.mechanicReminder[key] == enabled then
-        return
+        return false
     end
     Ulatek.db.mechanicReminder[key] = enabled
     if not enabled then
         Internals.HideMechanicCallout(key)
     end
+    return true
 end
 
 function Ulatek:OnInit()
@@ -310,6 +355,7 @@ function Ulatek:OnInit()
     if not P25_SOAK_GROUPS[self.db.p25SoakGroup] then
         self.db.p25SoakGroup = P25_SOAK_A
     end
+    self.db.p3SoakTasks = SanitizeP3SoakTasks(self.db.p3SoakTasks)
     if not ns.Position.IsValid(self.db.p25SoakTimelinePosition) then
         self.db.p25SoakTimelinePosition = Ulatek.DefaultSoakTimelinePosition()
     end
@@ -432,6 +478,72 @@ end
 ---@param enabled boolean
 function Ulatek:SetDamageAmpReminderEnabled(enabled)
     SetReminderEnabled("damageAmp", enabled)
+end
+
+---@return boolean
+function Ulatek:IsP3DestroyPlatformReminderEnabled()
+    return ReminderEnabled("p3DestroyPlatform")
+end
+
+---@param enabled boolean
+function Ulatek:SetP3DestroyPlatformReminderEnabled(enabled)
+    SetReminderEnabled("p3DestroyPlatform", enabled)
+end
+
+---@return boolean
+function Ulatek:IsP3SerpentsBiteReminderEnabled()
+    return ReminderEnabled("p3SerpentsBite")
+end
+
+---@param enabled boolean
+function Ulatek:SetP3SerpentsBiteReminderEnabled(enabled)
+    if SetReminderEnabled("p3SerpentsBite", enabled) then
+        Internals.SyncSerpentsBiteSound()
+    end
+end
+
+---@param key "platform1"|"platform2"|"platform4"
+---@param calloutKey string
+---@param enabled boolean
+local function SetP3SoakTaskEnabled(key, calloutKey, enabled)
+    enabled = enabled == true
+    if Ulatek.db.p3SoakTasks[key] == enabled then
+        return
+    end
+    Ulatek.db.p3SoakTasks[key] = enabled
+    if not enabled then
+        Internals.HideMechanicCallout(calloutKey)
+    end
+end
+
+---@return boolean
+function Ulatek:IsP3SoakPlatform1Enabled()
+    return self.db.p3SoakTasks.platform1 == true
+end
+
+---@param enabled boolean
+function Ulatek:SetP3SoakPlatform1Enabled(enabled)
+    SetP3SoakTaskEnabled("platform1", "p3SoakPlatform1", enabled)
+end
+
+---@return boolean
+function Ulatek:IsP3SoakPlatform2Enabled()
+    return self.db.p3SoakTasks.platform2 == true
+end
+
+---@param enabled boolean
+function Ulatek:SetP3SoakPlatform2Enabled(enabled)
+    SetP3SoakTaskEnabled("platform2", "p3SoakPlatform2", enabled)
+end
+
+---@return boolean
+function Ulatek:IsP3SoakPlatform4Enabled()
+    return self.db.p3SoakTasks.platform4 == true
+end
+
+---@param enabled boolean
+function Ulatek:SetP3SoakPlatform4Enabled(enabled)
+    SetP3SoakTaskEnabled("platform4", "p3SoakPlatform4", enabled)
 end
 
 ---@return "left"|"right"

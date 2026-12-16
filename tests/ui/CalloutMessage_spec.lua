@@ -1,6 +1,6 @@
 describe("CalloutMessage", function()
     local ns, Timer, Combat, Aura, Client, Sound, originalCreateFrame, originalDamageTextFont
-    local labels, messageLabel, timerLabel, createdContainers, soundCalls
+    local labels, messageLabel, timerLabel, createdContainers
 
     local function FakeAnimation()
         local anim = {}
@@ -297,19 +297,6 @@ describe("CalloutMessage", function()
         Aura = dofile("tests/helpers/fakes/Aura.lua")()
         Client = dofile("tests/helpers/fakes/Client.lua")()
         Sound = dofile("tests/helpers/fakes/Sound.lua")()
-        soundCalls = {}
-        local nextSoundId = 0
-        Aura.AddAuraSound = function(spellId, sound, unitToken, trigger)
-            nextSoundId = nextSoundId + 1
-            soundCalls[#soundCalls + 1] = {
-                spellId = spellId,
-                sound = sound,
-                unitToken = unitToken,
-                trigger = trigger,
-                id = nextSoundId,
-            }
-            return nextSoundId
-        end
         createdContainers = {}
         labels = {}
         messageLabel = nil
@@ -815,6 +802,10 @@ describe("CalloutMessage", function()
     end)
 
     describe("AuraTrack", function()
+        local function SpellFilters(id)
+            return { includeSpellIDs = { [id] = true } }
+        end
+
         it("does not create an AuraContainer until an aura slot is registered", function()
             local frame = NewCallout()
             frame:SetMessage("Soak", { duration = 5 })
@@ -826,10 +817,9 @@ describe("CalloutMessage", function()
             local frame = NewCallout({ parent = parent, wrap = "Go %s now" })
             frame:RegisterAuraSlot({
                 key = "venom",
-                spellID = 123456,
+                candidateFilters = SpellFilters(123456),
                 message = "Out",
                 showIcon = true,
-                sound = 8959,
             })
 
             assert.equals(1, #createdContainers)
@@ -868,9 +858,6 @@ describe("CalloutMessage", function()
             assert.equals(1, #slot.button.pandemicAnimations)
             assert.is_true(slot.button.Icon.shown)
             assert.is_false(slot.button.Border.shown)
-            assert.equals(1, #soundCalls)
-            assert.equals(123456, soundCalls[1].spellId)
-            assert.equals(8959, soundCalls[1].sound)
 
             -- Hiding hostFrame (empty normal queue) must not hide the AuraContainer.
             frame:Clear()
@@ -892,7 +879,7 @@ describe("CalloutMessage", function()
                 local frame = NewCallout()
                 frame:RegisterAuraSlot({
                     key = "souls",
-                    spellID = 1286837,
+                    candidateFilters = SpellFilters(1286837),
                     message = "快去吃魂",
                     showStacks = true,
                     appendTimer = true,
@@ -912,7 +899,7 @@ describe("CalloutMessage", function()
             local frame = NewCallout()
             frame:RegisterAuraSlot({
                 key = "debuff",
-                spellID = 222222,
+                candidateFilters = SpellFilters(222222),
                 message = "Move",
             })
 
@@ -941,120 +928,28 @@ describe("CalloutMessage", function()
             assert.equals(44, auraTimerLabel.font.size)
         end)
 
-        it("registers slots idempotently, disables removed slots, and deduplicates sounds by spellID", function()
+        it("registers slots idempotently and disables removed slots", function()
             local frame = NewCallout()
-            frame:RegisterAuraSlot({ key = "a", spellID = 111, message = "First", sound = "sound.ogg" })
-            frame:RegisterAuraSlot({ key = "a", spellID = 111, message = "Updated", sound = "sound.ogg" })
+            local filtersA = SpellFilters(111)
+            frame:RegisterAuraSlot({ key = "a", candidateFilters = filtersA, message = "First" })
+            frame:RegisterAuraSlot({ key = "a", candidateFilters = filtersA, message = "Updated" })
 
             local container = createdContainers[1]
             assert.equals(1, container.addCalls)
-            assert.equals(1, #soundCalls)
             assert.equals("Updated", labels[7].text)
 
             frame:SetAuraSlots({
-                { key = "b", spellID = 222, message = "Second" },
+                { key = "b", candidateFilters = SpellFilters(222), message = "Second" },
             })
             assert.is_false(container.slotEnabled.a)
             assert.is_true(container.slotEnabled.b)
         end)
 
-        it("defers RemoveAuraSound while restricted and flushes once restrictions lift", function()
-            local restricted = false
-            local removedIds = {}
-            local restrictionCallbacks = {}
-            Aura.CanModifyAuraSounds = function()
-                return not restricted
-            end
-            Aura.RemoveAuraSound = function(id)
-                if restricted then
-                    return false
-                end
-                removedIds[#removedIds + 1] = id
-                return true
-            end
-            Aura.OnRestrictionChanged = function(cb)
-                restrictionCallbacks[#restrictionCallbacks + 1] = cb
-                return function()
-                    for i, fn in ipairs(restrictionCallbacks) do
-                        if fn == cb then
-                            table.remove(restrictionCallbacks, i)
-                            return
-                        end
-                    end
-                end
-            end
-
-            local frame = NewCallout()
-            frame:SetAuraSlots({
-                { key = "s1", spellID = 130, message = "Soul", sound = 567394 },
-            })
-            assert.equals(1, #soundCalls)
-            local registeredId = soundCalls[1].id
-
-            -- Clearing slots while restricted must defer RemoveAuraSound instead of leaking the ID.
-            restricted = true
-            frame:SetAuraSlots(nil)
-            assert.equals(0, #removedIds)
-            assert.equals(1, #restrictionCallbacks)
-
-            -- Lifting restrictions flushes the deferred removal and unsubscribes.
-            restricted = false
-            restrictionCallbacks[1]()
-            assert.equals(1, #removedIds)
-            assert.equals(registeredId, removedIds[1])
-            assert.equals(0, #restrictionCallbacks)
-        end)
-
-        it("registers removeSound on the Removed trigger and unregisters it with apply sounds", function()
-            local frame = NewCallout()
-            frame:SetAuraSlots({
-                {
-                    key = "drop",
-                    spellID = 433832,
-                    message = "Eat",
-                    sound = "apply.ogg",
-                    removeSound = "gone.ogg",
-                },
-            })
-            assert.equals(2, #soundCalls)
-            assert.equals("apply.ogg", soundCalls[1].sound)
-            assert.equals("Added", soundCalls[1].trigger)
-            assert.equals("gone.ogg", soundCalls[2].sound)
-            assert.equals("Removed", soundCalls[2].trigger)
-
-            local removedIds = {}
-            Aura.RemoveAuraSound = function(id)
-                removedIds[#removedIds + 1] = id
-                return true
-            end
-            frame:SetAuraSlots(nil)
-            assert.equals(2, #removedIds)
-            local removed = {}
-            for i = 1, #removedIds do
-                removed[removedIds[i]] = true
-            end
-            assert.is_true(removed[soundCalls[1].id])
-            assert.is_true(removed[soundCalls[2].id])
-        end)
-
-        it("registers removeSound without an apply sound", function()
-            local frame = NewCallout()
-            frame:RegisterAuraSlot({
-                key = "only-remove",
-                spellID = 7,
-                message = "Gone",
-                removeSound = 566558,
-            })
-            assert.equals(1, #soundCalls)
-            assert.equals(566558, soundCalls[1].sound)
-            assert.equals("Removed", soundCalls[1].trigger)
-        end)
-
         it("defers aura slot registration while in combat lockdown and flushes once on combat leave", function()
             local frame = NewCallout()
             Combat.inCombat = true
-            frame:RegisterAuraSlot({ key = "deferred", spellID = 333, message = "Run" })
-            frame:RegisterAuraSlot({ key = "deferred2", spellID = 444, message = "Stack" })
+            frame:RegisterAuraSlot({ key = "deferred", candidateFilters = SpellFilters(333), message = "Run" })
+            frame:RegisterAuraSlot({ key = "deferred2", candidateFilters = SpellFilters(444), message = "Stack" })
 
             assert.equals(0, #createdContainers)
             assert.equals(1, #Combat.leaveCallbacks)
@@ -1067,7 +962,7 @@ describe("CalloutMessage", function()
 
         it("switches auraAnchor idempotently between host center and above primary row without re-anchoring AuraContainer", function()
             local frame = NewCallout()
-            frame:RegisterAuraSlot({ key = "aura1", spellID = 555, message = "Spread" })
+            frame:RegisterAuraSlot({ key = "aura1", candidateFilters = SpellFilters(555), message = "Spread" })
 
             local container = createdContainers[1]
             local auraAnchor = container.anchor.relativeTo
@@ -1114,7 +1009,7 @@ describe("CalloutMessage", function()
             local frame = NewCallout()
             frame:RegisterAuraSlot({
                 key = "aura1",
-                spellID = 555,
+                candidateFilters = SpellFilters(555),
                 message = "Spread",
                 showStacks = true,
             })
@@ -1133,7 +1028,7 @@ describe("CalloutMessage", function()
 
         it("does not bind application count unless showStacks is true", function()
             local frame = NewCallout()
-            frame:RegisterAuraSlot({ key = "plain", spellID = 1, message = "Move" })
+            frame:RegisterAuraSlot({ key = "plain", candidateFilters = SpellFilters(1), message = "Move" })
             local button = createdContainers[1].slots.plain.button
             assert.equals(0, #button.applicationCalls)
             assert.equals(8, #labels)
@@ -1143,7 +1038,7 @@ describe("CalloutMessage", function()
             local frame = NewCallout()
             frame:RegisterAuraSlot({
                 key = "stacks",
-                spellID = 42,
+                candidateFilters = SpellFilters(42),
                 message = "Eat",
                 showStacks = true,
             })
@@ -1186,7 +1081,7 @@ describe("CalloutMessage", function()
             local frame = NewCallout()
             frame:RegisterAuraSlot({
                 key = "icon-stacks",
-                spellID = 99,
+                candidateFilters = SpellFilters(99),
                 message = "Eat",
                 showIcon = true,
                 showStacks = true,
@@ -1201,7 +1096,7 @@ describe("CalloutMessage", function()
 
         it("Bind syncs auraSlots and getAuraSlots on Create and out-of-combat Update", function()
             local dynamicSlots = {
-                { key = "s1", spellID = 777, message = "Soak" },
+                { key = "s1", candidateFilters = SpellFilters(777), message = "Soak" },
             }
             local bound = ns.CalloutMessage.Bind(BindConfig({
                 getAuraSlots = function()
@@ -1213,7 +1108,7 @@ describe("CalloutMessage", function()
             assert.is_true(createdContainers[1].slotEnabled.s1)
 
             dynamicSlots = {
-                { key = "s2", spellID = 888, message = "Dodge" },
+                { key = "s2", candidateFilters = SpellFilters(888), message = "Dodge" },
             }
             Combat.inCombat = true
             bound.Update()
@@ -1225,44 +1120,41 @@ describe("CalloutMessage", function()
             assert.is_true(createdContainers[1].slotEnabled.s2)
         end)
 
-        it("passes candidateFilters through and expands spellID sugar; skips AddAuraSound without spellID", function()
-            local filters = {
+        it("passes candidateFilters through in array registration order", function()
+            local firstFilters = {
                 isBossAura = true,
                 isBossOrRoleAura = true,
             }
+            local secondFilters = SpellFilters(123456)
             local frame = NewCallout()
             frame:SetAuraSlots({
                 {
                     key = "precise",
-                    candidateFilters = filters,
+                    candidateFilters = firstFilters,
                     message = "Spread",
-                    sound = 567394,
-                    removeSound = "gone.ogg",
                 },
                 {
-                    key = "sugar",
-                    spellID = 123456,
+                    key = "explicit",
+                    candidateFilters = secondFilters,
                     message = "Soak",
-                    sound = 567394,
                 },
             })
 
             local container = createdContainers[1]
             assert.equals(2, container.addCalls)
             assert.equals("precise", container.addOrder[1])
-            assert.equals("sugar", container.addOrder[2])
-            assert.equals(filters, container.slots.precise.options.candidateFilters)
-            assert.is_nil(container.slots.precise.options.candidateFilters.includeSpellIDs)
-            assert.is_true(container.slots.sugar.options.candidateFilters.includeSpellIDs[123456])
-            assert.equals(1, #soundCalls)
-            assert.equals(123456, soundCalls[1].spellId)
-            assert.equals(567394, soundCalls[1].sound)
+            assert.equals("explicit", container.addOrder[2])
+            assert.equals(firstFilters, container.slots.precise.options.candidateFilters)
+            assert.equals(secondFilters, container.slots.explicit.options.candidateFilters)
         end)
 
-        it("rejects slots that provide neither candidateFilters nor spellID", function()
+        it("rejects slots without candidateFilters", function()
             local frame = NewCallout()
             assert.is_false(pcall(function()
                 frame:RegisterAuraSlot({ key = "bad", message = "Nope" })
+            end))
+            assert.is_false(pcall(function()
+                frame:RegisterAuraSlot({ key = "bad-spell-only", spellID = 123456, message = "Nope" })
             end))
         end)
     end)

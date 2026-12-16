@@ -4,7 +4,7 @@ local Instance = ns.Api.Instance
 
 -- Pull-relative hit times and callout lead times for Ulatek mechanics.
 
----@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"|"p2PullWarden"|"p2PullLine"|"p2BigEggs"|"p2BigEggsPickup"|"p2BigEggsDeposit"|"damageAmpPrepare"|"damageAmp"|"potionPrepare"|"bloodlust"
+---@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"|"p2PullWarden"|"p2PullLine"|"p2BigEggs"|"p2BigEggsPickup"|"p2BigEggsDeposit"|"damageAmpPrepare"|"damageAmp"|"potionPrepare"|"bloodlust"|"p3DestroyPlatform"|"p3SerpentsBite"|"p3SoakPlatform1"|"p3SoakPlatform2"|"p3SoakPlatform4"
 ---@alias UlatekPadGroupId "wave"|"boss"|"markers"
 
 ---@class UlatekPadWindow
@@ -27,6 +27,10 @@ local Instance = ns.Api.Instance
 ---@field damageAmp UlatekMechanicTimeline
 ---@field potionPrepare UlatekMechanicTimeline
 ---@field bloodlust UlatekMechanicTimeline
+---@field p3DestroyPlatform UlatekMechanicTimeline
+---@field p3SoakPlatform1 UlatekMechanicTimeline
+---@field p3SoakPlatform2 UlatekMechanicTimeline
+---@field p3SoakPlatform4 UlatekMechanicTimeline
 
 local CAUSTIC_WAVES = "causticWaves"
 local WRETCH_AOE = "wretchAoe"
@@ -39,6 +43,11 @@ local DAMAGE_AMP_PREPARE = "damageAmpPrepare"
 local DAMAGE_AMP = "damageAmp"
 local POTION_PREPARE = "potionPrepare"
 local BLOODLUST = "bloodlust"
+local P3_DESTROY_PLATFORM = "p3DestroyPlatform"
+local P3_SERPENTS_BITE = "p3SerpentsBite"
+local P3_SOAK_PLATFORM_1 = "p3SoakPlatform1"
+local P3_SOAK_PLATFORM_2 = "p3SoakPlatform2"
+local P3_SOAK_PLATFORM_4 = "p3SoakPlatform4"
 local PAD_WAVE = "wave"
 local PAD_BOSS = "boss"
 local PAD_MARKERS = "markers"
@@ -66,6 +75,14 @@ local POTION_PREPARE_MYTHIC_LEAD = 5
 -- Bloodlust-prepare hit (Heroic 1:50.5 -> 1:55.5); 5s lead. Mythic merges Bloodlust into potionPrepare.
 local BLOODLUST_HEROIC_AT = 1 * 60 + 55.5
 local BLOODLUST_LEAD = 5
+-- Mythic P3 destroy-platform hits (7:20.2, 8:11.1, 9:12.1); 8s lead. Heroic has no hits.
+local P3_DESTROY_PLATFORM_MYTHIC_HITS = { 7 * 60 + 20.2, 8 * 60 + 11.1, 9 * 60 + 12.1 }
+local P3_DESTROY_PLATFORM_LEAD = 8
+-- Mythic P3 platform soak hits (Platform 1: 6:42.1, Platform 2: 7:46.2, Platform 4: 9:30.1); 8s lead. Heroic has no hits.
+local P3_SOAK_PLATFORM_1_AT = 6 * 60 + 42.1
+local P3_SOAK_PLATFORM_2_AT = 7 * 60 + 46.2
+local P3_SOAK_PLATFORM_4_AT = 9 * 60 + 30.1
+local P3_SOAK_PLATFORM_LEAD = 8
 -- Pull-elapsed seconds when the tail locator stops tracking the boss tail.
 local TAIL_LOCATOR_MYTHIC_DURATION = 2 * 60 + 23
 local TAIL_LOCATOR_HEROIC_DURATION = 2 * 60 + 13
@@ -100,6 +117,10 @@ local HEROIC = {
     damageAmp = Mechanic(DAMAGE_AMP_LEAD, OffsetHits(DAMAGE_AMP_PREPARE_HEROIC_HITS, DAMAGE_AMP_LEAD)),
     potionPrepare = Mechanic(POTION_PREPARE_HEROIC_LEAD, { POTION_PREPARE_HEROIC_AT }),
     bloodlust = Mechanic(BLOODLUST_LEAD, { BLOODLUST_HEROIC_AT }),
+    p3DestroyPlatform = Mechanic(P3_DESTROY_PLATFORM_LEAD, {}),
+    p3SoakPlatform1 = Mechanic(P3_SOAK_PLATFORM_LEAD, {}),
+    p3SoakPlatform2 = Mechanic(P3_SOAK_PLATFORM_LEAD, {}),
+    p3SoakPlatform4 = Mechanic(P3_SOAK_PLATFORM_LEAD, {}),
 }
 
 ---@type UlatekTimelineSchedule
@@ -114,6 +135,10 @@ local MYTHIC = {
     damageAmp = Mechanic(DAMAGE_AMP_LEAD, OffsetHits(DAMAGE_AMP_PREPARE_MYTHIC_HITS, DAMAGE_AMP_LEAD)),
     potionPrepare = Mechanic(POTION_PREPARE_MYTHIC_LEAD, { POTION_PREPARE_MYTHIC_AT }),
     bloodlust = Mechanic(BLOODLUST_LEAD, {}),
+    p3DestroyPlatform = Mechanic(P3_DESTROY_PLATFORM_LEAD, P3_DESTROY_PLATFORM_MYTHIC_HITS),
+    p3SoakPlatform1 = Mechanic(P3_SOAK_PLATFORM_LEAD, { P3_SOAK_PLATFORM_1_AT }),
+    p3SoakPlatform2 = Mechanic(P3_SOAK_PLATFORM_LEAD, { P3_SOAK_PLATFORM_2_AT }),
+    p3SoakPlatform4 = Mechanic(P3_SOAK_PLATFORM_LEAD, { P3_SOAK_PLATFORM_4_AT }),
 }
 
 ---@type table<integer, UlatekTimelineSchedule>
@@ -182,6 +207,17 @@ local Timeline = {
     POTION_PREPARE_MYTHIC_LEAD = POTION_PREPARE_MYTHIC_LEAD,
     BLOODLUST_HEROIC_AT = BLOODLUST_HEROIC_AT,
     BLOODLUST_LEAD = BLOODLUST_LEAD,
+    P3_DESTROY_PLATFORM = P3_DESTROY_PLATFORM,
+    P3_DESTROY_PLATFORM_MYTHIC_HITS = P3_DESTROY_PLATFORM_MYTHIC_HITS,
+    P3_DESTROY_PLATFORM_LEAD = P3_DESTROY_PLATFORM_LEAD,
+    P3_SERPENTS_BITE = P3_SERPENTS_BITE,
+    P3_SOAK_PLATFORM_1 = P3_SOAK_PLATFORM_1,
+    P3_SOAK_PLATFORM_2 = P3_SOAK_PLATFORM_2,
+    P3_SOAK_PLATFORM_4 = P3_SOAK_PLATFORM_4,
+    P3_SOAK_PLATFORM_1_AT = P3_SOAK_PLATFORM_1_AT,
+    P3_SOAK_PLATFORM_2_AT = P3_SOAK_PLATFORM_2_AT,
+    P3_SOAK_PLATFORM_4_AT = P3_SOAK_PLATFORM_4_AT,
+    P3_SOAK_PLATFORM_LEAD = P3_SOAK_PLATFORM_LEAD,
     P25_SOAK = "p25Soak",
     -- Pull-elapsed seconds when the pre-signal P2.5 soak prepare reminder activates (5:20).
     P25_SOAK_PREPARE_AT = 5 * 60 + 20,
@@ -232,6 +268,10 @@ local Timeline = {
         DAMAGE_AMP,
         POTION_PREPARE,
         BLOODLUST,
+        P3_DESTROY_PLATFORM,
+        P3_SOAK_PLATFORM_1,
+        P3_SOAK_PLATFORM_2,
+        P3_SOAK_PLATFORM_4,
     },
     -- First two caustic-wave callouts stay this many extra seconds after the hit.
     CAUSTIC_WAVES_EARLY_COUNT = 2,
