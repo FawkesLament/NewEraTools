@@ -1,4 +1,4 @@
--- Binds Ulatek's Serpent's Bite aura sound and Mythic time-windowed aura callout while in the boss room.
+-- Binds Ulatek's Serpent's Bite aura sound and time-windowed aura callouts (stack + Volatile Purge) while in the boss room.
 local _, ns = ...
 local Internals = ns.Modules.Internals("Ulatek")
 local Assets = ns.Assets
@@ -15,18 +15,26 @@ local SPELL_ID = 1288879
 local SOUND_AUDIO_ID = "circle_on_you"
 
 local AURA_FILTER = "HARMFUL"
-local MAX_DURATION = 20
+local SERPENTS_BITE_MAX_DURATION = 20
+local VOLATILE_PURGE_MAX_DURATION = 8
 local ROLE_TANK = "TANK"
 local SIDE_FRONT_LEFT = "frontLeft"
 local SIDE_FRONT_RIGHT = "frontRight"
+local SIDE_CIRCLE = "circle"
 local SLOT_KEY_FRONT_LEFT = "UlatekSerpentsBiteFrontLeft"
 local SLOT_KEY_FRONT_RIGHT = "UlatekSerpentsBiteFrontRight"
+local SLOT_KEY_CIRCLE = "UlatekSerpentsBiteCircle"
+local SLOT_KEY_VOLATILE_PURGE = "UlatekSerpentsBiteVolatilePurge"
 
 Ulatek.SERPENTS_BITE_DEBUFF_SPELL_ID = SPELL_ID
 
 local listening = false
----@type "frontLeft"|"frontRight"|nil
+---@type "frontLeft"|"frontRight"|"circle"|nil
 local activeSide = nil
+---@type integer|nil
+local activeSerpentsBiteWindow = nil
+---@type integer|nil
+local activeVolatilePurgeWindow = nil
 
 local auraSound = AuraSoundBinding.New({
     spellID = SPELL_ID,
@@ -45,8 +53,18 @@ local auraSound = AuraSoundBinding.New({
 local function CandidateFilters()
     return {
         isFromPlayerOrPlayerPet = false,
-        maxDuration = MAX_DURATION,
+        maxDuration = SERPENTS_BITE_MAX_DURATION,
         isBossOrRoleAura = false,
+    }
+end
+
+---Fresh candidateFilters table for the Volatile Purge follow-up DoT.
+---@return table
+local function VolatilePurgeCandidateFilters()
+    return {
+        isBossAura = true,
+        isFromPlayerOrPlayerPet = false,
+        maxDuration = VOLATILE_PURGE_MAX_DURATION,
     }
 end
 
@@ -56,7 +74,7 @@ local function GetCallout()
 end
 
 ---@return boolean
-local function ShouldBindCallout()
+local function ShouldBindMythicStackCallout()
     if not Ulatek:IsP3SerpentsBiteReminderEnabled() then
         return false
     end
@@ -66,10 +84,35 @@ local function ShouldBindCallout()
     return Internals.Encounter:IsInRoom(Instance.DIFFICULTY_MYTHIC_RAID)
 end
 
----@param side "frontLeft"|"frontRight"
+---@return boolean
+local function ShouldBindHeroicCircleCallout()
+    if not Ulatek:IsP3SerpentsBiteReminderEnabled() then
+        return false
+    end
+    if Player.GetRole() == ROLE_TANK then
+        return false
+    end
+    return Internals.Encounter:IsInRoom(Instance.DIFFICULTY_HEROIC_RAID)
+end
+
+---@return boolean
+local function ShouldBindVolatilePurgeCallout()
+    if not Ulatek:IsP3SerpentsBiteReminderEnabled() then
+        return false
+    end
+    return Internals.Encounter:IsInRoom(Instance.DIFFICULTY_MYTHIC_RAID)
+        or Internals.Encounter:IsInRoom(Instance.DIFFICULTY_HEROIC_RAID)
+end
+
+---@param side "frontLeft"|"frontRight"|"circle"
 ---@return boolean
 local function IsSideVisible(side)
     return activeSide == side and Ulatek:IsP3SerpentsBiteReminderEnabled() and Player.GetRole() ~= ROLE_TANK
+end
+
+---@return boolean
+local function IsVolatilePurgeVisible()
+    return activeVolatilePurgeWindow ~= nil and Ulatek:IsP3SerpentsBiteReminderEnabled()
 end
 
 local function SyncCalloutVisibility()
@@ -79,6 +122,8 @@ local function SyncCalloutVisibility()
     end
     callout:SetAuraSlotVisible(SLOT_KEY_FRONT_LEFT, IsSideVisible(SIDE_FRONT_LEFT))
     callout:SetAuraSlotVisible(SLOT_KEY_FRONT_RIGHT, IsSideVisible(SIDE_FRONT_RIGHT))
+    callout:SetAuraSlotVisible(SLOT_KEY_CIRCLE, IsSideVisible(SIDE_CIRCLE))
+    callout:SetAuraSlotVisible(SLOT_KEY_VOLATILE_PURGE, IsVolatilePurgeVisible())
 end
 
 local function SyncCalloutBinding()
@@ -86,7 +131,7 @@ local function SyncCalloutBinding()
     if not callout then
         return
     end
-    if ShouldBindCallout() then
+    if ShouldBindMythicStackCallout() then
         if type(callout.RegisterAuraSlot) == "function" then
             callout:RegisterAuraSlot({
                 key = SLOT_KEY_FRONT_LEFT,
@@ -109,6 +154,34 @@ local function SyncCalloutBinding()
         callout:UnregisterAuraSlot(SLOT_KEY_FRONT_LEFT)
         callout:UnregisterAuraSlot(SLOT_KEY_FRONT_RIGHT)
     end
+    if ShouldBindHeroicCircleCallout() then
+        if type(callout.RegisterAuraSlot) == "function" then
+            callout:RegisterAuraSlot({
+                key = SLOT_KEY_CIRCLE,
+                filter = AURA_FILTER,
+                candidateFilters = CandidateFilters(),
+                message = L.ULATEK_P3_SERPENTS_BITE_CIRCLE_CALLOUT,
+                appendTimer = true,
+                visible = IsSideVisible(SIDE_CIRCLE),
+            })
+        end
+    elseif type(callout.UnregisterAuraSlot) == "function" then
+        callout:UnregisterAuraSlot(SLOT_KEY_CIRCLE)
+    end
+    if ShouldBindVolatilePurgeCallout() then
+        if type(callout.RegisterAuraSlot) == "function" then
+            callout:RegisterAuraSlot({
+                key = SLOT_KEY_VOLATILE_PURGE,
+                filter = AURA_FILTER,
+                candidateFilters = VolatilePurgeCandidateFilters(),
+                message = L.ULATEK_P3_SERPENTS_BITE_VOLATILE_PURGE_CALLOUT,
+                appendTimer = true,
+                visible = IsVolatilePurgeVisible(),
+            })
+        end
+    elseif type(callout.UnregisterAuraSlot) == "function" then
+        callout:UnregisterAuraSlot(SLOT_KEY_VOLATILE_PURGE)
+    end
 end
 
 function Internals.SyncSerpentsBite()
@@ -117,31 +190,53 @@ function Internals.SyncSerpentsBite()
     SyncCalloutVisibility()
 end
 
----Schedules Mythic P3 Serpent's Bite aura callout visibility windows for this pull.
+---Schedules P3 Serpent's Bite and Volatile Purge aura callout visibility windows for this pull.
 ---@param pull EncounterPull
 function Internals.StartSerpentsBiteCallout(pull)
     local windows = Timeline.GetSerpentsBiteCalloutWindows(pull.difficultyID)
-    if #windows == 0 then
+    local volatilePurgeWindows = Timeline.GetVolatilePurgeCalloutWindows(pull.difficultyID)
+    if #windows == 0 and #volatilePurgeWindows == 0 then
         return
     end
     activeSide = nil
+    activeSerpentsBiteWindow = nil
+    activeVolatilePurgeWindow = nil
     SyncCalloutVisibility()
     for index = 1, #windows do
         local window = windows[index]
-        local side = window.side
+        local side = window.side or SIDE_CIRCLE
+        local windowIndex = index
         pull:At(window.openAt, function()
             activeSide = side
+            activeSerpentsBiteWindow = windowIndex
             SyncCalloutVisibility()
         end)
         pull:At(window.closeAt, function()
-            if activeSide == side then
+            if activeSerpentsBiteWindow == windowIndex then
                 activeSide = nil
+                activeSerpentsBiteWindow = nil
+                SyncCalloutVisibility()
+            end
+        end)
+    end
+    for index = 1, #volatilePurgeWindows do
+        local window = volatilePurgeWindows[index]
+        local windowIndex = index
+        pull:At(window.openAt, function()
+            activeVolatilePurgeWindow = windowIndex
+            SyncCalloutVisibility()
+        end)
+        pull:At(window.closeAt, function()
+            if activeVolatilePurgeWindow == windowIndex then
+                activeVolatilePurgeWindow = nil
                 SyncCalloutVisibility()
             end
         end)
     end
     pull.scope:Add(function()
         activeSide = nil
+        activeSerpentsBiteWindow = nil
+        activeVolatilePurgeWindow = nil
         SyncCalloutVisibility()
     end)
 end
