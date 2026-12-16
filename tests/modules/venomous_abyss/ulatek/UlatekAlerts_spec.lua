@@ -1143,7 +1143,7 @@ describe("Ulatek alerts", function()
         end)
 
         describe("P3 platform soak tasks", function()
-            it("shows 8s before 6:42.1, 7:46.2, and 9:30.1 with directional wording and expires at each hit", function()
+            it("shows 10s before 6:42.1, 7:46.2, and 9:30.1 with directional wording and expires at each hit", function()
                 Module:SetP3SoakPlatform1Enabled(true)
                 Module:SetP3SoakPlatform2Enabled(true)
                 Module:SetP3SoakPlatform4Enabled(true)
@@ -1157,7 +1157,7 @@ describe("Ulatek alerts", function()
                 for index = 1, #expected do
                     local hitAt = pullStart + expected[index].at
                     local text = expected[index].text
-                    AdvanceTo(hitAt - 8 - 0.01)
+                    AdvanceTo(hitAt - 10 - 0.01)
                     assert.is_nil(ActiveByText()[text])
                     Timer.Advance(0.01)
                     local active = ActiveByText()[text]

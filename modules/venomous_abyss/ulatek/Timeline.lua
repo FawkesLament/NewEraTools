@@ -82,11 +82,11 @@ local BLOODLUST_LEAD = 5
 -- Mythic P3 destroy-platform hits (7:20.2, 8:11.1, 9:12.1); 8s lead. Heroic has no hits.
 local P3_DESTROY_PLATFORM_MYTHIC_HITS = { 7 * 60 + 20.2, 8 * 60 + 11.1, 9 * 60 + 12.1 }
 local P3_DESTROY_PLATFORM_LEAD = 8
--- Mythic P3 platform soak hits (Platform 1: 6:42.1, Platform 2: 7:46.2, Platform 4: 9:30.1); 8s lead. Heroic has no hits.
+-- Mythic P3 platform soak hits (Platform 1: 6:42.1, Platform 2: 7:46.2, Platform 4: 9:30.1); 10s lead. Heroic has no hits.
 local P3_SOAK_PLATFORM_1_AT = 6 * 60 + 42.1
 local P3_SOAK_PLATFORM_2_AT = 7 * 60 + 46.2
 local P3_SOAK_PLATFORM_4_AT = 9 * 60 + 30.1
-local P3_SOAK_PLATFORM_LEAD = 8
+local P3_SOAK_PLATFORM_LEAD = 10
 -- Pull-elapsed seconds when the tail locator stops tracking the boss tail.
 local TAIL_LOCATOR_MYTHIC_DURATION = 2 * 60 + 23
 local TAIL_LOCATOR_HEROIC_DURATION = 2 * 60 + 13
