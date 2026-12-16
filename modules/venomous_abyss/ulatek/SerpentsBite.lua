@@ -1,6 +1,9 @@
--- Binds Ulatek's P3 Serpent's Bite follow-up Volatile Purge time-windowed aura callout while in the boss room.
+-- Binds Ulatek's P3 Serpent's Bite target-mark aura sound and follow-up Volatile Purge callout while in the boss room.
 local _, ns = ...
 local Internals = ns.Modules.Internals("Ulatek")
+local Assets = ns.Assets
+local Aura = ns.Api.Aura
+local AuraSoundBinding = ns.AuraSoundBinding
 local Instance = ns.Api.Instance
 local L = ns.L
 
@@ -10,6 +13,11 @@ local Timeline = Internals.Timeline
 local AURA_FILTER = "HARMFUL"
 local VOLATILE_PURGE_MAX_DURATION = 8
 local SLOT_KEY_VOLATILE_PURGE = "UlatekSerpentsBiteVolatilePurge"
+-- Target-mark aura applied 5.5s early on the targeted player as a Serpent's Bite warning.
+local TARGET_MARK_SPELL_ID = 1293046
+local TARGET_MARK_SOUND_AUDIO_ID = "circle_on_you"
+
+Ulatek.SERPENTS_BITE_TARGET_MARK_SPELL_ID = TARGET_MARK_SPELL_ID
 
 local listening = false
 ---@type integer|nil
@@ -32,6 +40,11 @@ local function GetCallout()
 end
 
 ---@return boolean
+local function ShouldBindTargetMarkSound()
+    return Ulatek:IsP3SerpentsBiteReminderEnabled() and Internals.Encounter:IsInRoom()
+end
+
+---@return boolean
 local function ShouldBindVolatilePurgeCallout()
     if not Ulatek:IsP3SerpentsBiteReminderEnabled() then
         return false
@@ -39,6 +52,18 @@ local function ShouldBindVolatilePurgeCallout()
     return Internals.Encounter:IsInRoom(Instance.DIFFICULTY_MYTHIC_RAID)
         or Internals.Encounter:IsInRoom(Instance.DIFFICULTY_HEROIC_RAID)
 end
+
+local targetMarkSound = AuraSoundBinding.New({
+    spellID = TARGET_MARK_SPELL_ID,
+    unit = Aura.UNIT_PLAYER,
+    trigger = Aura.SOUND_TRIGGER_ADDED,
+    getSound = function()
+        if not ShouldBindTargetMarkSound() then
+            return nil
+        end
+        return Assets.LocaleAudioPath(TARGET_MARK_SOUND_AUDIO_ID)
+    end,
+})
 
 ---@return boolean
 local function IsVolatilePurgeVisible()
@@ -75,6 +100,7 @@ local function SyncCalloutBinding()
 end
 
 function Internals.SyncSerpentsBite()
+    targetMarkSound:Sync()
     SyncCalloutBinding()
     SyncCalloutVisibility()
 end
@@ -108,7 +134,7 @@ function Internals.StartSerpentsBiteCallout(pull)
     end)
 end
 
----Binds the P3 Volatile Purge aura callout upon entering the boss room. Called from OnEnable.
+---Binds the P3 Serpent's Bite target-mark aura sound and Volatile Purge callout upon entering the boss room. Called from OnEnable.
 function Ulatek:ListenForSerpentsBite()
     if not listening then
         listening = true

@@ -1,10 +1,15 @@
 local Loader = require("helpers.loader")
 
-describe("Ulatek Volatile Purge aura callout", function()
-    local ns, Module, Instance, Player, Encounter, Timer
+describe("Ulatek Serpent's Bite aura bindings", function()
+    local ns, Module, Instance, Player, Encounter, Timer, Client, GameEvents
+    local savedGlobals
     local registeredSlots
     local registerCount
     local slotVisibility
+    local addedSounds
+    local removedSounds
+    local nextSoundID
+    local soundRestricted
 
     local function EnterRoom(name, instanceID, difficultyID)
         Instance.info.instanceID = instanceID == nil and ns.PanelGroups.VENOMOUS_ABYSS.instanceID or instanceID
@@ -25,6 +30,33 @@ describe("Ulatek Volatile Purge aura callout", function()
         registeredSlots = {}
         registerCount = 0
         slotVisibility = {}
+        addedSounds = {}
+        removedSounds = {}
+        nextSoundID = 0
+        soundRestricted = false
+        savedGlobals = {
+            C_UnitAuras = _G.C_UnitAuras,
+            C_RestrictedActions = _G.C_RestrictedActions,
+        }
+        _G.C_UnitAuras = {
+            AddAuraSound = function(trigger, soundInfo)
+                nextSoundID = nextSoundID + 1
+                addedSounds[#addedSounds + 1] = {
+                    id = nextSoundID,
+                    trigger = trigger,
+                    soundInfo = soundInfo,
+                }
+                return nextSoundID
+            end,
+            RemoveAuraSound = function(id)
+                removedSounds[#removedSounds + 1] = id
+            end,
+        }
+        _G.C_RestrictedActions = {
+            IsAddOnRestrictionActive = function()
+                return soundRestricted == true
+            end,
+        }
 
         ns = Loader.Load()
         ns.Callout = {
@@ -53,8 +85,18 @@ describe("Ulatek Volatile Purge aura callout", function()
         Player = ns.Api.Player
         Encounter = ns.Api.Encounter
         Timer = ns.Api.Timer
+        Client = ns.Api.Client
+        GameEvents = ns.Api.GameEvents
         Module:ListenForEncounter()
         Module:ListenForSerpentsBite()
+    end)
+
+    after_each(function()
+        if savedGlobals then
+            _G.C_UnitAuras = savedGlobals.C_UnitAuras
+            _G.C_RestrictedActions = savedGlobals.C_RestrictedActions
+            savedGlobals = nil
+        end
     end)
 
     it("does not duplicate room listeners when ListenForSerpentsBite is called again", function()
@@ -76,8 +118,9 @@ describe("Ulatek Volatile Purge aura callout", function()
         assert.equals("table", type(slot))
         assert.equals("HARMFUL", slot.filter)
         assert.same({
-            isBossAura = true,
+            isBossOrRoleAura = true,
             isFromPlayerOrPlayerPet = false,
+            canApplyAura = false,
             maxDuration = 8,
         }, slot.candidateFilters)
         assert.equals(ns.L.ULATEK_P3_SERPENTS_BITE_VOLATILE_PURGE_CALLOUT, slot.message)
@@ -173,5 +216,56 @@ describe("Ulatek Volatile Purge aura callout", function()
         -- Encounter end mid-window hides immediately.
         Encounter.FireEnd(Module.ENCOUNTER_ID, "Ulatek", Instance.DIFFICULTY_HEROIC_RAID, 20, 0)
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
+    end)
+
+    it("binds target-mark aura sound in the boss room and unbinds on leave or disable", function()
+        assert.equals(0, #addedSounds)
+
+        EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_HEROIC_RAID)
+        assert.equals(1, #addedSounds)
+        assert.equals(0, addedSounds[1].trigger)
+        assert.equals(1293046, addedSounds[1].soundInfo.spellID)
+        assert.equals("player", addedSounds[1].soundInfo.unitToken)
+        assert.equals(
+            "Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_circle_on_you.ogg",
+            addedSounds[1].soundInfo.soundFileName
+        )
+
+        -- Switching difficulties while in the boss room keeps the same sound registered without re-adding.
+        EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
+        assert.equals(1, #addedSounds)
+        assert.equals(0, #removedSounds)
+
+        -- Toggling the reminder off and on unbinds and rebinds.
+        Module:SetP3SerpentsBiteReminderEnabled(false)
+        assert.same({ 1 }, removedSounds)
+
+        Module:SetP3SerpentsBiteReminderEnabled(true)
+        assert.equals(2, #addedSounds)
+
+        -- Leaving the boss room unbinds the sound.
+        LeaveRoom()
+        assert.same({ 1, 2 }, removedSounds)
+    end)
+
+    it("omits target-mark aura sound when the current locale ships no audio", function()
+        Client.locale = "enUS"
+        EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
+        assert.equals("table", type(registeredSlots.UlatekSerpentsBiteVolatilePurge))
+        assert.equals(0, #addedSounds)
+        assert.equals(0, #removedSounds)
+    end)
+
+    it("defers target-mark aura sound removal while restricted and completes when restrictions lift", function()
+        EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
+        assert.equals(1, #addedSounds)
+
+        soundRestricted = true
+        Module:SetP3SerpentsBiteReminderEnabled(false)
+        assert.equals(0, #removedSounds)
+
+        soundRestricted = false
+        GameEvents.Fire("ADDON_RESTRICTION_STATE_CHANGED")
+        assert.same({ 1 }, removedSounds)
     end)
 end)
