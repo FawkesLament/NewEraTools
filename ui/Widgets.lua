@@ -423,6 +423,26 @@ function Widgets.CreateTextButton(parent, text, onClick, font)
     return button
 end
 
+---Creates a link-style "More Settings" text button that navigates to another MainPanel section.
+---@param parent Frame
+---@param sectionId string  Target section id registered with ns.MainPanel:RegisterSection.
+---@param tooltip string|nil  Optional hover tooltip explaining what can be configured there.
+---@param text string|nil  Optional button label; defaults to L.COMMON_MORE_SETTINGS.
+---@return Button
+function Widgets.CreateMoreSettingsButton(parent, sectionId, tooltip, text)
+    local button = Widgets.CreateTextButton(parent, text or ns.L.COMMON_MORE_SETTINGS, function()
+        if ns.MainPanel and ns.MainPanel.SelectSection then
+            ns.MainPanel:SelectSection(sectionId)
+        end
+    end)
+    if type(tooltip) == "string" and tooltip ~= "" then
+        Widgets.AttachTooltip(button, "ANCHOR_TOP", function(tip)
+            tip:SetText(tooltip)
+        end)
+    end
+    return button
+end
+
 ---@class SegmentedControlItem
 ---@field value any
 ---@field text string

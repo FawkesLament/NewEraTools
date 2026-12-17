@@ -803,6 +803,7 @@ Internals.Encounter:SetHandlers({
             WretchAoe.Start(pull)
         end
         Internals.StartSerpentsBiteCallout(pull)
+        Internals.StartSerpentsBiteHighlight(pull)
         Internals.StartPull(pull)
     end,
     onPullEnd = function(pull)

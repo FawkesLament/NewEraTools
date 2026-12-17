@@ -1,11 +1,13 @@
 local Loader = require("helpers.loader")
 
 describe("Ulatek Serpent's Bite aura bindings", function()
-    local ns, Module, Instance, Player, Encounter, Timer, Client, GameEvents
+    local ns, Module, Instance, Player, Encounter, Timer, Client, Combat, GameEvents
     local savedGlobals
     local registeredSlots
     local registerCount
     local slotVisibility
+    local boundHighlightRules
+    local highlightBindCount
     local addedSounds
     local removedSounds
     local nextSoundID
@@ -30,6 +32,8 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         registeredSlots = {}
         registerCount = 0
         slotVisibility = {}
+        boundHighlightRules = {}
+        highlightBindCount = 0
         addedSounds = {}
         removedSounds = {}
         nextSoundID = 0
@@ -79,6 +83,34 @@ describe("Ulatek Serpent's Bite aura bindings", function()
                 }
             end,
         }
+        ns.RaidFrameHighlight = {
+            BindAuraRule = function(key, slotConfig, options)
+                highlightBindCount = highlightBindCount + 1
+                boundHighlightRules[key] = {
+                    slotConfig = slotConfig,
+                    options = options,
+                    visible = options == nil or options.visible ~= false,
+                    color = options and options.color or nil,
+                }
+                return true
+            end,
+            UnbindAuraRule = function(key)
+                boundHighlightRules[key] = nil
+            end,
+            HasAuraRule = function(key)
+                return boundHighlightRules[key] ~= nil
+            end,
+            SetAuraRuleVisible = function(key, visible)
+                if boundHighlightRules[key] then
+                    boundHighlightRules[key].visible = visible == true
+                end
+            end,
+            SetAuraRuleColor = function(key, color)
+                if boundHighlightRules[key] then
+                    boundHighlightRules[key].color = color
+                end
+            end,
+        }
         ns.Modules.Start(ns.Database.Load(nil))
         Module = ns.Modules.Get("Ulatek")
         Instance = ns.Api.Instance
@@ -86,6 +118,7 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         Encounter = ns.Api.Encounter
         Timer = ns.Api.Timer
         Client = ns.Api.Client
+        Combat = ns.Api.Combat
         GameEvents = ns.Api.GameEvents
         Module:ListenForEncounter()
         Module:ListenForSerpentsBite()
@@ -269,5 +302,88 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         soundRestricted = false
         GameEvents.Fire("ADDON_RESTRICTION_STATE_CHANGED")
         assert.same({ 1 }, removedSounds)
+    end)
+
+    it("binds Serpent's Bite raid-frame highlight on Mythic/Heroic when enabled and updates color in place", function()
+        -- Disabled by default: entering room does not bind.
+        EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
+        assert.is_nil(boundHighlightRules.UlatekSerpentsBiteHighlight)
+
+        Module:SetSerpentsBiteHighlightEnabled(true)
+        local rule = boundHighlightRules.UlatekSerpentsBiteHighlight
+        assert.equals("table", type(rule))
+        assert.equals(1, highlightBindCount)
+        assert.equals("HARMFUL", rule.slotConfig.filter)
+        assert.same({
+            isFromPlayerOrPlayerPet = false,
+            isBossOrRoleAura = false,
+            maxDuration = 20,
+        }, rule.slotConfig.candidateFilters)
+        assert.is_false(rule.options.includeParty)
+        assert.is_false(rule.visible)
+        assert.is_nil(rule.color)
+
+        -- Color updates modify the bound rule in place without rebinding.
+        Module:SetSerpentsBiteHighlightColor({ r = 0.2, g = 0.9, b = 0.4 })
+        assert.equals(1, highlightBindCount)
+        assert.same({ r = 0.2, g = 0.9, b = 0.4 }, rule.color)
+
+        Module:ResetSerpentsBiteHighlightColor()
+        assert.equals(1, highlightBindCount)
+        assert.is_nil(rule.color)
+
+        -- Normal difficulty unbinds; Heroic rebinds.
+        EnterRoom("The Tomb of Ula'tek", nil, 14)
+        assert.is_nil(boundHighlightRules.UlatekSerpentsBiteHighlight)
+
+        EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_HEROIC_RAID)
+        assert.equals("table", type(boundHighlightRules.UlatekSerpentsBiteHighlight))
+
+        -- Leaving room unbinds.
+        LeaveRoom()
+        assert.is_nil(boundHighlightRules.UlatekSerpentsBiteHighlight)
+    end)
+
+    it("defers Serpent's Bite highlight bind during combat lockdown until combat ends", function()
+        EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
+        Combat.inCombat = true
+
+        Module:SetSerpentsBiteHighlightEnabled(true)
+        assert.is_nil(boundHighlightRules.UlatekSerpentsBiteHighlight)
+
+        Combat.inCombat = false
+        Combat.FireLeave()
+        assert.equals("table", type(boundHighlightRules.UlatekSerpentsBiteHighlight))
+        assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
+    end)
+
+    it("shows Serpent's Bite highlight at 6:40 on Mythic and 6:30 on Heroic, then hides on pull end", function()
+        Module:SetSerpentsBiteHighlightEnabled(true)
+
+        -- Mythic: hidden until 6:40 (400s).
+        EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
+        Encounter.FireStart(Module.ENCOUNTER_ID, "Ulatek", Instance.DIFFICULTY_MYTHIC_RAID, 20)
+        assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
+
+        Timer.Advance(399)
+        assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
+        Timer.Advance(1)
+        assert.is_true(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
+
+        Encounter.FireEnd(Module.ENCOUNTER_ID, "Ulatek", Instance.DIFFICULTY_MYTHIC_RAID, 20, 0)
+        assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
+
+        -- Heroic: hidden until 6:30 (390s).
+        EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_HEROIC_RAID)
+        Encounter.FireStart(Module.ENCOUNTER_ID, "Ulatek", Instance.DIFFICULTY_HEROIC_RAID, 20)
+        assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
+
+        Timer.Advance(389)
+        assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
+        Timer.Advance(1)
+        assert.is_true(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
+
+        Encounter.FireEnd(Module.ENCOUNTER_ID, "Ulatek", Instance.DIFFICULTY_HEROIC_RAID, 20, 1)
+        assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
     end)
 end)

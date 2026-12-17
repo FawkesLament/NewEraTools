@@ -49,6 +49,7 @@ local AURA_BUTTON_DEFAULT_REGIONS = {
 ---@field priority number
 ---@field styleOverride table|nil
 ---@field includeParty boolean
+---@field visible boolean
 ---@field userInitializeFrame (fun(auraButton: Frame))|nil
 ---@field units table<string, RaidFrameHighlightAuraUnitEntry>
 
@@ -259,7 +260,7 @@ end
 local function SyncAuraUnitActivation(rule, unitEntry, inRaid)
     local isActive = IsUnitActiveInCurrentGroup(rule.includeParty, unitEntry.unit, inRaid)
     if isActive then
-        SetFrameShown(unitEntry.host, true)
+        SetFrameShown(unitEntry.host, rule.visible)
         if unitEntry.handle then
             local hostFrame = FrameTracker.GetUnitFrame(unitEntry.unit)
             SetAuraEntryAnchor(unitEntry, hostFrame)
@@ -473,8 +474,14 @@ function AuraRuleManager.BindAuraRule(ruleKey, slotConfig, options)
 
     local color, priority, styleOverride = ParseHighlightOptions(options)
     local includeParty = true
-    if type(options) == "table" and options.includeParty == false then
-        includeParty = false
+    local visible = true
+    if type(options) == "table" then
+        if options.includeParty == false then
+            includeParty = false
+        end
+        if options.visible == false then
+            visible = false
+        end
     end
     local filterString = slotConfig.filter or slotConfig.filterString or (Aura and Aura.FILTER_HARMFUL) or "HARMFUL"
 
@@ -485,6 +492,7 @@ function AuraRuleManager.BindAuraRule(ruleKey, slotConfig, options)
         priority = priority,
         styleOverride = styleOverride,
         includeParty = includeParty,
+        visible = visible,
         userInitializeFrame = type(slotConfig.initializeFrame) == "function" and slotConfig.initializeFrame or nil,
         units = {},
     }
@@ -645,6 +653,48 @@ end
 ---@return boolean
 function AuraRuleManager.HasAuraRule(ruleKey)
     return type(ruleKey) == "string" and auraRules[ruleKey] ~= nil
+end
+
+---Shows or hides a bound declarative AuraContainer highlight rule without unbinding it (combat-safe).
+---@param ruleKey string
+---@param visible boolean
+function AuraRuleManager.SetAuraRuleVisible(ruleKey, visible)
+    if type(ruleKey) ~= "string" or ruleKey == "" then
+        return
+    end
+    local rule = auraRules[ruleKey]
+    if not rule then
+        return
+    end
+    local nextVisible = visible == true
+    if rule.visible == nextVisible then
+        return
+    end
+    rule.visible = nextVisible
+    local inRaid = Group.IsInRaid() == true
+    for _, unitEntry in pairs(rule.units) do
+        SyncAuraUnitActivation(rule, unitEntry, inRaid)
+    end
+end
+
+---Updates the override color of a bound declarative AuraContainer highlight rule in place (pass nil for global default).
+---@param ruleKey string
+---@param color { r: number, g: number, b: number }|nil
+function AuraRuleManager.SetAuraRuleColor(ruleKey, color)
+    if type(ruleKey) ~= "string" or ruleKey == "" then
+        return
+    end
+    local rule = auraRules[ruleKey]
+    if not rule then
+        return
+    end
+    rule.color = CopyColor(color)
+    local merged = BuildAuraRuleStyle(rule)
+    for _, unitEntry in pairs(rule.units) do
+        if unitEntry.handle then
+            unitEntry.handle:UpdateStyle(merged)
+        end
+    end
 end
 
 Internal.OnFrameUnitAdded(function(unit)

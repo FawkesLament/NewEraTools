@@ -76,8 +76,12 @@ local lgfRegistered = false
 local warmedUp = false
 local reconcilePending = false
 local previewing = false
+---@type any
+local previewOwner = nil
 ---@type (fun(isPreviewing: boolean))|nil
 local previewStateListener = nil
+---@type (fun(isPreviewing: boolean))[]
+local previewStateListeners = {}
 local callbackOwner = {}
 
 -- Internal subscriber lists for decoupled listeners within ui/raid_frame_highlight/.
@@ -113,6 +117,9 @@ local function SetPreviewState(nextState)
     previewing = normalized
     if previewStateListener then
         previewStateListener(previewing)
+    end
+    for i = 1, #previewStateListeners do
+        previewStateListeners[i](previewing)
     end
 end
 
@@ -661,6 +668,7 @@ function FrameTracker.ClearByKey(key)
         end
     end
     if key == PREVIEW_KEY then
+        previewOwner = nil
         SetPreviewState(false)
     end
 end
@@ -677,6 +685,7 @@ function FrameTracker.ClearAll()
         frameToGuid[frame] = nil
     end
     FrameHighlight.ClearAll()
+    previewOwner = nil
     SetPreviewState(false)
 end
 
@@ -707,6 +716,14 @@ function FrameTracker.RefreshAllStyles()
     NotifyListeners(styleRefreshListeners)
 end
 
+---Returns a copy of the current default highlight color (from the global style provider or fallback defaults).
+---@return { r: number, g: number, b: number }
+function FrameTracker.GetDefaultColor()
+    local resolved = ResolveBaseStyle()
+    local color = resolved and CopyColor(resolved.color) or nil
+    return color or CopyColor(DEFAULT_BASE_STYLE.color) --[[@as { r: number, g: number, b: number }]]
+end
+
 ---Returns the number of units currently carrying at least one active highlight source.
 ---@return integer
 function FrameTracker.GetActiveCount()
@@ -717,10 +734,17 @@ function FrameTracker.GetActiveCount()
     return count
 end
 
----Returns whether raid-frame highlight preview mode is currently active.
+---Returns whether raid-frame highlight preview mode is currently active (optionally scoped to `owner`).
+---@param owner any
 ---@return boolean
-function FrameTracker.IsPreviewing()
-    return previewing
+function FrameTracker.IsPreviewing(owner)
+    if not previewing then
+        return false
+    end
+    if owner ~= nil then
+        return previewOwner == owner
+    end
+    return true
 end
 
 ---Registers a listener notified whenever preview state changes (including combat/leave-raid auto-stop).
@@ -732,19 +756,64 @@ function FrameTracker.SetPreviewStateListener(fn)
     previewStateListener = fn
 end
 
+---Adds a listener notified whenever preview state changes; returns an unsubscribe function.
+---@param fn fun(isPreviewing: boolean)
+---@return fun()
+function FrameTracker.AddPreviewStateListener(fn)
+    assert(type(fn) == "function", "Preview state listener must be a function")
+    previewStateListeners[#previewStateListeners + 1] = fn
+    return function()
+        for i = #previewStateListeners, 1, -1 do
+            if previewStateListeners[i] == fn then
+                table.remove(previewStateListeners, i)
+                break
+            end
+        end
+    end
+end
+
 ---Stops an active raid-frame highlight preview and clears preview highlights.
-function FrameTracker.StopPreview()
+---When `owner` is given, only stops if that owner started the active preview.
+---@param owner any
+function FrameTracker.StopPreview(owner)
     if not previewing then
+        return
+    end
+    if owner ~= nil and previewOwner ~= owner then
         return
     end
     FrameTracker.ClearByKey(PREVIEW_KEY)
 end
 
+---Updates the override color of an active preview in place (pass nil to revert to the global default color).
+---@param color { r: number, g: number, b: number }|nil
+---@param owner any
+function FrameTracker.UpdatePreviewColor(color, owner)
+    if not previewing then
+        return
+    end
+    if owner ~= nil and previewOwner ~= owner then
+        return
+    end
+    local copied = CopyColor(color)
+    for _, entries in pairs(activeByGuid) do
+        local entry = entries[PREVIEW_KEY]
+        if entry then
+            entry.color = copied and CopyColor(copied) or nil
+        end
+    end
+    FrameTracker.RefreshAllStyles()
+end
+
 ---Starts raid-frame highlight preview on 3 to 5 randomly chosen visible raid members.
+---@param options { color?: { r: number, g: number, b: number }|nil, owner?: any }|nil
 ---@return boolean isPreviewing
 ---@return string|nil errorMessage
-function FrameTracker.StartPreview()
+function FrameTracker.StartPreview(options)
     EnsureInitialized()
+    if previewing then
+        FrameTracker.ClearByKey(PREVIEW_KEY)
+    end
     if not Group.IsInRaid() then
         return false, L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NOT_IN_RAID
     end
@@ -762,6 +831,9 @@ function FrameTracker.StartPreview()
         return false, L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NO_FRAMES
     end
 
+    local color = type(options) == "table" and CopyColor(options.color) or nil
+    local owner = type(options) == "table" and options.owner or nil
+
     for i = #candidates, 2, -1 do
         local j = math.random(1, i)
         candidates[i], candidates[j] = candidates[j], candidates[i]
@@ -771,6 +843,7 @@ function FrameTracker.StartPreview()
     for i = 1, targetCount do
         if
             FrameTracker.HighlightUnit(candidates[i], PREVIEW_KEY, {
+                color = color,
                 priority = PREVIEW_PRIORITY,
             })
         then
@@ -781,19 +854,22 @@ function FrameTracker.StartPreview()
         return false, L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NO_FRAMES
     end
 
+    previewOwner = owner
     SetPreviewState(true)
     return true, nil
 end
 
 ---Toggles raid-frame highlight preview on or off.
+---@param options { color?: { r: number, g: number, b: number }|nil, owner?: any }|nil
 ---@return boolean isPreviewing
 ---@return string|nil errorMessage
-function FrameTracker.TogglePreview()
-    if previewing then
+function FrameTracker.TogglePreview(options)
+    local owner = type(options) == "table" and options.owner or nil
+    if previewing and (owner == nil or previewOwner == owner) then
         FrameTracker.StopPreview()
         return false, nil
     end
-    return FrameTracker.StartPreview()
+    return FrameTracker.StartPreview(options)
 end
 
 ---Builds a decoupled handler table for settings panels to drive style refresh and preview.

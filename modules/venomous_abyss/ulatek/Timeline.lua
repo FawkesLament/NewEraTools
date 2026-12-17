@@ -324,6 +324,9 @@ local Timeline = {
     CAUSTIC_WAVES_EARLY_HOLD = 9,
     TAIL_LOCATOR_MYTHIC_DURATION = TAIL_LOCATOR_MYTHIC_DURATION,
     TAIL_LOCATOR_HEROIC_DURATION = TAIL_LOCATOR_HEROIC_DURATION,
+    -- Pull-elapsed seconds when Serpent's Bite raid-frame highlight becomes visible (6:40 Mythic, 6:30 Heroic).
+    SERPENTS_BITE_HIGHLIGHT_MYTHIC_SHOW_AT = 400,
+    SERPENTS_BITE_HIGHLIGHT_HEROIC_SHOW_AT = 390,
 }
 
 ---Pull-elapsed seconds until tail locator stops tracking for `difficultyID`.
@@ -357,6 +360,19 @@ end
 ---@return UlatekVolatilePurgeWindow[]
 function Timeline.GetVolatilePurgeCalloutWindows(difficultyID)
     return volatilePurgeCalloutWindows[difficultyID] or {}
+end
+
+---Pull-elapsed seconds when Serpent's Bite raid-frame highlight becomes visible (Mythic 6:40, Heroic 6:30).
+---@param difficultyID number|nil
+---@return number|nil
+function Timeline.GetSerpentsBiteHighlightShowAt(difficultyID)
+    if difficultyID == Instance.DIFFICULTY_MYTHIC_RAID then
+        return Timeline.SERPENTS_BITE_HIGHLIGHT_MYTHIC_SHOW_AT
+    end
+    if difficultyID == Instance.DIFFICULTY_HEROIC_RAID then
+        return Timeline.SERPENTS_BITE_HIGHLIGHT_HEROIC_SHOW_AT
+    end
+    return nil
 end
 
 ---Mythic pad click windows. Empty on other difficulties.

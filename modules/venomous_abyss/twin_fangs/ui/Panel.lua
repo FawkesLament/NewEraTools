@@ -562,13 +562,11 @@ local function BuildContent(content)
         barColorSwatch:SetColor(TwinFangs:GetVenomRosterBarColor())
         numberColorSwatch:SetColor(TwinFangs:GetVenomRosterNumberColor())
     end)
-    local globalStyleButton =
-        Widgets.CreateTextButton(venomHeaderActions, L.TWIN_FANGS_VENOM_ROSTER_GLOBAL_STYLE, function()
-            ns.MainPanel:SelectSection("boss_alert")
-        end)
-    Widgets.AttachTooltip(globalStyleButton, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(L.TWIN_FANGS_VENOM_ROSTER_GLOBAL_STYLE_TOOLTIP)
-    end)
+    local globalStyleButton = Widgets.CreateMoreSettingsButton(
+        venomHeaderActions,
+        "boss_alert",
+        L.BOSS_ALERT_MORE_SETTINGS_TOOLTIP
+    )
     venomResetButton:SetPoint("RIGHT", venomHeaderActions, "RIGHT")
     globalStyleButton:SetPoint("RIGHT", venomResetButton, "LEFT", -Spacing.MEDIUM, 0)
     venomHeaderActions:SetWidth(globalStyleButton:GetWidth() + Spacing.MEDIUM + venomResetButton:GetWidth())

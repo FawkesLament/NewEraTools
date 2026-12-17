@@ -87,6 +87,8 @@ local TAIL_LOCATOR_WIDTH_DEFAULT = 1
 ---@field tacticalPadScale number
 ---@field tacticalPadTestRate number
 ---@field autoRelease boolean
+---@field serpentsBiteHighlight boolean
+---@field serpentsBiteHighlightColor { r: number, g: number, b: number }|nil
 ---@field tailLocator boolean
 ---@field tailLocatorColor { r: number, g: number, b: number }
 ---@field tailLocatorWidth number
@@ -152,6 +154,8 @@ local Ulatek = ns.Modules.New("Ulatek", {
         tacticalPadTestRate = PAD_TEST_RATE_DEFAULT,
         -- When true, release spirit shortly after this boss's encounter ends.
         autoRelease = true,
+        -- When true, highlight raid frames of players affected by Serpent's Bite.
+        serpentsBiteHighlight = false,
         -- When true, the tail locator feature is enabled.
         tailLocator = false,
         -- RGB tint for the tail locator beam and reticle.
@@ -309,6 +313,25 @@ local function SanitizeChannel(value, fallback)
 end
 
 ---@param color any
+---@return { r: number, g: number, b: number }|nil
+local function SanitizeOptionalColor(color)
+    if type(color) ~= "table" then
+        return nil
+    end
+    local r = tonumber(color.r)
+    local g = tonumber(color.g)
+    local b = tonumber(color.b)
+    if not r or not g or not b or r ~= r or g ~= g or b ~= b then
+        return nil
+    end
+    return {
+        r = SanitizeChannel(r, 0),
+        g = SanitizeChannel(g, 0),
+        b = SanitizeChannel(b, 0),
+    }
+end
+
+---@param color any
 ---@return { r: number, g: number, b: number }
 local function SanitizeTailLocatorColor(color)
     if type(color) ~= "table" then
@@ -374,6 +397,8 @@ function Ulatek:OnInit()
     if type(self.db.autoRelease) ~= "boolean" then
         self.db.autoRelease = true
     end
+    self.db.serpentsBiteHighlight = self.db.serpentsBiteHighlight == true
+    self.db.serpentsBiteHighlightColor = SanitizeOptionalColor(self.db.serpentsBiteHighlightColor)
     self.db.tailLocator = self.db.tailLocator == true
     self.db.tailLocatorColor = SanitizeTailLocatorColor(self.db.tailLocatorColor)
     self.db.tailLocatorWidth = Util.Snap(
@@ -636,6 +661,48 @@ function Ulatek:SetAutoReleaseEnabled(enabled)
     if not enabled then
         Internals.CancelPendingAutoRelease()
     end
+end
+
+---@return boolean
+function Ulatek:IsSerpentsBiteHighlightEnabled()
+    return self.db.serpentsBiteHighlight == true
+end
+
+---@param enabled boolean
+function Ulatek:SetSerpentsBiteHighlightEnabled(enabled)
+    enabled = enabled == true
+    if self.db.serpentsBiteHighlight == enabled then
+        return
+    end
+    self.db.serpentsBiteHighlight = enabled
+    Internals.SyncSerpentsBiteHighlight()
+end
+
+---Returns the custom highlight color override, or nil when inheriting BossAlert's default color.
+---@return { r: number, g: number, b: number }|nil
+function Ulatek:GetSerpentsBiteHighlightColor()
+    return self.db.serpentsBiteHighlightColor
+end
+
+---Sets a custom highlight color override, or clears it when `color` is nil.
+---@param color { r: number, g: number, b: number }|nil
+function Ulatek:SetSerpentsBiteHighlightColor(color)
+    if color == nil then
+        self.db.serpentsBiteHighlightColor = nil
+        Internals.SyncSerpentsBiteHighlight()
+        return
+    end
+    assert(type(color) == "table", "Bad serpent's bite highlight color")
+    local sanitized = SanitizeOptionalColor(color)
+    assert(sanitized ~= nil, "Bad serpent's bite highlight color")
+    self.db.serpentsBiteHighlightColor = sanitized
+    Internals.SyncSerpentsBiteHighlight()
+end
+
+---Clears the custom highlight color override so the feature inherits BossAlert's default color.
+function Ulatek:ResetSerpentsBiteHighlightColor()
+    self.db.serpentsBiteHighlightColor = nil
+    Internals.SyncSerpentsBiteHighlight()
 end
 
 ---@return boolean

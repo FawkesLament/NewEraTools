@@ -9,6 +9,7 @@ local ColorSwatch = ns.ColorSwatch
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
+local RaidFrameHighlight = ns.RaidFrameHighlight
 local Slider = ns.Slider
 local Widgets = ns.Widgets
 local BossPanelHeader = ns.BossPanelHeader
@@ -627,6 +628,113 @@ local function BuildContent(content)
 
     reminderSection:SetContentHeight(reminderBody:GetHeight())
     reminderSection:RefreshContentInteractive()
+
+    local serpentsBitePreviewButton
+    local serpentsBiteHighlightSection = FeatureSection.Create(body, {
+        title = L.ULATEK_SECTION_SERPENTS_BITE_HIGHLIGHT,
+        divider = true,
+        enabled = Ulatek:IsSerpentsBiteHighlightEnabled(),
+        onEnabledChanged = function(enabled)
+            Ulatek:SetSerpentsBiteHighlightEnabled(enabled)
+            if not enabled and serpentsBitePreviewButton then
+                serpentsBitePreviewButton:StopPreview()
+            end
+        end,
+    })
+    local serpentsBiteHeaderActions = CreateFrame("Frame", nil, serpentsBiteHighlightSection)
+    serpentsBiteHeaderActions:SetHeight(Sizes.CONTROL_HEIGHT)
+    local serpentsBiteMoreSettingsButton = Widgets.CreateMoreSettingsButton(
+        serpentsBiteHeaderActions,
+        "boss_alert",
+        L.BOSS_ALERT_MORE_SETTINGS_TOOLTIP
+    )
+    local function SyncSerpentsBiteHeaderActions()
+        if serpentsBitePreviewButton then
+            serpentsBiteHeaderActions:SetWidth(
+                serpentsBiteMoreSettingsButton:GetWidth() + Spacing.MEDIUM + serpentsBitePreviewButton:GetWidth()
+            )
+        end
+    end
+    serpentsBitePreviewButton = RaidFrameHighlight.CreatePreviewButton(serpentsBiteHeaderActions, {
+        getColor = function()
+            return Ulatek:GetSerpentsBiteHighlightColor()
+        end,
+        isEnabled = function()
+            return Ulatek:IsSerpentsBiteHighlightEnabled()
+        end,
+        onResized = SyncSerpentsBiteHeaderActions,
+        stopOnHide = { content, serpentsBiteHighlightSection },
+    })
+    serpentsBitePreviewButton:SetPoint("RIGHT", serpentsBiteHeaderActions, "RIGHT")
+    serpentsBiteMoreSettingsButton:SetPoint("RIGHT", serpentsBitePreviewButton, "LEFT", -Spacing.MEDIUM, 0)
+    SyncSerpentsBiteHeaderActions()
+    function serpentsBiteHeaderActions:SetEnabled(isEnabled)
+        serpentsBitePreviewButton:SetEnabled(isEnabled)
+        self:SetAlpha(1)
+    end
+    serpentsBiteHighlightSection:SetHeaderAction(serpentsBiteHeaderActions)
+
+    local serpentsBiteHighlightHint = Widgets.CreateLabel(
+        serpentsBiteHighlightSection.titleLabel:GetParent(),
+        Fonts.SMALL_MUTED,
+        L.ULATEK_SERPENTS_BITE_HIGHLIGHT_HINT
+    )
+    serpentsBiteHighlightHint:SetJustifyH("LEFT")
+    serpentsBiteHighlightHint:SetWordWrap(false)
+    serpentsBiteHighlightHint:SetPoint("LEFT", serpentsBiteHighlightSection.titleLabel, "RIGHT", Spacing.MEDIUM, 0)
+    serpentsBiteHighlightHint:SetPoint("RIGHT", serpentsBiteHeaderActions, "LEFT", -Spacing.MEDIUM, 0)
+
+    local serpentsBiteHighlightBody =
+        Layout.Stack(serpentsBiteHighlightSection.content, { paddingY = Spacing.SMALL, spacing = 0 })
+    local serpentsBiteColorRow = serpentsBiteHighlightBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
+
+    local function ResolveSerpentsBiteColor()
+        return Ulatek:GetSerpentsBiteHighlightColor() or RaidFrameHighlight.GetDefaultColor()
+    end
+
+    local serpentsBiteColorLabel =
+        Widgets.CreateLabel(serpentsBiteColorRow, Fonts.BODY, L.ULATEK_SERPENTS_BITE_HIGHLIGHT_COLOR)
+    serpentsBiteColorLabel:SetJustifyH("LEFT")
+    local serpentsBiteColorSwatch
+    local serpentsBiteColorResetButton
+
+    local function SyncSerpentsBiteColorControls()
+        if serpentsBiteColorSwatch then
+            serpentsBiteColorSwatch:SetColor(ResolveSerpentsBiteColor())
+        end
+        if serpentsBiteColorResetButton then
+            serpentsBiteColorResetButton:SetShown(Ulatek:GetSerpentsBiteHighlightColor() ~= nil)
+        end
+    end
+
+    serpentsBiteColorSwatch = ColorSwatch.Create(serpentsBiteColorRow, ResolveSerpentsBiteColor(), function(color)
+        if not Ulatek:IsSerpentsBiteHighlightEnabled() then
+            SyncSerpentsBiteColorControls()
+            return
+        end
+        Ulatek:SetSerpentsBiteHighlightColor(color)
+        SyncSerpentsBiteColorControls()
+        serpentsBitePreviewButton:UpdatePreviewColor()
+    end)
+    serpentsBiteColorResetButton =
+        Widgets.CreateTextButton(serpentsBiteColorRow, L.COMMON_RESTORE_DEFAULTS, function()
+            if not Ulatek:IsSerpentsBiteHighlightEnabled() then
+                return
+            end
+            Ulatek:ResetSerpentsBiteHighlightColor()
+            SyncSerpentsBiteColorControls()
+            serpentsBitePreviewButton:UpdatePreviewColor()
+        end)
+    Layout.Row(
+        serpentsBiteColorRow,
+        { serpentsBiteColorLabel, serpentsBiteColorSwatch, serpentsBiteColorResetButton },
+        Spacing.LARGE
+    )
+    SyncSerpentsBiteColorControls()
+    content:HookScript("OnShow", SyncSerpentsBiteColorControls)
+
+    serpentsBiteHighlightSection:SetContentHeight(serpentsBiteHighlightBody:GetHeight())
+    serpentsBiteHighlightSection:RefreshContentInteractive()
 
     local tailLocatorSection = FeatureSection.Create(body, {
         title = L.ULATEK_SECTION_TAIL_LOCATOR,

@@ -17,15 +17,23 @@ RaidFrameHighlight.ClearAll = FrameTracker.ClearAll
 RaidFrameHighlight.SetBaseStyle = FrameTracker.SetBaseStyle
 RaidFrameHighlight.SetStyleProvider = FrameTracker.SetStyleProvider
 RaidFrameHighlight.RefreshAllStyles = FrameTracker.RefreshAllStyles
+RaidFrameHighlight.GetDefaultColor = FrameTracker.GetDefaultColor
 RaidFrameHighlight.GetActiveCount = FrameTracker.GetActiveCount
 RaidFrameHighlight.IsPreviewing = FrameTracker.IsPreviewing
 RaidFrameHighlight.SetPreviewStateListener = FrameTracker.SetPreviewStateListener
+RaidFrameHighlight.AddPreviewStateListener = FrameTracker.AddPreviewStateListener
 RaidFrameHighlight.StopPreview = FrameTracker.StopPreview
 RaidFrameHighlight.StartPreview = FrameTracker.StartPreview
 RaidFrameHighlight.TogglePreview = FrameTracker.TogglePreview
+RaidFrameHighlight.UpdatePreviewColor = FrameTracker.UpdatePreviewColor
 RaidFrameHighlight.CreateSettingsHandler = FrameTracker.CreateSettingsHandler
+if Internal.PreviewButton then
+    RaidFrameHighlight.CreatePreviewButton = Internal.PreviewButton.Create
+end
 
 RaidFrameHighlight.BindAuraRule = AuraRuleManager.BindAuraRule
 RaidFrameHighlight.UnbindAuraRule = AuraRuleManager.UnbindAuraRule
 RaidFrameHighlight.ClearAllAuraRules = AuraRuleManager.ClearAllAuraRules
 RaidFrameHighlight.HasAuraRule = AuraRuleManager.HasAuraRule
+RaidFrameHighlight.SetAuraRuleVisible = AuraRuleManager.SetAuraRuleVisible
+RaidFrameHighlight.SetAuraRuleColor = AuraRuleManager.SetAuraRuleColor

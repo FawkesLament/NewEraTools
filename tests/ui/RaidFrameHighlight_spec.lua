@@ -496,6 +496,89 @@ describe("RaidFrameHighlight", function()
             assert.is_false(handler.IsPreviewing())
             assert.equals(0, RaidHighlight.GetActiveCount())
         end)
+
+        it("returns global default color from style provider or fallback", function()
+            local fallback = RaidHighlight.GetDefaultColor()
+            assert.same({ r = 1, g = 0.84, b = 0 }, fallback)
+
+            local provided = { color = { r = 0.2, g = 0.8, b = 0.4 } }
+            RaidHighlight.SetStyleProvider(function()
+                return provided
+            end)
+            local resolved = RaidHighlight.GetDefaultColor()
+            assert.same({ r = 0.2, g = 0.8, b = 0.4 }, resolved)
+            resolved.r = 0.99
+            assert.equals(0.2, provided.color.r)
+        end)
+
+        it("supports color override, live color update, owner handoff, and multi-listeners", function()
+            local roster = {}
+            for i = 1, 4 do
+                roster[i] = { unit = "raid" .. i, guid = "Player-1-" .. i, frame = MakeUnitFrame(true) }
+            end
+            SetupRoster(true, roster)
+
+            RaidHighlight.SetStyleProvider(function()
+                return { color = { r = 0.1, g = 0.2, b = 0.3 } }
+            end)
+
+            local ownerA = {}
+            local ownerB = {}
+            local history = {}
+            local unsubscribe = RaidHighlight.AddPreviewStateListener(function(active)
+                history[#history + 1] = active
+            end)
+
+            local active, err = RaidHighlight.TogglePreview({
+                color = { r = 0.9, g = 0.1, b = 0.5 },
+                owner = ownerA,
+            })
+            assert.is_true(active)
+            assert.is_nil(err)
+            assert.is_true(RaidHighlight.IsPreviewing(ownerA))
+            assert.is_false(RaidHighlight.IsPreviewing(ownerB))
+            for _, style in pairs(Renderer.active) do
+                assert.same({ r = 0.9, g = 0.1, b = 0.5 }, style.color)
+            end
+
+            -- Updating color from wrong owner is ignored.
+            RaidHighlight.UpdatePreviewColor({ r = 0.4, g = 0.5, b = 0.6 }, ownerB)
+            for _, style in pairs(Renderer.active) do
+                assert.same({ r = 0.9, g = 0.1, b = 0.5 }, style.color)
+            end
+
+            -- Updating color from active owner updates live frames; nil reverts to global default.
+            RaidHighlight.UpdatePreviewColor({ r = 0.4, g = 0.5, b = 0.6 }, ownerA)
+            for _, style in pairs(Renderer.active) do
+                assert.same({ r = 0.4, g = 0.5, b = 0.6 }, style.color)
+            end
+            RaidHighlight.UpdatePreviewColor(nil, ownerA)
+            for _, style in pairs(Renderer.active) do
+                assert.same({ r = 0.1, g = 0.2, b = 0.3 }, style.color)
+            end
+
+            -- StopPreview for another owner does not stop ownerA.
+            RaidHighlight.StopPreview(ownerB)
+            assert.is_true(RaidHighlight.IsPreviewing(ownerA))
+
+            -- Toggling from ownerB hands off preview cleanly to ownerB.
+            active, err = RaidHighlight.TogglePreview({
+                color = { r = 0.7, g = 0.8, b = 0.2 },
+                owner = ownerB,
+            })
+            assert.is_true(active)
+            assert.is_nil(err)
+            assert.is_false(RaidHighlight.IsPreviewing(ownerA))
+            assert.is_true(RaidHighlight.IsPreviewing(ownerB))
+            for _, style in pairs(Renderer.active) do
+                assert.same({ r = 0.7, g = 0.8, b = 0.2 }, style.color)
+            end
+
+            unsubscribe()
+            RaidHighlight.StopPreview(ownerB)
+            assert.is_false(RaidHighlight.IsPreviewing())
+            assert.same({ true, false, true }, history)
+        end)
     end)
 
     describe("declarative AuraContainer rules", function()
@@ -917,6 +1000,40 @@ describe("RaidFrameHighlight", function()
             -- Imperative highlight remains intact.
             assert.equals(1, RaidHighlight.GetActiveCount())
             assert.same({ r = 1, g = 0, b = 0 }, Renderer.active[frameA].color)
+        end)
+
+        it("toggles bound AuraRule visibility in combat and updates color in place", function()
+            RaidHighlight.SetStyleProvider(function()
+                return { color = { r = 0.2, g = 0.4, b = 0.6 } }
+            end)
+
+            assert.is_true(RaidHighlight.BindAuraRule("VIS_RULE", { filter = "HARMFUL" }, {
+                color = { r = 0.9, g = 0.2, b = 0.1 },
+                includeParty = false,
+                visible = false,
+            }))
+
+            local raid1Container = containersByUnit.raid1
+            local raid1Handle = FindHandleForUnit("raid1")
+            assert.is_nil(containersByUnit.player)
+            assert.is_false(raid1Container.parent.shown)
+            assert.equals(frameA, raid1Handle.anchor)
+            assert.same({ r = 0.9, g = 0.2, b = 0.1 }, raid1Handle.style.color)
+
+            -- Showing and hiding mid-combat updates host visibility without unbinding.
+            ns.Api.Combat.inCombat = true
+            RaidHighlight.SetAuraRuleVisible("VIS_RULE", true)
+            assert.is_true(raid1Container.parent.shown)
+            assert.is_true(RaidHighlight.HasAuraRule("VIS_RULE"))
+
+            -- Updating color in place preserves bindings; nil reverts to global default color.
+            RaidHighlight.SetAuraRuleColor("VIS_RULE", { r = 0.1, g = 0.8, b = 0.3 })
+            assert.same({ r = 0.1, g = 0.8, b = 0.3 }, raid1Handle.style.color)
+            RaidHighlight.SetAuraRuleColor("VIS_RULE", nil)
+            assert.same({ r = 0.2, g = 0.4, b = 0.6 }, raid1Handle.style.color)
+
+            RaidHighlight.SetAuraRuleVisible("VIS_RULE", false)
+            assert.is_false(raid1Container.parent.shown)
         end)
     end)
 end)
