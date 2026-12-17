@@ -5,5 +5,3 @@ ns.Api.Client.OnAddonLoaded(function()
     ns.Modules.Start(NewEraToolsDB)
     ns.Api.MessageProtocolComm.Enable()
 end)
-
-_G.NET_RFH = ns.RaidFrameHighlightManager

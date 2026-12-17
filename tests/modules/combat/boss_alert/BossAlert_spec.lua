@@ -418,4 +418,116 @@ describe("BossAlert", function()
             assert.same({ true, false }, seen)
         end)
     end)
+
+    describe("raid frame highlight style", function()
+        it("exposes defaults and resolves the style table for StyleProvider", function()
+            assert.equals("table", type(BossAlert.db.raidFrameHighlight))
+            assert.equals(2, BossAlert:GetRaidFrameHighlightThickness())
+            assert.equals(0, BossAlert:GetRaidFrameHighlightInset())
+            AssertNear(0.60, BossAlert:GetRaidFrameHighlightShadowAlpha())
+            AssertNear(2.2, BossAlert:GetRaidFrameHighlightCycleDuration())
+            assert.is_false(BossAlert:IsRaidFrameHighlightCornerAccentsEnabled())
+            assert.is_true(BossAlert:IsRaidFrameHighlightIgnoreRangeAlphaEnabled())
+
+            local color = BossAlert:GetRaidFrameHighlightPreviewColor()
+            AssertNear(1, color.r)
+            AssertNear(0.84, color.g)
+            AssertNear(0, color.b)
+
+            local style = BossAlert:GetRaidFrameHighlightStyle()
+            assert.equals(2, style.thickness)
+            assert.equals(0, style.inset)
+            AssertNear(0.60, style.shadowAlpha)
+            AssertNear(2.2, style.cycleDuration)
+            assert.is_false(style.cornerAccents)
+            assert.is_true(style.ignoreRangeAlpha)
+            AssertNear(1, style.color.r)
+            AssertNear(0.84, style.color.g)
+            AssertNear(0, style.color.b)
+        end)
+
+        it("persists changes, snaps and clamps values, accepts array RGB, and notifies only on change", function()
+            local seen = 0
+            function BossAlert:OnRaidFrameHighlightStyleChanged()
+                seen = seen + 1
+            end
+
+            BossAlert:SetRaidFrameHighlightThickness(4)
+            BossAlert:SetRaidFrameHighlightThickness(4)
+            BossAlert:SetRaidFrameHighlightInset(-2)
+            BossAlert:SetRaidFrameHighlightInset(-2)
+            BossAlert:SetRaidFrameHighlightShadowAlpha(0.43)
+            BossAlert:SetRaidFrameHighlightShadowAlpha(0.45)
+            BossAlert:SetRaidFrameHighlightCycleDuration(3.14)
+            BossAlert:SetRaidFrameHighlightCycleDuration(3.1)
+            BossAlert:SetRaidFrameHighlightCornerAccentsEnabled(true)
+            BossAlert:SetRaidFrameHighlightCornerAccentsEnabled(true)
+            BossAlert:SetRaidFrameHighlightIgnoreRangeAlphaEnabled(false)
+            BossAlert:SetRaidFrameHighlightIgnoreRangeAlphaEnabled(false)
+            BossAlert:SetRaidFrameHighlightPreviewColor({ 0.2, 0.6, 0.9 })
+            BossAlert:SetRaidFrameHighlightPreviewColor({ r = 0.2, g = 0.6, b = 0.9 })
+            assert.equals(7, seen)
+
+            assert.equals(4, BossAlert:GetRaidFrameHighlightThickness())
+            assert.equals(-2, BossAlert:GetRaidFrameHighlightInset())
+            AssertNear(0.45, BossAlert:GetRaidFrameHighlightShadowAlpha())
+            AssertNear(3.1, BossAlert:GetRaidFrameHighlightCycleDuration())
+            assert.is_true(BossAlert:IsRaidFrameHighlightCornerAccentsEnabled())
+            assert.is_false(BossAlert:IsRaidFrameHighlightIgnoreRangeAlphaEnabled())
+            local color = BossAlert:GetRaidFrameHighlightPreviewColor()
+            AssertNear(0.2, color.r)
+            AssertNear(0.6, color.g)
+            AssertNear(0.9, color.b)
+
+            assert.is_false(pcall(BossAlert.SetRaidFrameHighlightThickness, BossAlert, "thick"))
+            assert.is_false(pcall(BossAlert.SetRaidFrameHighlightInset, BossAlert, nil))
+            assert.is_false(pcall(BossAlert.SetRaidFrameHighlightShadowAlpha, BossAlert, "dark"))
+            assert.is_false(pcall(BossAlert.SetRaidFrameHighlightCycleDuration, BossAlert, "fast"))
+            assert.is_false(pcall(BossAlert.SetRaidFrameHighlightPreviewColor, BossAlert, { r = 1 }))
+
+            seen = 0
+            BossAlert:ResetRaidFrameHighlightStyle()
+            assert.equals(1, seen)
+            assert.equals(2, BossAlert:GetRaidFrameHighlightThickness())
+            assert.equals(0, BossAlert:GetRaidFrameHighlightInset())
+            AssertNear(0.60, BossAlert:GetRaidFrameHighlightShadowAlpha())
+            AssertNear(2.2, BossAlert:GetRaidFrameHighlightCycleDuration())
+            assert.is_false(BossAlert:IsRaidFrameHighlightCornerAccentsEnabled())
+            assert.is_true(BossAlert:IsRaidFrameHighlightIgnoreRangeAlphaEnabled())
+            local resetColor = BossAlert:GetRaidFrameHighlightPreviewColor()
+            AssertNear(1, resetColor.r)
+            AssertNear(0.84, resetColor.g)
+            AssertNear(0, resetColor.b)
+        end)
+
+        it("sanitizes invalid saved raid frame highlight values on init", function()
+            local fresh = Loader.Load()
+            fresh.Modules.Start(fresh.Database.Load({
+                modules = {
+                    BossAlert = {
+                        raidFrameHighlight = {
+                            thickness = 99,
+                            inset = -99,
+                            shadowAlpha = 5,
+                            cycleDuration = 0.2,
+                            cornerAccents = "yes",
+                            ignoreRangeAlpha = "no",
+                            previewColor = { 2, -1, 0.5 },
+                        },
+                    },
+                },
+            }))
+            local loaded = fresh.Modules.Get("BossAlert")
+            assert.equals(loaded.RAID_FRAME_HIGHLIGHT_THICKNESS_MAX, loaded:GetRaidFrameHighlightThickness())
+            assert.equals(loaded.RAID_FRAME_HIGHLIGHT_INSET_MIN, loaded:GetRaidFrameHighlightInset())
+            AssertNear(loaded.RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MAX, loaded:GetRaidFrameHighlightShadowAlpha())
+            AssertNear(loaded.RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MIN, loaded:GetRaidFrameHighlightCycleDuration())
+            assert.is_false(loaded:IsRaidFrameHighlightCornerAccentsEnabled())
+            assert.is_true(loaded:IsRaidFrameHighlightIgnoreRangeAlphaEnabled())
+            local color = loaded:GetRaidFrameHighlightPreviewColor()
+            AssertNear(1, color.r)
+            AssertNear(0, color.g)
+            AssertNear(0.5, color.b)
+        end)
+    end)
 end)

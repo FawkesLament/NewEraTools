@@ -1,6 +1,7 @@
 local _, ns = ...
 local L = ns.L
 local Theme = ns.Theme
+local Util = ns.Util
 local ColorSwatch = ns.ColorSwatch
 local Dropdown = ns.Dropdown
 local FeatureSection = ns.FeatureSection
@@ -19,9 +20,16 @@ local PREVIEW_MEMBER_COUNT = 10
 local PREVIEW_COLUMNS = 2
 local PREVIEW_GAP = 12
 
+local RAID_FRAME_HIGHLIGHT_PREVIEW_KEY = "PREVIEW"
+local RAID_FRAME_HIGHLIGHT_PREVIEW_PRIORITY = 999
+local RAID_FRAME_HIGHLIGHT_PREVIEW_MIN_COUNT = 3
+local RAID_FRAME_HIGHLIGHT_PREVIEW_MAX_COUNT = 5
+
 ---@type DebuffMonitor|nil
 local previewMonitor
 local syncPreviewButton
+local raidFrameHighlightPreviewing = false
+local syncHighlightPreviewButton
 local previewListenersRegistered = false
 
 local function ApplyCalloutAppearance()
@@ -30,6 +38,76 @@ end
 
 local function ApplyDebuffMonitorAppearance()
     ns.DebuffMonitor.SetGlobalAppearance(BossAlert:GetDebuffMonitorAppearance())
+end
+
+local function ApplyRaidFrameHighlightStyle()
+    if ns.RaidFrameHighlightManager then
+        ns.RaidFrameHighlightManager.RefreshAllStyles()
+    end
+end
+
+local function StopRaidFrameHighlightPreview()
+    if not raidFrameHighlightPreviewing then
+        return
+    end
+    raidFrameHighlightPreviewing = false
+    if ns.RaidFrameHighlightManager then
+        ns.RaidFrameHighlightManager.ClearByKey(RAID_FRAME_HIGHLIGHT_PREVIEW_KEY)
+    end
+    if syncHighlightPreviewButton then
+        syncHighlightPreviewButton()
+    end
+end
+
+local function StartRaidFrameHighlightPreview()
+    if not ns.Api.Group.IsInRaid() then
+        Util.Print(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NOT_IN_RAID)
+        return
+    end
+    local manager = ns.RaidFrameHighlightManager
+    if not manager then
+        Util.Print(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NO_FRAMES)
+        return
+    end
+    local candidates = {}
+    local memberCount = ns.Api.Group.GetNumMembers()
+    for index = 1, memberCount do
+        local unit = "raid" .. index
+        local frame = manager.GetUnitFrame(unit)
+        if frame and frame.IsVisible and frame:IsVisible() then
+            candidates[#candidates + 1] = unit
+        end
+    end
+    if #candidates == 0 then
+        Util.Print(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NO_FRAMES)
+        return
+    end
+    for i = #candidates, 2, -1 do
+        local j = math.random(1, i)
+        candidates[i], candidates[j] = candidates[j], candidates[i]
+    end
+    local targetCount = math.min(
+        math.random(RAID_FRAME_HIGHLIGHT_PREVIEW_MIN_COUNT, RAID_FRAME_HIGHLIGHT_PREVIEW_MAX_COUNT),
+        #candidates
+    )
+    local highlighted = 0
+    for i = 1, targetCount do
+        if
+            manager.HighlightUnit(candidates[i], RAID_FRAME_HIGHLIGHT_PREVIEW_KEY, {
+                priority = RAID_FRAME_HIGHLIGHT_PREVIEW_PRIORITY,
+            })
+        then
+            highlighted = highlighted + 1
+        end
+    end
+    if highlighted == 0 then
+        Util.Print(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NO_FRAMES)
+        return
+    end
+    raidFrameHighlightPreviewing = true
+    if syncHighlightPreviewButton then
+        syncHighlightPreviewButton()
+    end
 end
 
 local function AnchorPreviewMonitor(monitor)
@@ -87,6 +165,12 @@ local function RegisterPreviewAutoStop()
     previewListenersRegistered = true
     ns.Api.Combat.OnEnter(function()
         BossAlert:SetDebuffMonitorPreviewing(false)
+        StopRaidFrameHighlightPreview()
+    end)
+    ns.Api.Group.OnRosterChanged(function()
+        if not ns.Api.Group.IsInRaid() then
+            StopRaidFrameHighlightPreview()
+        end
     end)
     if ns.LayoutEditor and ns.LayoutEditor.OnEditingChanged then
         ns.LayoutEditor.OnEditingChanged(function(editing)
@@ -425,10 +509,195 @@ local function BuildContent(content)
     if mainPanel then
         mainPanel:HookScript("OnHide", function()
             BossAlert:SetDebuffMonitorPreviewing(false)
+            StopRaidFrameHighlightPreview()
         end)
     end
 
     debuffMonitor:SetContentHeight(monitorBody:GetHeight())
+
+    local raidFrameHighlight = FeatureSection.Create(body, {
+        title = L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT,
+        toggle = false,
+        divider = true,
+    })
+    local highlightBody =
+        Layout.Stack(raidFrameHighlight.content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
+
+    local borderRow = highlightBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local thicknessCell, insetCell = Layout.SplitRow(borderRow, Spacing.MEDIUM)
+    local thicknessLabel = Widgets.CreateLabel(thicknessCell, Fonts.BODY, L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_THICKNESS)
+    thicknessLabel:SetJustifyH("LEFT")
+    local thicknessSlider = Slider.Create(
+        thicknessCell,
+        BossAlert.RAID_FRAME_HIGHLIGHT_THICKNESS_MIN,
+        BossAlert.RAID_FRAME_HIGHLIGHT_THICKNESS_MAX,
+        BossAlert.RAID_FRAME_HIGHLIGHT_THICKNESS_STEP,
+        { suffix = L.PX_SUFFIX }
+    )
+    thicknessSlider:SetValue(BossAlert:GetRaidFrameHighlightThickness())
+    thicknessSlider:SetScript("OnValueChanged", function(_, rawValue)
+        BossAlert:SetRaidFrameHighlightThickness(rawValue)
+        thicknessSlider:SetValue(BossAlert:GetRaidFrameHighlightThickness())
+    end)
+    Layout.PlaceSlider(thicknessCell, thicknessLabel, thicknessSlider)
+
+    local insetLabel = Widgets.CreateLabel(insetCell, Fonts.BODY, L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_INSET)
+    insetLabel:SetJustifyH("LEFT")
+    local insetSlider = Slider.Create(
+        insetCell,
+        BossAlert.RAID_FRAME_HIGHLIGHT_INSET_MIN,
+        BossAlert.RAID_FRAME_HIGHLIGHT_INSET_MAX,
+        BossAlert.RAID_FRAME_HIGHLIGHT_INSET_STEP,
+        { suffix = L.PX_SUFFIX }
+    )
+    insetSlider:SetValue(BossAlert:GetRaidFrameHighlightInset())
+    insetSlider:SetScript("OnValueChanged", function(_, rawValue)
+        BossAlert:SetRaidFrameHighlightInset(rawValue)
+        insetSlider:SetValue(BossAlert:GetRaidFrameHighlightInset())
+    end)
+    Layout.PlaceSlider(insetCell, insetLabel, insetSlider)
+    if Widgets.AttachTooltip then
+        Widgets.AttachTooltip(insetSlider, "ANCHOR_TOP", function(tooltip)
+            tooltip:SetText(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_INSET_HINT)
+        end)
+    end
+
+    local sheenRow = highlightBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local shadowCell, cycleCell = Layout.SplitRow(sheenRow, Spacing.MEDIUM)
+    local shadowLabel = Widgets.CreateLabel(shadowCell, Fonts.BODY, L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA)
+    shadowLabel:SetJustifyH("LEFT")
+    local shadowSlider = Slider.Create(
+        shadowCell,
+        BossAlert.RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MIN,
+        BossAlert.RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MAX,
+        BossAlert.RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_STEP,
+        { percentage = true }
+    )
+    shadowSlider:SetValue(BossAlert:GetRaidFrameHighlightShadowAlpha())
+    shadowSlider:SetScript("OnValueChanged", function(_, rawValue)
+        BossAlert:SetRaidFrameHighlightShadowAlpha(rawValue)
+        shadowSlider:SetValue(BossAlert:GetRaidFrameHighlightShadowAlpha())
+    end)
+    Layout.PlaceSlider(shadowCell, shadowLabel, shadowSlider)
+
+    local cycleLabel = Widgets.CreateLabel(cycleCell, Fonts.BODY, L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_CYCLE_DURATION)
+    cycleLabel:SetJustifyH("LEFT")
+    local cycleSlider = Slider.Create(
+        cycleCell,
+        BossAlert.RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MIN,
+        BossAlert.RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MAX,
+        BossAlert.RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_STEP,
+        { suffix = L.SECONDS_SUFFIX }
+    )
+    cycleSlider:SetValue(BossAlert:GetRaidFrameHighlightCycleDuration())
+    cycleSlider:SetScript("OnValueChanged", function(_, rawValue)
+        BossAlert:SetRaidFrameHighlightCycleDuration(rawValue)
+        cycleSlider:SetValue(BossAlert:GetRaidFrameHighlightCycleDuration())
+    end)
+    Layout.PlaceSlider(cycleCell, cycleLabel, cycleSlider)
+
+    local optionsRow = highlightBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local cornerCell, rangeAlphaCell = Layout.SplitRow(optionsRow, Spacing.MEDIUM)
+    local cornerBox = Checkbox.Create(cornerCell)
+    cornerBox:SetChecked(BossAlert:IsRaidFrameHighlightCornerAccentsEnabled())
+    local cornerLabel = Widgets.CreateLabel(cornerCell, Fonts.BODY, L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_CORNER_ACCENTS)
+    cornerLabel:SetJustifyH("LEFT")
+    cornerLabel:SetWordWrap(false)
+    Layout.Row(cornerCell, { cornerBox, cornerLabel }, Spacing.SMALL)
+    cornerBox:SetHitRectInsets(0, -(cornerLabel:GetStringWidth() + Spacing.SMALL), 0, 0)
+    cornerBox:SetScript("OnClick", function(self)
+        BossAlert:SetRaidFrameHighlightCornerAccentsEnabled(self:GetChecked())
+        self:SetChecked(BossAlert:IsRaidFrameHighlightCornerAccentsEnabled())
+    end)
+
+    local rangeAlphaBox = Checkbox.Create(rangeAlphaCell)
+    rangeAlphaBox:SetChecked(BossAlert:IsRaidFrameHighlightIgnoreRangeAlphaEnabled())
+    local rangeAlphaLabel =
+        Widgets.CreateLabel(rangeAlphaCell, Fonts.BODY, L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_IGNORE_RANGE_ALPHA)
+    rangeAlphaLabel:SetJustifyH("LEFT")
+    rangeAlphaLabel:SetWordWrap(false)
+    Layout.Row(rangeAlphaCell, { rangeAlphaBox, rangeAlphaLabel }, Spacing.SMALL)
+    rangeAlphaBox:SetHitRectInsets(0, -(rangeAlphaLabel:GetStringWidth() + Spacing.SMALL), 0, 0)
+    rangeAlphaBox:SetScript("OnClick", function(self)
+        BossAlert:SetRaidFrameHighlightIgnoreRangeAlphaEnabled(self:GetChecked())
+        self:SetChecked(BossAlert:IsRaidFrameHighlightIgnoreRangeAlphaEnabled())
+    end)
+    if Widgets.AttachTooltip then
+        Widgets.AttachTooltip(rangeAlphaBox, "ANCHOR_TOP", function(tooltip)
+            tooltip:SetText(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_IGNORE_RANGE_ALPHA_HINT)
+        end)
+    end
+
+    local previewColorRow = highlightBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local previewColorLabel =
+        Widgets.CreateLabel(previewColorRow, Fonts.BODY, L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_COLOR)
+    previewColorLabel:SetJustifyH("LEFT")
+    local previewColorSwatch
+    previewColorSwatch = ColorSwatch.Create(
+        previewColorRow,
+        BossAlert:GetRaidFrameHighlightPreviewColor(),
+        function(color)
+            BossAlert:SetRaidFrameHighlightPreviewColor(color)
+            previewColorSwatch:SetColor(BossAlert:GetRaidFrameHighlightPreviewColor())
+        end
+    )
+    Layout.Row(previewColorRow, { previewColorLabel, previewColorSwatch }, Spacing.LARGE)
+
+    local highlightHeaderActions = CreateFrame("Frame", nil, raidFrameHighlight)
+    highlightHeaderActions:SetHeight(Sizes.CONTROL_HEIGHT)
+    local highlightResetButton = Widgets.CreateTextButton(highlightHeaderActions, L.COMMON_RESTORE_DEFAULTS, function()
+        BossAlert:ResetRaidFrameHighlightStyle()
+        thicknessSlider:SetValue(BossAlert:GetRaidFrameHighlightThickness())
+        insetSlider:SetValue(BossAlert:GetRaidFrameHighlightInset())
+        shadowSlider:SetValue(BossAlert:GetRaidFrameHighlightShadowAlpha())
+        cycleSlider:SetValue(BossAlert:GetRaidFrameHighlightCycleDuration())
+        cornerBox:SetChecked(BossAlert:IsRaidFrameHighlightCornerAccentsEnabled())
+        rangeAlphaBox:SetChecked(BossAlert:IsRaidFrameHighlightIgnoreRangeAlphaEnabled())
+        previewColorSwatch:SetColor(BossAlert:GetRaidFrameHighlightPreviewColor())
+    end)
+    local highlightPreviewButton = Widgets.CreateButton(highlightHeaderActions, L.COMMON_PREVIEW, function()
+        if raidFrameHighlightPreviewing then
+            StopRaidFrameHighlightPreview()
+        else
+            StartRaidFrameHighlightPreview()
+        end
+    end)
+    if Widgets.AttachTooltip then
+        Widgets.AttachTooltip(highlightPreviewButton, "ANCHOR_TOP", function(tooltip)
+            tooltip:SetText(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_TOOLTIP)
+        end)
+    end
+    local function SyncHighlightPreviewButton()
+        highlightPreviewButton:SetText(
+            raidFrameHighlightPreviewing and L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_STOP_PREVIEW or L.COMMON_PREVIEW
+        )
+        highlightPreviewButton:SetSize(
+            math.max(highlightPreviewButton:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),
+            Sizes.CONTROL_HEIGHT
+        )
+        highlightHeaderActions:SetWidth(
+            highlightPreviewButton:GetWidth() + Spacing.MEDIUM + highlightResetButton:GetWidth()
+        )
+    end
+    syncHighlightPreviewButton = SyncHighlightPreviewButton
+    function highlightHeaderActions:SetEnabled(enabled)
+        highlightPreviewButton:SetEnabled(enabled)
+        highlightResetButton:SetEnabled(enabled)
+    end
+    highlightResetButton:SetPoint("RIGHT", highlightHeaderActions, "RIGHT")
+    highlightPreviewButton:SetPoint("RIGHT", highlightResetButton, "LEFT", -Spacing.MEDIUM, 0)
+    raidFrameHighlight:SetHeaderAction(highlightHeaderActions)
+    SyncHighlightPreviewButton()
+
+    content:HookScript("OnShow", function()
+        if ns.RaidFrameHighlightManager and ns.RaidFrameHighlightManager.WarmUp then
+            ns.RaidFrameHighlightManager.WarmUp()
+        end
+    end)
+    content:HookScript("OnHide", StopRaidFrameHighlightPreview)
+    raidFrameHighlight:HookScript("OnHide", StopRaidFrameHighlightPreview)
+
+    raidFrameHighlight:SetContentHeight(highlightBody:GetHeight())
     return body:GetHeight()
 end
 
@@ -450,6 +719,10 @@ function BossAlert:OnDebuffMonitorPreviewChanged()
     SyncPreviewMonitor()
 end
 
+function BossAlert:OnRaidFrameHighlightStyleChanged()
+    ApplyRaidFrameHighlightStyle()
+end
+
 function BossAlert:OnEnable()
     ns.MainPanel:RegisterSection({
         id = "boss_alert",
@@ -460,5 +733,14 @@ function BossAlert:OnEnable()
     RegisterPreviewAutoStop()
     ApplyCalloutAppearance()
     ApplyDebuffMonitorAppearance()
+    if ns.RaidFrameHighlightManager then
+        ns.RaidFrameHighlightManager.SetStyleProvider(function()
+            return BossAlert:GetRaidFrameHighlightStyle()
+        end)
+        if ns.RaidFrameHighlightManager.WarmUp then
+            ns.RaidFrameHighlightManager.WarmUp()
+        end
+        ApplyRaidFrameHighlightStyle()
+    end
     self:ListenForCalloutTts()
 end

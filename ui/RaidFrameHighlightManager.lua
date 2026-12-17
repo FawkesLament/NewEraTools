@@ -45,6 +45,7 @@ local baseStyle = nil
 local styleProvider = nil
 local initialized = false
 local lgfRegistered = false
+local warmedUp = false
 local reconcilePending = false
 local callbackOwner = {}
 
@@ -413,6 +414,25 @@ local function EnsureInitialized()
     initialized = true
     Group.OnRosterChanged(ScheduleRosterReconcile)
     Instance.OnEnteringWorld(ScheduleRosterReconcile)
+end
+
+---Warms up LibGetFrame-1.0's frame cache and callbacks ahead of the first highlight or preview.
+function RaidFrameHighlightManager.WarmUp()
+    EnsureInitialized()
+    local lgf = GetLibGetFrame()
+    if not lgf then
+        return
+    end
+    if not warmedUp then
+        warmedUp = true
+        if type(lgf.GetUnitFrame) == "function" then
+            lgf.GetUnitFrame("player", LGF_OPTIONS)
+        end
+        return
+    end
+    if type(lgf.ScanForUnitFrames) == "function" then
+        lgf.ScanForUnitFrames()
+    end
 end
 
 ---Returns the visible raid/party frame matching `unit` via LibGetFrame-1.0, or nil if unavailable.

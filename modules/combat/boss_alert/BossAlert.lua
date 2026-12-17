@@ -48,6 +48,25 @@ local DEBUFF_MONITOR_BAR_OPACITY_MIN = 0
 local DEBUFF_MONITOR_BAR_OPACITY_MAX = 1
 local DEBUFF_MONITOR_BAR_OPACITY_STEP = 0.01
 
+local RAID_FRAME_HIGHLIGHT_THICKNESS_DEFAULT = 2
+local RAID_FRAME_HIGHLIGHT_THICKNESS_MIN = 1
+local RAID_FRAME_HIGHLIGHT_THICKNESS_MAX = 5
+local RAID_FRAME_HIGHLIGHT_THICKNESS_STEP = 1
+local RAID_FRAME_HIGHLIGHT_INSET_DEFAULT = 0
+local RAID_FRAME_HIGHLIGHT_INSET_MIN = -4
+local RAID_FRAME_HIGHLIGHT_INSET_MAX = 4
+local RAID_FRAME_HIGHLIGHT_INSET_STEP = 1
+local RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_DEFAULT = 0.60
+local RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MIN = 0
+local RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MAX = 0.85
+local RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_STEP = 0.05
+local RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_DEFAULT = 2.2
+local RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MIN = 1.2
+local RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MAX = 4.0
+local RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_STEP = 0.1
+local RAID_FRAME_HIGHLIGHT_CORNER_ACCENTS_DEFAULT = false
+local RAID_FRAME_HIGHLIGHT_IGNORE_RANGE_ALPHA_DEFAULT = true
+
 local function CalloutStyle()
     return Theme.FontStyles[Theme.Fonts.CALLOUT]
 end
@@ -55,6 +74,26 @@ end
 local function DefaultCalloutAlertFontColor()
     local color = CalloutStyle().color
     return { r = color.r, g = color.g, b = color.b }
+end
+
+---@return RgbColor
+local function DefaultRaidFrameHighlightPreviewColor()
+    return { r = 1, g = 0.84, b = 0 }
+end
+
+---Accepts either `{ r, g, b }` or `{ [1], [2], [3] }` RGB tables and clamps channels to 0–1.
+---@param color any
+---@return RgbColor|nil
+local function NormalizeHighlightColor(color)
+    if
+        type(color) == "table"
+        and type(color[1]) == "number"
+        and type(color[2]) == "number"
+        and type(color[3]) == "number"
+    then
+        return Color.Normalize({ r = color[1], g = color[2], b = color[3] })
+    end
+    return Color.Normalize(color)
 end
 
 ---@return number
@@ -111,14 +150,39 @@ local function NewDebuffMonitorSettings()
     }
 end
 
+---@class BossAlertRaidFrameHighlight
+---@field thickness number
+---@field inset number
+---@field shadowAlpha number
+---@field cycleDuration number
+---@field cornerAccents boolean
+---@field ignoreRangeAlpha boolean
+---@field previewColor RgbColor
+
+---A fresh raid-frame highlight style record, including a new color table, on every call.
+---@return BossAlertRaidFrameHighlight
+local function NewRaidFrameHighlightSettings()
+    return {
+        thickness = RAID_FRAME_HIGHLIGHT_THICKNESS_DEFAULT,
+        inset = RAID_FRAME_HIGHLIGHT_INSET_DEFAULT,
+        shadowAlpha = RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_DEFAULT,
+        cycleDuration = RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_DEFAULT,
+        cornerAccents = RAID_FRAME_HIGHLIGHT_CORNER_ACCENTS_DEFAULT,
+        ignoreRangeAlpha = RAID_FRAME_HIGHLIGHT_IGNORE_RANGE_ALPHA_DEFAULT,
+        previewColor = DefaultRaidFrameHighlightPreviewColor(),
+    }
+end
+
 ---@class BossAlert: Module
 ---@field OnCalloutAppearanceChanged fun(self: BossAlert)|nil  Defined by the UI file; called when callout look settings change.
 ---@field OnDebuffMonitorAppearanceChanged fun(self: BossAlert)|nil  Defined by the UI file; called when global DebuffMonitor settings change.
 ---@field OnDebuffMonitorPreviewChanged fun(self: BossAlert)|nil  Defined by the UI file; called when DebuffMonitor preview toggles.
+---@field OnRaidFrameHighlightStyleChanged fun(self: BossAlert)|nil  Defined by the UI file; called when raid frame highlight settings change.
 local BossAlert = ns.Modules.New("BossAlert", {
     defaults = {
         callout = NewCalloutSettings(),
         debuffMonitor = NewDebuffMonitorSettings(),
+        raidFrameHighlight = NewRaidFrameHighlightSettings(),
     },
 })
 
@@ -164,6 +228,25 @@ BossAlert.DEBUFF_MONITOR_BAR_OPACITY_MIN = DEBUFF_MONITOR_BAR_OPACITY_MIN
 BossAlert.DEBUFF_MONITOR_BAR_OPACITY_MAX = DEBUFF_MONITOR_BAR_OPACITY_MAX
 BossAlert.DEBUFF_MONITOR_BAR_OPACITY_STEP = DEBUFF_MONITOR_BAR_OPACITY_STEP
 
+BossAlert.RAID_FRAME_HIGHLIGHT_THICKNESS_DEFAULT = RAID_FRAME_HIGHLIGHT_THICKNESS_DEFAULT
+BossAlert.RAID_FRAME_HIGHLIGHT_THICKNESS_MIN = RAID_FRAME_HIGHLIGHT_THICKNESS_MIN
+BossAlert.RAID_FRAME_HIGHLIGHT_THICKNESS_MAX = RAID_FRAME_HIGHLIGHT_THICKNESS_MAX
+BossAlert.RAID_FRAME_HIGHLIGHT_THICKNESS_STEP = RAID_FRAME_HIGHLIGHT_THICKNESS_STEP
+BossAlert.RAID_FRAME_HIGHLIGHT_INSET_DEFAULT = RAID_FRAME_HIGHLIGHT_INSET_DEFAULT
+BossAlert.RAID_FRAME_HIGHLIGHT_INSET_MIN = RAID_FRAME_HIGHLIGHT_INSET_MIN
+BossAlert.RAID_FRAME_HIGHLIGHT_INSET_MAX = RAID_FRAME_HIGHLIGHT_INSET_MAX
+BossAlert.RAID_FRAME_HIGHLIGHT_INSET_STEP = RAID_FRAME_HIGHLIGHT_INSET_STEP
+BossAlert.RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_DEFAULT = RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_DEFAULT
+BossAlert.RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MIN = RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MIN
+BossAlert.RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MAX = RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MAX
+BossAlert.RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_STEP = RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_STEP
+BossAlert.RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_DEFAULT = RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_DEFAULT
+BossAlert.RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MIN = RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MIN
+BossAlert.RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MAX = RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MAX
+BossAlert.RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_STEP = RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_STEP
+BossAlert.RAID_FRAME_HIGHLIGHT_CORNER_ACCENTS_DEFAULT = RAID_FRAME_HIGHLIGHT_CORNER_ACCENTS_DEFAULT
+BossAlert.RAID_FRAME_HIGHLIGHT_IGNORE_RANGE_ALPHA_DEFAULT = RAID_FRAME_HIGHLIGHT_IGNORE_RANGE_ALPHA_DEFAULT
+
 local function NotifyCalloutAppearanceChanged()
     if BossAlert.OnCalloutAppearanceChanged then
         BossAlert:OnCalloutAppearanceChanged()
@@ -173,6 +256,12 @@ end
 local function NotifyDebuffMonitorAppearanceChanged()
     if BossAlert.OnDebuffMonitorAppearanceChanged then
         BossAlert:OnDebuffMonitorAppearanceChanged()
+    end
+end
+
+local function NotifyRaidFrameHighlightStyleChanged()
+    if BossAlert.OnRaidFrameHighlightStyleChanged then
+        BossAlert:OnRaidFrameHighlightStyleChanged()
     end
 end
 
@@ -205,6 +294,16 @@ local function DebuffMonitorSettings(self)
     if type(settings) ~= "table" then
         settings = NewDebuffMonitorSettings()
         self.db.debuffMonitor = settings
+    end
+    return settings
+end
+
+---@return BossAlertRaidFrameHighlight
+local function RaidFrameHighlightSettings(self)
+    local settings = self.db.raidFrameHighlight
+    if type(settings) ~= "table" then
+        settings = NewRaidFrameHighlightSettings()
+        self.db.raidFrameHighlight = settings
     end
     return settings
 end
@@ -711,6 +810,242 @@ local function SanitizeDebuffMonitor(settings)
     )
 end
 
+---@param settings BossAlertRaidFrameHighlight
+local function SanitizeRaidFrameHighlight(settings)
+    settings.thickness = Util.Snap(
+        tonumber(settings.thickness) or RAID_FRAME_HIGHLIGHT_THICKNESS_DEFAULT,
+        RAID_FRAME_HIGHLIGHT_THICKNESS_MIN,
+        RAID_FRAME_HIGHLIGHT_THICKNESS_MAX,
+        RAID_FRAME_HIGHLIGHT_THICKNESS_STEP
+    )
+    settings.inset = Util.Snap(
+        tonumber(settings.inset) or RAID_FRAME_HIGHLIGHT_INSET_DEFAULT,
+        RAID_FRAME_HIGHLIGHT_INSET_MIN,
+        RAID_FRAME_HIGHLIGHT_INSET_MAX,
+        RAID_FRAME_HIGHLIGHT_INSET_STEP
+    )
+    settings.shadowAlpha = Util.Snap(
+        tonumber(settings.shadowAlpha) or RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_DEFAULT,
+        RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MIN,
+        RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MAX,
+        RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_STEP
+    )
+    settings.cycleDuration = Util.Snap(
+        tonumber(settings.cycleDuration) or RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_DEFAULT,
+        RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MIN,
+        RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MAX,
+        RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_STEP
+    )
+    if type(settings.cornerAccents) ~= "boolean" then
+        settings.cornerAccents = RAID_FRAME_HIGHLIGHT_CORNER_ACCENTS_DEFAULT
+    end
+    if type(settings.ignoreRangeAlpha) ~= "boolean" then
+        settings.ignoreRangeAlpha = RAID_FRAME_HIGHLIGHT_IGNORE_RANGE_ALPHA_DEFAULT
+    end
+    local previewColor = NormalizeHighlightColor(settings.previewColor) or DefaultRaidFrameHighlightPreviewColor()
+    settings.previewColor = { r = previewColor.r, g = previewColor.g, b = previewColor.b }
+end
+
+---@return number
+function BossAlert:GetRaidFrameHighlightThickness()
+    return Util.Snap(
+        tonumber(RaidFrameHighlightSettings(self).thickness) or RAID_FRAME_HIGHLIGHT_THICKNESS_DEFAULT,
+        RAID_FRAME_HIGHLIGHT_THICKNESS_MIN,
+        RAID_FRAME_HIGHLIGHT_THICKNESS_MAX,
+        RAID_FRAME_HIGHLIGHT_THICKNESS_STEP
+    )
+end
+
+---@param thickness number
+function BossAlert:SetRaidFrameHighlightThickness(thickness)
+    assert(type(thickness) == "number", "Bad raid frame highlight thickness")
+    thickness = Util.Snap(
+        thickness,
+        RAID_FRAME_HIGHLIGHT_THICKNESS_MIN,
+        RAID_FRAME_HIGHLIGHT_THICKNESS_MAX,
+        RAID_FRAME_HIGHLIGHT_THICKNESS_STEP
+    )
+    local settings = RaidFrameHighlightSettings(self)
+    if settings.thickness == thickness then
+        return
+    end
+    settings.thickness = thickness
+    NotifyRaidFrameHighlightStyleChanged()
+end
+
+---@return number
+function BossAlert:GetRaidFrameHighlightInset()
+    return Util.Snap(
+        tonumber(RaidFrameHighlightSettings(self).inset) or RAID_FRAME_HIGHLIGHT_INSET_DEFAULT,
+        RAID_FRAME_HIGHLIGHT_INSET_MIN,
+        RAID_FRAME_HIGHLIGHT_INSET_MAX,
+        RAID_FRAME_HIGHLIGHT_INSET_STEP
+    )
+end
+
+---@param inset number
+function BossAlert:SetRaidFrameHighlightInset(inset)
+    assert(type(inset) == "number", "Bad raid frame highlight inset")
+    inset = Util.Snap(
+        inset,
+        RAID_FRAME_HIGHLIGHT_INSET_MIN,
+        RAID_FRAME_HIGHLIGHT_INSET_MAX,
+        RAID_FRAME_HIGHLIGHT_INSET_STEP
+    )
+    local settings = RaidFrameHighlightSettings(self)
+    if settings.inset == inset then
+        return
+    end
+    settings.inset = inset
+    NotifyRaidFrameHighlightStyleChanged()
+end
+
+---@return number
+function BossAlert:GetRaidFrameHighlightShadowAlpha()
+    return Util.Snap(
+        tonumber(RaidFrameHighlightSettings(self).shadowAlpha) or RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_DEFAULT,
+        RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MIN,
+        RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MAX,
+        RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_STEP
+    )
+end
+
+---@param alpha number
+function BossAlert:SetRaidFrameHighlightShadowAlpha(alpha)
+    assert(type(alpha) == "number", "Bad raid frame highlight shadow alpha")
+    alpha = Util.Snap(
+        alpha,
+        RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MIN,
+        RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_MAX,
+        RAID_FRAME_HIGHLIGHT_SHADOW_ALPHA_STEP
+    )
+    local settings = RaidFrameHighlightSettings(self)
+    if settings.shadowAlpha == alpha then
+        return
+    end
+    settings.shadowAlpha = alpha
+    NotifyRaidFrameHighlightStyleChanged()
+end
+
+---@return number
+function BossAlert:GetRaidFrameHighlightCycleDuration()
+    return Util.Snap(
+        tonumber(RaidFrameHighlightSettings(self).cycleDuration) or RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_DEFAULT,
+        RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MIN,
+        RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MAX,
+        RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_STEP
+    )
+end
+
+---@param duration number
+function BossAlert:SetRaidFrameHighlightCycleDuration(duration)
+    assert(type(duration) == "number", "Bad raid frame highlight cycle duration")
+    duration = Util.Snap(
+        duration,
+        RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MIN,
+        RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_MAX,
+        RAID_FRAME_HIGHLIGHT_CYCLE_DURATION_STEP
+    )
+    local settings = RaidFrameHighlightSettings(self)
+    if settings.cycleDuration == duration then
+        return
+    end
+    settings.cycleDuration = duration
+    NotifyRaidFrameHighlightStyleChanged()
+end
+
+---@return boolean
+function BossAlert:IsRaidFrameHighlightCornerAccentsEnabled()
+    return RaidFrameHighlightSettings(self).cornerAccents == true
+end
+
+---@param enabled boolean
+function BossAlert:SetRaidFrameHighlightCornerAccentsEnabled(enabled)
+    enabled = enabled == true
+    local settings = RaidFrameHighlightSettings(self)
+    if settings.cornerAccents == enabled then
+        return
+    end
+    settings.cornerAccents = enabled
+    NotifyRaidFrameHighlightStyleChanged()
+end
+
+---@return boolean
+function BossAlert:IsRaidFrameHighlightIgnoreRangeAlphaEnabled()
+    local value = RaidFrameHighlightSettings(self).ignoreRangeAlpha
+    if type(value) ~= "boolean" then
+        return RAID_FRAME_HIGHLIGHT_IGNORE_RANGE_ALPHA_DEFAULT
+    end
+    return value
+end
+
+---@param enabled boolean
+function BossAlert:SetRaidFrameHighlightIgnoreRangeAlphaEnabled(enabled)
+    enabled = enabled == true
+    local settings = RaidFrameHighlightSettings(self)
+    if settings.ignoreRangeAlpha == enabled then
+        return
+    end
+    settings.ignoreRangeAlpha = enabled
+    NotifyRaidFrameHighlightStyleChanged()
+end
+
+---@return RgbColor
+function BossAlert:GetRaidFrameHighlightPreviewColor()
+    return NormalizeHighlightColor(RaidFrameHighlightSettings(self).previewColor)
+        or DefaultRaidFrameHighlightPreviewColor()
+end
+
+---@param color RgbColor|number[]
+function BossAlert:SetRaidFrameHighlightPreviewColor(color)
+    local next = NormalizeHighlightColor(color)
+    assert(next ~= nil, "Bad raid frame highlight preview color")
+    local settings = RaidFrameHighlightSettings(self)
+    local saved = settings.previewColor
+    if type(saved) ~= "table" or saved.r == nil or saved.g == nil or saved.b == nil then
+        settings.previewColor = { r = next.r, g = next.g, b = next.b }
+        NotifyRaidFrameHighlightStyleChanged()
+        return
+    end
+    if Color.Equal(saved, next) then
+        return
+    end
+    Color.Copy(saved, next)
+    NotifyRaidFrameHighlightStyleChanged()
+end
+
+function BossAlert:ResetRaidFrameHighlightStyle()
+    local settings = RaidFrameHighlightSettings(self)
+    local defaults = NewRaidFrameHighlightSettings()
+    settings.thickness = defaults.thickness
+    settings.inset = defaults.inset
+    settings.shadowAlpha = defaults.shadowAlpha
+    settings.cycleDuration = defaults.cycleDuration
+    settings.cornerAccents = defaults.cornerAccents
+    settings.ignoreRangeAlpha = defaults.ignoreRangeAlpha
+    if type(settings.previewColor) ~= "table" then
+        settings.previewColor = defaults.previewColor
+    else
+        Color.Copy(settings.previewColor, defaults.previewColor)
+    end
+    NotifyRaidFrameHighlightStyleChanged()
+end
+
+---Resolved base style for RaidFrameHighlightManager.SetStyleProvider.
+---@return RaidFrameHighlightStyle
+function BossAlert:GetRaidFrameHighlightStyle()
+    local color = self:GetRaidFrameHighlightPreviewColor()
+    return {
+        color = { r = color.r, g = color.g, b = color.b },
+        thickness = self:GetRaidFrameHighlightThickness(),
+        inset = self:GetRaidFrameHighlightInset(),
+        shadowAlpha = self:GetRaidFrameHighlightShadowAlpha(),
+        cycleDuration = self:GetRaidFrameHighlightCycleDuration(),
+        cornerAccents = self:IsRaidFrameHighlightCornerAccentsEnabled(),
+        ignoreRangeAlpha = self:IsRaidFrameHighlightIgnoreRangeAlphaEnabled(),
+    }
+end
+
 function BossAlert:OnInit()
     local settings = CalloutSettings(self)
     settings.scale = Util.Snap(tonumber(settings.scale) or 1, CALLOUT_SCALE_MIN, CALLOUT_SCALE_MAX, CALLOUT_SCALE_STEP)
@@ -726,4 +1061,5 @@ function BossAlert:OnInit()
     SanitizeCalloutAlertFontColor(settings)
     settings.tts = settings.tts == true
     SanitizeDebuffMonitor(DebuffMonitorSettings(self))
+    SanitizeRaidFrameHighlight(RaidFrameHighlightSettings(self))
 end
