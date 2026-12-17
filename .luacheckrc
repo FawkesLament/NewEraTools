@@ -12,6 +12,7 @@ local WIDGET_API = {
     "CreateFrame",
     "GameTooltip",
     "GetCursorPosition",
+    "GetPhysicalScreenSize",
     "Minimap",
     "ScrollUtil",
     "STANDARD_TEXT_FONT",

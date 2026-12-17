@@ -34,6 +34,7 @@
     <Script file="LayoutCoordinateInspector.lua"/>
     <Script file="LayoutEditor.lua"/>
     <Script file="NameplateAssignmentBadge.lua"/>
+    <Script file="RaidFrameHighlight.lua"/>
     <Script file="MainPanel.lua"/>
     <Script file="BossPanelHeader.lua"/>
     <Script file="MinimapButton.lua"/>
