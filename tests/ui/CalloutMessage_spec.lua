@@ -867,6 +867,20 @@ describe("CalloutMessage", function()
             assert.is_true(container.shown)
         end)
 
+        it("uses custom sortMethod and sortDirection when provided on the slot", function()
+            local frame = NewCallout()
+            frame:RegisterAuraSlot({
+                key = "purge",
+                candidateFilters = SpellFilters(123456),
+                message = "Spread",
+                sortMethod = Aura.SORT_METHOD.DEFAULT,
+                sortDirection = Aura.SORT_DIRECTION.NORMAL,
+            })
+            local slot = createdContainers[1].slots.purge
+            assert.equals("Default", slot.options.sortMethod)
+            assert.equals("Normal", slot.options.sortDirection)
+        end)
+
         it("sizes aura chrome from the known callout string, not FontString metrics", function()
             local innerCreate = ns.Widgets.CreateLabel
             ns.Widgets.CreateLabel = function()

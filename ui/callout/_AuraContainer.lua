@@ -18,15 +18,20 @@ local function AuraApi()
     return ns.Api and ns.Api.Aura or nil
 end
 
+---@param sortMethod AuraSortMethod|nil
+---@param sortDirection AuraSortDirection|nil
 ---@return unknown|nil sortMethod
 ---@return unknown|nil sortDirection
-local function GetSortOptions()
+local function GetSortOptions(sortMethod, sortDirection)
     local aura = AuraApi()
-    if aura and type(aura.GetExpirationSort) == "function" then
-        local ok, method, direction = pcall(aura.GetExpirationSort)
-        if ok then
-            return method, direction
-        end
+    if not aura or type(aura.ResolveSort) ~= "function" then
+        return nil, nil
+    end
+    local methodKey = sortMethod or (aura.SORT_METHOD and aura.SORT_METHOD.EXPIRATION) or "Expiration"
+    local directionKey = sortDirection or (aura.SORT_DIRECTION and aura.SORT_DIRECTION.NORMAL) or "Normal"
+    local ok, method, direction = pcall(aura.ResolveSort, methodKey, directionKey)
+    if ok then
+        return method, direction
     end
     return nil, nil
 end
@@ -171,7 +176,7 @@ local function ApplySlotToContainer(
     local slotHeight = defaultHeight
 
     if applied == nil then
-        local sortMethod, sortDirection = GetSortOptions()
+        local sortMethod, sortDirection = GetSortOptions(slot.sortMethod, slot.sortDirection)
         if useGroups then
             local ok = pcall(function()
                 target:AddAuraGroup(slot.key, slot.filter, {

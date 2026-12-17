@@ -92,6 +92,8 @@ local function SyncCalloutBinding()
                 message = L.ULATEK_P3_SERPENTS_BITE_VOLATILE_PURGE_CALLOUT,
                 appendTimer = true,
                 visible = IsVolatilePurgeVisible(),
+                sortMethod = Aura.SORT_METHOD.DEFAULT,
+                sortDirection = Aura.SORT_DIRECTION.NORMAL,
             })
         end
     elseif type(callout.UnregisterAuraSlot) == "function" then

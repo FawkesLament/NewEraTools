@@ -55,41 +55,42 @@ local P3_SOAK_PLATFORM_4 = "p3SoakPlatform4"
 local PAD_WAVE = "wave"
 local PAD_BOSS = "boss"
 local PAD_MARKERS = "markers"
--- Mythic P2 warden-pull hit; 5s lead. Heroic has no hits.
-local P2_PULL_WARDEN_AT = 3 * 60 + 15
+-- Mythic P2 warden-pull hit (3:15); 5s lead. Heroic has no hits.
+local P2_PULL_WARDEN_AT = 195
 local P2_PULL_WARDEN_LEAD = 5
--- Mythic P2 pull-line hit; 8s lead. Heroic has no hits.
-local P2_PULL_LINE_AT = 3 * 60 + 33
+-- Mythic P2 pull-line hit (3:33); 8s lead. Heroic has no hits.
+local P2_PULL_LINE_AT = 213
 local P2_PULL_LINE_LEAD = 8
 -- Mythic P2 big-eggs pickup (4:01 -> 4:16) and deposit (4:16 -> 4:32). Heroic has no hits.
-local P2_BIG_EGGS_PICKUP_AT = 4 * 60 + 16
+local P2_BIG_EGGS_PICKUP_AT = 256
 local P2_BIG_EGGS_PICKUP_LEAD = 15
-local P2_BIG_EGGS_DEPOSIT_AT = 4 * 60 + 32
+local P2_BIG_EGGS_DEPOSIT_AT = 272
 local P2_BIG_EGGS_DEPOSIT_LEAD = P2_BIG_EGGS_DEPOSIT_AT - P2_BIG_EGGS_PICKUP_AT
--- Damage-amp prepare hits; actual damage amp is this many seconds later.
-local DAMAGE_AMP_PREPARE_HEROIC_HITS = { 2 * 60 + 15.5, 4 * 60 + 44.5, 9 * 60 + 33.6 }
-local DAMAGE_AMP_PREPARE_MYTHIC_HITS = { 2 * 60 + 25.5, 4 * 60 + 54.5, 9 * 60 + 43.7 }
+-- Damage-amp prepare hits (Heroic: 2:15.5, 4:44.5, 9:33.6; Mythic: 2:25.5, 4:54.5, 9:43.7);
+-- actual damage amp is DAMAGE_AMP_LEAD seconds later.
+local DAMAGE_AMP_PREPARE_HEROIC_HITS = { 135.5, 284.5, 573.6 }
+local DAMAGE_AMP_PREPARE_MYTHIC_HITS = { 145.5, 294.5, 583.7 }
 local DAMAGE_AMP_PREPARE_LEAD = 5
 local DAMAGE_AMP_LEAD = 20
 -- Potion-prepare hits (Heroic 2:05.5 -> 2:15.5, Mythic 4:39.5 -> 4:44.5).
-local POTION_PREPARE_HEROIC_AT = 2 * 60 + 15.5
+local POTION_PREPARE_HEROIC_AT = 135.5
 local POTION_PREPARE_HEROIC_LEAD = 10
-local POTION_PREPARE_MYTHIC_AT = 4 * 60 + 44.5
+local POTION_PREPARE_MYTHIC_AT = 284.5
 local POTION_PREPARE_MYTHIC_LEAD = 5
 -- Bloodlust-prepare hit (Heroic 1:50.5 -> 1:55.5); 5s lead. Mythic merges Bloodlust into potionPrepare.
-local BLOODLUST_HEROIC_AT = 1 * 60 + 55.5
+local BLOODLUST_HEROIC_AT = 115.5
 local BLOODLUST_LEAD = 5
 -- Mythic P3 destroy-platform hits (7:20.2, 8:11.1, 9:12.1); 8s lead. Heroic has no hits.
-local P3_DESTROY_PLATFORM_MYTHIC_HITS = { 7 * 60 + 20.2, 8 * 60 + 11.1, 9 * 60 + 12.1 }
+local P3_DESTROY_PLATFORM_MYTHIC_HITS = { 440.2, 491.1, 552.1 }
 local P3_DESTROY_PLATFORM_LEAD = 8
 -- Mythic P3 platform soak hits (Platform 1: 6:42.1, Platform 2: 7:46.2, Platform 4: 9:30.1); 10s lead. Heroic has no hits.
-local P3_SOAK_PLATFORM_1_AT = 6 * 60 + 42.1
-local P3_SOAK_PLATFORM_2_AT = 7 * 60 + 46.2
-local P3_SOAK_PLATFORM_4_AT = 9 * 60 + 30.1
+local P3_SOAK_PLATFORM_1_AT = 402.1
+local P3_SOAK_PLATFORM_2_AT = 466.2
+local P3_SOAK_PLATFORM_4_AT = 570.1
 local P3_SOAK_PLATFORM_LEAD = 10
--- Pull-elapsed seconds when the tail locator stops tracking the boss tail.
-local TAIL_LOCATOR_MYTHIC_DURATION = 2 * 60 + 23
-local TAIL_LOCATOR_HEROIC_DURATION = 2 * 60 + 13
+-- Pull-elapsed seconds when the tail locator stops tracking the boss tail (Mythic 2:23, Heroic 2:13).
+local TAIL_LOCATOR_MYTHIC_DURATION = 143
+local TAIL_LOCATOR_HEROIC_DURATION = 133
 
 ---@param hits number[]
 ---@param delta number
@@ -157,21 +158,40 @@ local tailLocatorDurations = {
     [Instance.DIFFICULTY_MYTHIC_RAID] = TAIL_LOCATOR_MYTHIC_DURATION,
 }
 
--- P3 Serpent's Bite follow-up Volatile Purge aura callout windows, from ENCOUNTER_START.
----@type UlatekVolatilePurgeWindow[]
-local MYTHIC_VOLATILE_PURGE_CALLOUT_WINDOWS = {
-    { openAt = 410, closeAt = 430 },
-    { openAt = 475, closeAt = 495 },
-    { openAt = 578, closeAt = 598 },
-}
+-- P3 Serpent's Bite debuff activation times (from ENCOUNTER_START).
+-- Debuff must be soaked within 0..15s, applying a 5s Volatile Purge debuff;
+-- each callout window covers [anchor - 2s, anchor + 23s] with tolerance on both ends.
+local VOLATILE_PURGE_WINDOW_BEFORE = 2
+local VOLATILE_PURGE_WINDOW_AFTER = 23
+
+---@param anchors number[]
+---@return UlatekVolatilePurgeWindow[]
+local function VolatilePurgeWindows(anchors)
+    local windows = {}
+    for index = 1, #anchors do
+        local anchor = anchors[index]
+        windows[index] = {
+            openAt = anchor - VOLATILE_PURGE_WINDOW_BEFORE,
+            closeAt = anchor + VOLATILE_PURGE_WINDOW_AFTER,
+        }
+    end
+    return windows
+end
 
 ---@type UlatekVolatilePurgeWindow[]
-local HEROIC_VOLATILE_PURGE_CALLOUT_WINDOWS = {
-    { openAt = 394, closeAt = 414 },
-    { openAt = 465, closeAt = 485 },
-    { openAt = 505, closeAt = 525 },
-    { openAt = 562, closeAt = 582 },
-}
+local MYTHIC_VOLATILE_PURGE_CALLOUT_WINDOWS = VolatilePurgeWindows({
+    402.6, -- 6:42.6
+    466.6, -- 7:46.6
+    570.6, -- 9:30.6
+})
+
+---@type UlatekVolatilePurgeWindow[]
+local HEROIC_VOLATILE_PURGE_CALLOUT_WINDOWS = VolatilePurgeWindows({
+    392.7, -- 6:32.7
+    463.6, -- 7:43.6
+    500.7, -- 8:20.7
+    560.7, -- 9:20.7
+})
 
 ---@type table<integer, UlatekVolatilePurgeWindow[]>
 local volatilePurgeCalloutWindows = {
@@ -198,7 +218,7 @@ local Timeline = {
     -- Preview plays the pad click windows this many times faster than a real pull.
     PAD_TEST_RATE = 3,
     -- Pad-test clock time when preview stops (11:00 of pull-elapsed time).
-    PAD_TEST_DURATION = 11 * 60,
+    PAD_TEST_DURATION = 660,
     -- Extra seconds after a pad window closes to accept yell / raid-warning signals.
     PAD_SIGNAL_GRACE = 3,
     P2_GATEWAY = "p2Gateway",
@@ -246,7 +266,7 @@ local Timeline = {
     P3_SOAK_PLATFORM_LEAD = P3_SOAK_PLATFORM_LEAD,
     P25_SOAK = "p25Soak",
     -- Pull-elapsed seconds when the pre-signal P2.5 soak prepare reminder activates (5:20).
-    P25_SOAK_PREPARE_AT = 5 * 60 + 20,
+    P25_SOAK_PREPARE_AT = 320,
     -- Pre-signal staging corner per soak group (A: upper-left, B: lower-right, C: lower-left).
     P25_SOAK_PREPARE_CORNERS = {
         A = 4,

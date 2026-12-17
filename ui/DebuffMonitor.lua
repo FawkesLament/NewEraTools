@@ -537,7 +537,7 @@ local function CanCreateContainer(config)
     if config.displayMode == DebuffMonitor.DISPLAY_DURATION then
         return Aura.IsSupported and Aura.IsSupported()
     end
-    if Aura.HasExpirationOnlyReverseSort and Aura.HasExpirationOnlyReverseSort() then
+    if Aura.HasSort and Aura.HasSort(Aura.SORT_METHOD.EXPIRATION_ONLY, Aura.SORT_DIRECTION.REVERSE) then
         return true
     end
     return Aura.IsSupported and Aura.IsSupported()
@@ -548,16 +548,16 @@ end
 ---@return unknown|nil
 local function SortPair(config)
     local Aura = ns.Api.Aura
-    if config.displayMode == DebuffMonitor.DISPLAY_DURATION and Aura.GetExpirationSort then
-        return Aura.GetExpirationSort()
+    if not Aura or type(Aura.ResolveSort) ~= "function" then
+        return nil, nil
     end
-    if Aura.HasExpirationOnlyReverseSort and Aura.HasExpirationOnlyReverseSort() then
-        return Aura.GetExpirationOnlyReverseSort()
+    if config.displayMode == DebuffMonitor.DISPLAY_DURATION then
+        return Aura.ResolveSort(Aura.SORT_METHOD.EXPIRATION, Aura.SORT_DIRECTION.NORMAL)
     end
-    if Aura.GetExpirationSort then
-        return Aura.GetExpirationSort()
+    if Aura.HasSort and Aura.HasSort(Aura.SORT_METHOD.EXPIRATION_ONLY, Aura.SORT_DIRECTION.REVERSE) then
+        return Aura.ResolveSort(Aura.SORT_METHOD.EXPIRATION_ONLY, Aura.SORT_DIRECTION.REVERSE)
     end
-    return nil, nil
+    return Aura.ResolveSort(Aura.SORT_METHOD.EXPIRATION, Aura.SORT_DIRECTION.NORMAL)
 end
 
 ---@param config DebuffMonitorConfig

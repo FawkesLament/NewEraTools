@@ -31,6 +31,8 @@ local CLIP_WIDTH = 1600
 ---@field showIcon boolean|nil
 ---@field showStacks boolean|nil -- Defaults to false; when true, shows the engine-managed stack count to the left of the message
 ---@field visible boolean|nil -- When boolean, gives the slot its own unprotected host + AuraContainer so SetSlotVisible can toggle visibility in combat
+---@field sortMethod AuraSortMethod|nil -- Defaults to `ns.Api.Aura.SORT_METHOD.EXPIRATION`
+---@field sortDirection AuraSortDirection|nil -- Defaults to `ns.Api.Aura.SORT_DIRECTION.NORMAL`
 
 ---@class CalloutMessageAuraTrackOptions
 ---@field parent Frame|nil
@@ -68,6 +70,14 @@ local function NormalizeSlot(slot)
     assert(type(slot.candidateFilters) == "table", "CalloutMessage aura slot requires a candidateFilters table")
     assert(type(slot.message) == "string", "CalloutMessage aura slot requires a string message")
     assert(slot.visible == nil or type(slot.visible) == "boolean", "CalloutMessage aura slot visible must be boolean or nil")
+    assert(
+        slot.sortMethod == nil or type(slot.sortMethod) == "string",
+        "CalloutMessage aura slot sortMethod must be string or nil"
+    )
+    assert(
+        slot.sortDirection == nil or type(slot.sortDirection) == "string",
+        "CalloutMessage aura slot sortDirection must be string or nil"
+    )
     return {
         key = slot.key,
         candidateFilters = slot.candidateFilters,
@@ -78,6 +88,8 @@ local function NormalizeSlot(slot)
         showIcon = slot.showIcon == true,
         showStacks = slot.showStacks == true,
         visible = slot.visible,
+        sortMethod = slot.sortMethod,
+        sortDirection = slot.sortDirection,
     }
 end
 

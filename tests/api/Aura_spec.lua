@@ -43,48 +43,34 @@ describe("Aura production options", function()
         assert.equals("ease", eased.interpolation)
     end)
 
-    it("returns the expiration sort constants", function()
-        AuraContainerSortMethod = { Expiration = "expiration" }
-        AuraContainerSortDirection = { Normal = "normal" }
-        local method, direction = Load().GetExpirationSort()
-        assert.equals("expiration", method)
+    it("checks and resolves AuraContainer sort method and direction pairs", function()
+        C_AddOns = {
+            IsAddOnLoaded = function()
+                return true
+            end,
+            LoadAddOn = function()
+                return true
+            end,
+        }
+        AuraContainerSortMethod = {
+            Default = "default",
+            Expiration = "expiration",
+            ExpirationOnly = "expirationOnly",
+        }
+        AuraContainerSortDirection = { Normal = "normal", Reverse = "reverse" }
+        local Aura = Load()
+
+        assert.is_true(Aura.HasSort(Aura.SORT_METHOD.DEFAULT, Aura.SORT_DIRECTION.NORMAL))
+        assert.is_true(Aura.HasSort(Aura.SORT_METHOD.EXPIRATION_ONLY, Aura.SORT_DIRECTION.REVERSE))
+        assert.is_false(Aura.HasSort(Aura.SORT_METHOD.NAME, Aura.SORT_DIRECTION.NORMAL))
+
+        local method, direction = Aura.ResolveSort(Aura.SORT_METHOD.DEFAULT, Aura.SORT_DIRECTION.NORMAL)
+        assert.equals("default", method)
         assert.equals("normal", direction)
-    end)
 
-    it("returns expiration reverse sort when those constants exist", function()
-        C_AddOns = {
-            IsAddOnLoaded = function()
-                return true
-            end,
-            LoadAddOn = function()
-                return true
-            end,
-        }
-        AuraContainerSortMethod = { Expiration = "expiration" }
-        AuraContainerSortDirection = { Normal = "normal", Reverse = "reverse" }
-        local Aura = Load()
-        assert.is_true(Aura.HasExpirationReverseSort())
-        local method, direction = Aura.GetExpirationReverseSort()
-        assert.equals("expiration", method)
-        assert.equals("reverse", direction)
-    end)
-
-    it("returns expiration-only reverse sort when those constants exist", function()
-        C_AddOns = {
-            IsAddOnLoaded = function()
-                return true
-            end,
-            LoadAddOn = function()
-                return true
-            end,
-        }
-        AuraContainerSortMethod = { Expiration = "expiration", ExpirationOnly = "expirationOnly" }
-        AuraContainerSortDirection = { Normal = "normal", Reverse = "reverse" }
-        local Aura = Load()
-        assert.is_true(Aura.HasExpirationOnlyReverseSort())
-        local method, direction = Aura.GetExpirationOnlyReverseSort()
-        assert.equals("expirationOnly", method)
-        assert.equals("reverse", direction)
+        local expMethod, expDirection = Aura.ResolveSort(Aura.SORT_METHOD.EXPIRATION_ONLY, Aura.SORT_DIRECTION.REVERSE)
+        assert.equals("expirationOnly", expMethod)
+        assert.equals("reverse", expDirection)
     end)
 
     it("returns false from EnsureLoaded when C_AddOns is unavailable", function()

@@ -125,6 +125,8 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         }, slot.candidateFilters)
         assert.equals(ns.L.ULATEK_P3_SERPENTS_BITE_VOLATILE_PURGE_CALLOUT, slot.message)
         assert.is_true(slot.appendTimer)
+        assert.equals(ns.Api.Aura.SORT_METHOD.DEFAULT, slot.sortMethod)
+        assert.equals(ns.Api.Aura.SORT_DIRECTION.NORMAL, slot.sortDirection)
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
 
         EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
@@ -153,22 +155,22 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         Encounter.FireStart(Module.ENCOUNTER_ID, "Ulatek", Instance.DIFFICULTY_MYTHIC_RAID, 20)
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
 
-        -- Window 1: 410s - 430s
-        Timer.Advance(409)
+        -- Window 1 (anchor 6:42.6 = 402.6s): 400.6s - 425.6s
+        Timer.Advance(400.5)
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
-        Timer.Advance(1)
+        Timer.Advance(0.1)
         assert.is_true(slotVisibility.UlatekSerpentsBiteVolatilePurge)
-        Timer.Advance(20)
+        Timer.Advance(25)
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
 
-        -- Window 2: 475s - 495s
-        Timer.Advance(45)
+        -- Window 2 (anchor 7:46.6 = 466.6s): 464.6s - 489.6s
+        Timer.Advance(39)
         assert.is_true(slotVisibility.UlatekSerpentsBiteVolatilePurge)
-        Timer.Advance(20)
+        Timer.Advance(25)
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
 
-        -- Window 3: 578s - 598s
-        Timer.Advance(83)
+        -- Window 3 (anchor 9:30.6 = 570.6s): 568.6s - 593.6s
+        Timer.Advance(79)
         assert.is_true(slotVisibility.UlatekSerpentsBiteVolatilePurge)
 
         -- Toggle off/on mid-window
@@ -189,28 +191,28 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         Encounter.FireStart(Module.ENCOUNTER_ID, "Ulatek", Instance.DIFFICULTY_HEROIC_RAID, 20)
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
 
-        -- Window 1: 394s - 414s
-        Timer.Advance(393)
+        -- Window 1 (anchor 6:32.7 = 392.7s): 390.7s - 415.7s
+        Timer.Advance(390.6)
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
-        Timer.Advance(1)
+        Timer.Advance(0.1)
         assert.is_true(slotVisibility.UlatekSerpentsBiteVolatilePurge)
-        Timer.Advance(20)
+        Timer.Advance(25)
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
 
-        -- Window 2: 465s - 485s
-        Timer.Advance(51)
+        -- Window 2 (anchor 7:43.6 = 463.6s): 461.6s - 486.6s
+        Timer.Advance(45.9)
         assert.is_true(slotVisibility.UlatekSerpentsBiteVolatilePurge)
-        Timer.Advance(20)
+        Timer.Advance(25)
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
 
-        -- Window 3: 505s - 525s
-        Timer.Advance(20)
+        -- Window 3 (anchor 8:20.7 = 500.7s): 498.7s - 523.7s
+        Timer.Advance(12.1)
         assert.is_true(slotVisibility.UlatekSerpentsBiteVolatilePurge)
-        Timer.Advance(20)
+        Timer.Advance(25)
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
 
-        -- Window 4: 562s - 582s
-        Timer.Advance(37)
+        -- Window 4 (anchor 9:20.7 = 560.7s): 558.7s - 583.7s
+        Timer.Advance(35)
         assert.is_true(slotVisibility.UlatekSerpentsBiteVolatilePurge)
 
         -- Encounter end mid-window hides immediately.

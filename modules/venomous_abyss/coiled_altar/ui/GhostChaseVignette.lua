@@ -60,20 +60,17 @@ end
 ---@return unknown|nil sortDirection
 local function GetSortOptions()
     local aura = AuraApi()
-    if not aura then
+    if not aura or type(aura.ResolveSort) ~= "function" then
         return nil, nil
     end
-    if type(aura.HasExpirationReverseSort) == "function" and aura.HasExpirationReverseSort() then
-        local ok, method, direction = pcall(aura.GetExpirationReverseSort)
-        if ok then
-            return method, direction
-        end
+    local methodKey = aura.SORT_METHOD.EXPIRATION
+    local directionKey = aura.SORT_DIRECTION.NORMAL
+    if type(aura.HasSort) == "function" and aura.HasSort(methodKey, aura.SORT_DIRECTION.REVERSE) then
+        directionKey = aura.SORT_DIRECTION.REVERSE
     end
-    if type(aura.GetExpirationSort) == "function" then
-        local ok, method, direction = pcall(aura.GetExpirationSort)
-        if ok then
-            return method, direction
-        end
+    local ok, method, direction = pcall(aura.ResolveSort, methodKey, directionKey)
+    if ok then
+        return method, direction
     end
     return nil, nil
 end

@@ -168,46 +168,48 @@ function Aura.BuildIncludeSpellFilters(spellIdOrIds)
     }
 end
 
----@return unknown sortMethod
----@return unknown sortDirection
-function Aura.GetExpirationSort()
-    return AuraContainerSortMethod.Expiration, AuraContainerSortDirection.Normal
-end
+---@alias AuraSortMethod "Default"|"Expiration"|"ExpirationOnly"|"Name"|"BigDefensive"|"Unsorted"
+---@alias AuraSortDirection "Normal"|"Reverse"
 
----Whether Expiration + Reverse sorting is available after loading AuraContainer.
+Aura.SORT_METHOD = {
+    DEFAULT = "Default",
+    EXPIRATION = "Expiration",
+    EXPIRATION_ONLY = "ExpirationOnly",
+    NAME = "Name",
+    BIG_DEFENSIVE = "BigDefensive",
+    UNSORTED = "Unsorted",
+}
+
+Aura.SORT_DIRECTION = {
+    NORMAL = "Normal",
+    REVERSE = "Reverse",
+}
+
+---Whether `method` and `direction` exist on the Blizzard AuraContainer sort enums after loading.
+---@param method AuraSortMethod
+---@param direction AuraSortDirection
 ---@return boolean
-function Aura.HasExpirationReverseSort()
+function Aura.HasSort(method, direction)
     if not Aura.EnsureLoaded() then
         return false
     end
     return type(AuraContainerSortMethod) == "table"
-        and AuraContainerSortMethod.Expiration ~= nil
+        and AuraContainerSortMethod[method] ~= nil
         and type(AuraContainerSortDirection) == "table"
-        and AuraContainerSortDirection.Reverse ~= nil
+        and AuraContainerSortDirection[direction] ~= nil
 end
 
----@return unknown sortMethod
----@return unknown sortDirection
-function Aura.GetExpirationReverseSort()
-    return AuraContainerSortMethod.Expiration, AuraContainerSortDirection.Reverse
-end
-
----Whether ExpirationOnly + Reverse sorting is available after loading AuraContainer.
----@return boolean
-function Aura.HasExpirationOnlyReverseSort()
-    if not Aura.EnsureLoaded() then
-        return false
-    end
-    return type(AuraContainerSortMethod) == "table"
-        and AuraContainerSortMethod.ExpirationOnly ~= nil
-        and type(AuraContainerSortDirection) == "table"
-        and AuraContainerSortDirection.Reverse ~= nil
-end
-
----@return unknown sortMethod
----@return unknown sortDirection
-function Aura.GetExpirationOnlyReverseSort()
-    return AuraContainerSortMethod.ExpirationOnly, AuraContainerSortDirection.Reverse
+---Resolves `method` and `direction` keys to Blizzard's AuraContainer sort enum values.
+---@param method AuraSortMethod
+---@param direction AuraSortDirection
+---@return unknown|nil sortMethod
+---@return unknown|nil sortDirection
+function Aura.ResolveSort(method, direction)
+    Aura.EnsureLoaded()
+    local resolvedMethod = type(AuraContainerSortMethod) == "table" and AuraContainerSortMethod[method] or nil
+    local resolvedDirection = type(AuraContainerSortDirection) == "table" and AuraContainerSortDirection[direction]
+        or nil
+    return resolvedMethod, resolvedDirection
 end
 
 ---Options for AuraButton:SetDurationBar so the bar drains with remaining time.

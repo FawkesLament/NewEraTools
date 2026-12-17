@@ -376,7 +376,7 @@ local function ConfigureSlot(inst)
     local spellIds = AuraTracker:GetSpellIds(inst.trackerId)
     local unit = AuraTracker:GetUnit(inst.trackerId)
     local auraType = AuraTracker:GetAuraType(inst.trackerId)
-    local sortMethod, sortDirection = Aura.GetExpirationSort()
+    local sortMethod, sortDirection = Aura.ResolveSort(Aura.SORT_METHOD.EXPIRATION, Aura.SORT_DIRECTION.NORMAL)
     local auraButton
     local configureStarted = Profile.Start()
     local ok, err = pcall(function()

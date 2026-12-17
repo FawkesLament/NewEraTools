@@ -42,16 +42,26 @@ return function()
         }
     end
 
-    function Aura.GetExpirationSort()
-        return "Expiration", "Normal"
+    Aura.SORT_METHOD = {
+        DEFAULT = "Default",
+        EXPIRATION = "Expiration",
+        EXPIRATION_ONLY = "ExpirationOnly",
+        NAME = "Name",
+        BIG_DEFENSIVE = "BigDefensive",
+        UNSORTED = "Unsorted",
+    }
+
+    Aura.SORT_DIRECTION = {
+        NORMAL = "Normal",
+        REVERSE = "Reverse",
+    }
+
+    function Aura.HasSort(method, direction)
+        return Aura.supported == true and type(method) == "string" and type(direction) == "string"
     end
 
-    function Aura.HasExpirationOnlyReverseSort()
-        return Aura.supported == true
-    end
-
-    function Aura.GetExpirationOnlyReverseSort()
-        return "ExpirationOnly", "Reverse"
+    function Aura.ResolveSort(method, direction)
+        return method, direction
     end
 
     function Aura.GetDurationBarOptions()
