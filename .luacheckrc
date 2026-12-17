@@ -156,6 +156,7 @@ end
 
 files["api"] = { read_globals = Concat(GAME_API, WIDGET_API), globals = { "_G", "SlashCmdList" } }
 files["ui"] = { read_globals = WIDGET_API }
+files["ui/RaidFrameHighlightManager.lua"] = { read_globals = Concat(WIDGET_API, { "LibStub" }) }
 files["modules/**/*UI.lua"] = { read_globals = Concat(WIDGET_API, { "LibStub" }) }
 files["modules/**/ui/**/*.lua"] = { read_globals = Concat(WIDGET_API, { "LibStub" }) }
 files["services/SharedMedia.lua"] = { read_globals = { "LibStub" } }
