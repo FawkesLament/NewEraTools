@@ -41,7 +41,7 @@ function PreviewButton.Create(parent, options)
 
     local function SyncText()
         local active = FrameTracker.IsPreviewing(owner)
-        button:SetText(active and L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_STOP_PREVIEW or L.COMMON_PREVIEW)
+        button:SetText(active and L.COMMON_END_PREVIEW or L.COMMON_PREVIEW)
         button:SetSize(
             math.max(button:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),
             Sizes.CONTROL_HEIGHT

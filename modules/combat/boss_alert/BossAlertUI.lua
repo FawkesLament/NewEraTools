@@ -421,43 +421,33 @@ local function BuildContent(content)
 
     local monitorHeaderActions = CreateFrame("Frame", nil, debuffMonitor)
     monitorHeaderActions:SetHeight(Sizes.CONTROL_HEIGHT)
-    local monitorResetButton =
-        Widgets.CreateTextButton(monitorHeaderActions, L.COMMON_RESTORE_DEFAULTS, function()
-            BossAlert:ResetDebuffMonitorAppearance()
-            rowHeightSlider:SetValue(BossAlert:GetDebuffMonitorRowHeight())
-            rowGapSlider:SetValue(BossAlert:GetDebuffMonitorRowGap())
-            nameColumnWidthSlider:SetValue(BossAlert:GetDebuffMonitorNameColumnWidth())
-            columnGapSlider:SetValue(BossAlert:GetDebuffMonitorColumnGap())
-            nameFontSlider:SetValue(BossAlert:GetDebuffMonitorNameFontSize())
-            valueFontSlider:SetValue(BossAlert:GetDebuffMonitorValueFontSize())
-            backgroundOpacitySlider:SetValue(BossAlert:GetDebuffMonitorBackgroundOpacity())
-            barOpacitySlider:SetValue(BossAlert:GetDebuffMonitorBarOpacity())
-            textureDropdown:RefreshItems()
-            textureDropdown:SetSelected(BossAlert:GetDebuffMonitorBarTexture())
-        end)
-    local monitorPreviewButton = Widgets.CreateButton(
-        monitorHeaderActions,
-        L.COMMON_PREVIEW,
-        function()
-            if ns.Api.Combat.IsInCombat() or (ns.LayoutEditor and ns.LayoutEditor.IsEditing()) then
-                BossAlert:SetDebuffMonitorPreviewing(false)
-                return
-            end
-            BossAlert:SetDebuffMonitorPreviewing(not BossAlert:IsDebuffMonitorPreviewing())
+    local monitorResetButton = Widgets.CreateTextButton(monitorHeaderActions, L.COMMON_RESTORE_DEFAULTS, function()
+        BossAlert:ResetDebuffMonitorAppearance()
+        rowHeightSlider:SetValue(BossAlert:GetDebuffMonitorRowHeight())
+        rowGapSlider:SetValue(BossAlert:GetDebuffMonitorRowGap())
+        nameColumnWidthSlider:SetValue(BossAlert:GetDebuffMonitorNameColumnWidth())
+        columnGapSlider:SetValue(BossAlert:GetDebuffMonitorColumnGap())
+        nameFontSlider:SetValue(BossAlert:GetDebuffMonitorNameFontSize())
+        valueFontSlider:SetValue(BossAlert:GetDebuffMonitorValueFontSize())
+        backgroundOpacitySlider:SetValue(BossAlert:GetDebuffMonitorBackgroundOpacity())
+        barOpacitySlider:SetValue(BossAlert:GetDebuffMonitorBarOpacity())
+        textureDropdown:RefreshItems()
+        textureDropdown:SetSelected(BossAlert:GetDebuffMonitorBarTexture())
+    end)
+    local monitorPreviewButton = Widgets.CreateButton(monitorHeaderActions, L.COMMON_PREVIEW, function()
+        if ns.Api.Combat.IsInCombat() or (ns.LayoutEditor and ns.LayoutEditor.IsEditing()) then
+            BossAlert:SetDebuffMonitorPreviewing(false)
+            return
         end
-    )
+        BossAlert:SetDebuffMonitorPreviewing(not BossAlert:IsDebuffMonitorPreviewing())
+    end)
     local function SyncPreviewButton()
-        monitorPreviewButton:SetText(
-            BossAlert:IsDebuffMonitorPreviewing() and L.COMMON_END_PREVIEW
-                or L.COMMON_PREVIEW
-        )
+        monitorPreviewButton:SetText(BossAlert:IsDebuffMonitorPreviewing() and L.COMMON_END_PREVIEW or L.COMMON_PREVIEW)
         monitorPreviewButton:SetSize(
             math.max(monitorPreviewButton:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),
             Sizes.CONTROL_HEIGHT
         )
-        monitorHeaderActions:SetWidth(
-            monitorPreviewButton:GetWidth() + Spacing.MEDIUM + monitorResetButton:GetWidth()
-        )
+        monitorHeaderActions:SetWidth(monitorPreviewButton:GetWidth() + Spacing.MEDIUM + monitorResetButton:GetWidth())
     end
     syncPreviewButton = SyncPreviewButton
     function monitorHeaderActions:SetEnabled(enabled)
@@ -628,9 +618,7 @@ local function BuildContent(content)
         end)
     end
     local function SyncHighlightPreviewButton()
-        highlightPreviewButton:SetText(
-            IsRaidFrameHighlightPreviewing() and L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_STOP_PREVIEW or L.COMMON_PREVIEW
-        )
+        highlightPreviewButton:SetText(IsRaidFrameHighlightPreviewing() and L.COMMON_END_PREVIEW or L.COMMON_PREVIEW)
         highlightPreviewButton:SetSize(
             math.max(highlightPreviewButton:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),
             Sizes.CONTROL_HEIGHT

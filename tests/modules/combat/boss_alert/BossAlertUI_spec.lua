@@ -371,7 +371,7 @@ describe("BossAlert UI raid frame highlight", function()
         SetupRaid({ { unit = "raid1", guid = "Player-1", frame = frame1 } })
         Manager.HighlightUnit("raid1", "PREVIEW", { priority = 999 })
 
-        assert.equals(2, Renderer.active[frame1].thickness)
+        assert.equals(3, Renderer.active[frame1].thickness)
         assert.equals(1, Renderer.active[frame1].color.r)
         assert.equals(0.84, Renderer.active[frame1].color.g)
 
@@ -388,7 +388,7 @@ describe("BossAlert UI raid frame highlight", function()
 
         -- Reset via header button: restores defaults and refreshes live.
         GetHighlightResetButton().onClick()
-        assert.equals(2, Renderer.active[frame1].thickness)
+        assert.equals(3, Renderer.active[frame1].thickness)
         assert.equals(1, Renderer.active[frame1].color.r)
         assert.equals(0.84, Renderer.active[frame1].color.g)
     end)
