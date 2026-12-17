@@ -1,7 +1,11 @@
 local Loader = require("helpers.loader")
 
 local UI_PATH = "modules/combat/boss_alert/BossAlertUI.lua"
-local RAID_HIGHLIGHT_PATH = "ui/RaidFrameHighlight.lua"
+local RAID_HIGHLIGHT_PATHS = {
+    "ui/raid_frame_highlight/_FrameTracker.lua",
+    "ui/raid_frame_highlight/_AuraRuleManager.lua",
+    "ui/raid_frame_highlight/RaidFrameHighlight.lua",
+}
 
 local function FakeFrame()
     local frame = {
@@ -189,7 +193,9 @@ describe("BossAlert UI raid frame highlight", function()
         ns = Loader.Load()
         Renderer = FakeRenderer()
         ns.FrameHighlight = Renderer
-        assert(loadfile(RAID_HIGHLIGHT_PATH))(Loader.ADDON_NAME, ns)
+        for _, path in ipairs(RAID_HIGHLIGHT_PATHS) do
+            assert(loadfile(path))(Loader.ADDON_NAME, ns)
+        end
         Manager = ns.RaidFrameHighlight
 
         mainPanel = FakeFrame()

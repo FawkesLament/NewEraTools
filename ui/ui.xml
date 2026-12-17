@@ -35,7 +35,7 @@
     <Script file="LayoutEditor.lua"/>
     <Script file="NameplateAssignmentBadge.lua"/>
     <Script file="FrameHighlight.lua"/>
-    <Script file="RaidFrameHighlight.lua"/>
+    <Include file="raid_frame_highlight\raid_frame_highlight.xml"/>
     <Script file="MainPanel.lua"/>
     <Script file="BossPanelHeader.lua"/>
     <Script file="MinimapButton.lua"/>

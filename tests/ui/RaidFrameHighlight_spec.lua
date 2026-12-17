@@ -1,6 +1,10 @@
 local Loader = require("helpers.loader")
 
-local RAID_HIGHLIGHT_PATH = "ui/RaidFrameHighlight.lua"
+local RAID_HIGHLIGHT_PATHS = {
+    "ui/raid_frame_highlight/_FrameTracker.lua",
+    "ui/raid_frame_highlight/_AuraRuleManager.lua",
+    "ui/raid_frame_highlight/RaidFrameHighlight.lua",
+}
 
 local function FakeRenderer()
     local renderer = {
@@ -9,6 +13,8 @@ local function FakeRenderer()
         updateCalls = {},
         clearCalls = {},
         clearAllCount = 0,
+        attachCalls = {},
+        activeHandles = {},
     }
 
     function renderer.Apply(frame, style)
@@ -38,6 +44,36 @@ local function FakeRenderer()
 
     function renderer.IsHighlighted(frame)
         return frame ~= nil and renderer.active[frame] ~= nil
+    end
+
+    function renderer.Attach(parentFrame, anchorFrame, styleConfig)
+        local handle = {
+            parent = parentFrame,
+            anchor = anchorFrame,
+            style = styleConfig,
+            released = false,
+            setAnchorCalls = {},
+            updateStyleCalls = {},
+        }
+        function handle:SetAnchor(newAnchor)
+            self.anchor = newAnchor
+            self.setAnchorCalls[#self.setAnchorCalls + 1] = newAnchor
+        end
+        function handle:UpdateStyle(newStyle)
+            self.style = newStyle
+            self.updateStyleCalls[#self.updateStyleCalls + 1] = newStyle
+        end
+        function handle:GetAnchor()
+            return self.anchor
+        end
+        function handle:Release()
+            self.released = true
+            self.anchor = nil
+            renderer.activeHandles[self] = nil
+        end
+        renderer.activeHandles[handle] = true
+        renderer.attachCalls[#renderer.attachCalls + 1] = handle
+        return handle
     end
 
     return renderer
@@ -120,7 +156,9 @@ describe("RaidFrameHighlight", function()
         ns = Loader.Load()
         Renderer = FakeRenderer()
         ns.FrameHighlight = Renderer
-        assert(loadfile(RAID_HIGHLIGHT_PATH))(Loader.ADDON_NAME, ns)
+        for _, path in ipairs(RAID_HIGHLIGHT_PATHS) do
+            assert(loadfile(path))(Loader.ADDON_NAME, ns)
+        end
         RaidHighlight = ns.RaidFrameHighlight
 
         frameA = {}
@@ -457,6 +495,428 @@ describe("RaidFrameHighlight", function()
             handler.StopPreview()
             assert.is_false(handler.IsPreviewing())
             assert.equals(0, RaidHighlight.GetActiveCount())
+        end)
+    end)
+
+    describe("declarative AuraContainer rules", function()
+        local savedCreateFrame
+        local savedUIParent
+        local createdHosts
+        local createdContainers
+        local containersByUnit
+        local lazyInitMode
+
+        local function MakeMockRegion()
+            local region = { shown = true, alpha = 1 }
+            function region:Hide()
+                self.shown = false
+            end
+            function region:Show()
+                self.shown = true
+            end
+            function region:SetAlpha(a)
+                self.alpha = a
+            end
+            return region
+        end
+
+        local function MakeMockAuraButton()
+            local button = {
+                mouseEnabled = true,
+                Icon = MakeMockRegion(),
+                Border = MakeMockRegion(),
+                DebuffBorder = MakeMockRegion(),
+                Overlay = MakeMockRegion(),
+                Count = MakeMockRegion(),
+            }
+            function button:EnableMouse(enabled)
+                self.mouseEnabled = enabled
+            end
+            return button
+        end
+
+        local function MakeMockHost()
+            local host = {
+                shown = true,
+                mouseEnabled = true,
+            }
+            function host:EnableMouse(enabled)
+                self.mouseEnabled = enabled
+            end
+            function host:SetSize(w, h)
+                self.width = w
+                self.height = h
+            end
+            function host:SetPoint(...)
+                self.point = { ... }
+            end
+            function host:Show()
+                self.shown = true
+            end
+            function host:Hide()
+                self.shown = false
+            end
+            function host:SetShown(shown)
+                self.shown = shown == true
+            end
+            return host
+        end
+
+        local function MakeMockAuraContainer(parent, template)
+            local container = {
+                parent = parent,
+                template = template,
+                shown = false,
+                enabled = false,
+                mouseEnabled = true,
+                unit = nil,
+                slots = {},
+                slotEnabled = {},
+                callOrder = {},
+                updateAllAurasCount = 0,
+                auraButtons = {},
+            }
+            function container:EnableMouse(enabled)
+                self.mouseEnabled = enabled
+            end
+            function container:SetAllPoints(target)
+                self.allPointsTarget = target
+            end
+            function container:AddAuraSlot(slotKey, filterString, cfg)
+                self.callOrder[#self.callOrder + 1] = "AddAuraSlot"
+                self.slots[slotKey] = {
+                    filterString = filterString,
+                    cfg = cfg,
+                }
+                if not lazyInitMode then
+                    local button = MakeMockAuraButton()
+                    self.auraButtons[slotKey] = button
+                    if cfg.initializeFrame then
+                        cfg.initializeFrame(button)
+                    end
+                    return button
+                end
+                return nil
+            end
+            function container:TriggerLazyAura(slotKey)
+                local slot = self.slots[slotKey]
+                assert.is_true(slot ~= nil)
+                local button = self.auraButtons[slotKey] or MakeMockAuraButton()
+                self.auraButtons[slotKey] = button
+                if slot.cfg.initializeFrame then
+                    slot.cfg.initializeFrame(button)
+                end
+                return button
+            end
+            function container:SetUnit(unit)
+                self.callOrder[#self.callOrder + 1] = "SetUnit"
+                self.unit = unit
+                containersByUnit[unit] = container
+            end
+            function container:SetAuraSlotEnabled(slotKey, enabled)
+                self.slotEnabled[slotKey] = enabled
+            end
+            function container:SetEnabled(enabled)
+                self.enabled = enabled
+            end
+            function container:Show()
+                self.shown = true
+            end
+            function container:Hide()
+                self.shown = false
+            end
+            function container:UpdateAllAuras()
+                self.updateAllAurasCount = self.updateAllAurasCount + 1
+            end
+            return container
+        end
+
+        local function CountActiveHandles()
+            local count = 0
+            for _ in pairs(Renderer.activeHandles) do
+                count = count + 1
+            end
+            return count
+        end
+
+        local function FindHandleForUnit(unit)
+            local container = containersByUnit[unit]
+            if not container then
+                return nil
+            end
+            for handle in pairs(Renderer.activeHandles) do
+                for _, button in pairs(container.auraButtons) do
+                    if handle.parent == button then
+                        return handle
+                    end
+                end
+            end
+            return nil
+        end
+
+        before_each(function()
+            savedCreateFrame = _G.CreateFrame
+            savedUIParent = _G.UIParent
+            createdHosts = {}
+            createdContainers = {}
+            containersByUnit = {}
+            lazyInitMode = false
+            _G.UIParent = {}
+            _G.CreateFrame = function(frameType, _, parent, template)
+                if frameType == "AuraContainer" then
+                    local container = MakeMockAuraContainer(parent, template)
+                    createdContainers[#createdContainers + 1] = container
+                    return container
+                end
+                local host = MakeMockHost()
+                createdHosts[#createdHosts + 1] = host
+                return host
+            end
+        end)
+
+        after_each(function()
+            RaidHighlight.ClearAllAuraRules()
+            _G.CreateFrame = savedCreateFrame
+            _G.UIParent = savedUIParent
+        end)
+
+        it("validates inputs and creates 45 containers by default or 40 when includeParty is false", function()
+            assert.is_false(RaidHighlight.BindAuraRule("", { filter = "HARMFUL" }))
+            assert.is_false(RaidHighlight.BindAuraRule(nil, { filter = "HARMFUL" }))
+            assert.is_false(RaidHighlight.BindAuraRule("BAD", nil))
+            assert.is_false(RaidHighlight.HasAuraRule("BAD"))
+
+            local sharedFilters = { includeSpellIDs = { [1459] = true } }
+            assert.is_true(RaidHighlight.BindAuraRule("RULE_ALL", {
+                filter = "HELPFUL",
+                candidateFilters = sharedFilters,
+            }, {
+                color = { r = 0, g = 1, b = 1 },
+                priority = 5,
+            }))
+            assert.is_true(RaidHighlight.HasAuraRule("RULE_ALL"))
+            assert.equals(45, #createdContainers)
+            assert.equals(45, CountActiveHandles())
+
+            -- Verify CustomAuraContainerTemplate, AddAuraSlot before SetUnit, and isolated candidateFilters.
+            local raid1Container = containersByUnit.raid1
+            local raid2Container = containersByUnit.raid2
+            assert.equals("CustomAuraContainerTemplate", raid1Container.template)
+            assert.equals("AddAuraSlot", raid1Container.callOrder[1])
+            assert.equals("SetUnit", raid1Container.callOrder[2])
+            assert.is_true(raid1Container.enabled)
+            assert.is_true(raid1Container.slotEnabled.RULE_ALL)
+            assert.equals(1, raid1Container.updateAllAurasCount)
+            assert.is_true(
+                raid1Container.slots.RULE_ALL.cfg.candidateFilters
+                    ~= raid2Container.slots.RULE_ALL.cfg.candidateFilters
+            )
+            assert.is_true(
+                raid1Container.slots.RULE_ALL.cfg.candidateFilters.includeSpellIDs
+                    ~= raid2Container.slots.RULE_ALL.cfg.candidateFilters.includeSpellIDs
+            )
+
+            -- Priority maps to frameLevelOffset = 15 + priority.
+            local raid1Handle = FindHandleForUnit("raid1")
+            assert.is_true(raid1Handle ~= nil)
+            assert.equals(20, raid1Handle.style.frameLevelOffset)
+            assert.same({ r = 0, g = 1, b = 1 }, raid1Handle.style.color)
+
+            -- Rebinding with includeParty = false replaces old rule cleanly and creates only 40 containers.
+            createdContainers = {}
+            containersByUnit = {}
+            assert.is_true(RaidHighlight.BindAuraRule("RULE_ALL", { filter = "HARMFUL" }, {
+                includeParty = false,
+            }))
+            assert.equals(40, #createdContainers)
+            assert.equals(40, CountActiveHandles())
+            assert.is_nil(containersByUnit.player)
+            assert.is_true(containersByUnit.raid1 ~= nil)
+        end)
+
+        it("cleans auraButton default visuals, wraps user initializeFrame, and supports lazy creation", function()
+            lazyInitMode = true
+            local userInitCalls = {}
+            assert.is_true(RaidHighlight.BindAuraRule("LAZY_RULE", {
+                filter = "HARMFUL",
+                candidateFilters = { isBossOrRoleAura = true },
+                initializeFrame = function(btn)
+                    userInitCalls[#userInitCalls + 1] = btn
+                end,
+            }, {
+                color = { r = 1, g = 0.2, b = 0.2 },
+                priority = 3,
+            }))
+
+            -- No handles exist yet before the engine creates an auraButton.
+            assert.equals(0, CountActiveHandles())
+            assert.equals(0, #userInitCalls)
+
+            -- Engine lazily triggers initializeFrame on raid1 when the debuff hits.
+            local button = containersByUnit.raid1:TriggerLazyAura("LAZY_RULE")
+            assert.equals(1, CountActiveHandles())
+            assert.equals(1, #userInitCalls)
+            assert.equals(button, userInitCalls[1])
+            assert.is_false(button.mouseEnabled)
+            assert.is_false(button.Icon.shown)
+            assert.is_false(button.Border.shown)
+            assert.is_false(button.DebuffBorder.shown)
+            assert.is_false(button.Overlay.shown)
+            assert.is_false(button.Count.shown)
+
+            local handle = FindHandleForUnit("raid1")
+            assert.is_true(handle ~= nil)
+            assert.equals(frameA, handle:GetAnchor())
+            assert.equals(18, handle.style.frameLevelOffset)
+
+            -- Duplicate initializeFrame on the same button does not double-attach.
+            containersByUnit.raid1:TriggerLazyAura("LAZY_RULE")
+            assert.equals(1, CountActiveHandles())
+
+            -- Stale initializeFrame after UnbindAuraRule is ignored.
+            RaidHighlight.UnbindAuraRule("LAZY_RULE")
+            assert.equals(0, CountActiveHandles())
+            containersByUnit.raid2:TriggerLazyAura("LAZY_RULE")
+            assert.equals(0, CountActiveHandles())
+        end)
+
+        it("enforces raid vs party mutual exclusion on GROUP_ROSTER_UPDATE and PLAYER_ENTERING_WORLD", function()
+            -- In raid initially: raid1 is anchored to frameA, player is NOT anchored and host is hidden.
+            assert.is_true(RaidHighlight.BindAuraRule("POOL_TEST", { filter = "HELPFUL" }))
+
+            local raid1Container = containersByUnit.raid1
+            local playerContainer = containersByUnit.player
+            local raid1Handle = FindHandleForUnit("raid1")
+            local playerHandle = FindHandleForUnit("player")
+
+            assert.is_true(raid1Container.parent.shown)
+            assert.equals(frameA, raid1Handle:GetAnchor())
+            assert.is_false(playerContainer.parent.shown)
+            assert.is_nil(playerHandle:GetAnchor())
+
+            -- Switch to solo/party mode -> raid1 detaches & hides, player activates & anchors to frameA.
+            ns.Api.Group.inRaid = false
+            ns.Api.Group.FireRosterChanged()
+
+            assert.is_false(raid1Container.parent.shown)
+            assert.is_nil(raid1Handle:GetAnchor())
+            assert.is_true(playerContainer.parent.shown)
+            assert.equals(frameA, playerHandle:GetAnchor())
+
+            -- Switch back to raid mode via PLAYER_ENTERING_WORLD -> raid1 re-anchors, player detaches.
+            ns.Api.Group.inRaid = true
+            ns.Api.Instance.FireEnteringWorld()
+
+            assert.is_true(raid1Container.parent.shown)
+            assert.equals(frameA, raid1Handle:GetAnchor())
+            assert.is_false(playerContainer.parent.shown)
+            assert.is_nil(playerHandle:GetAnchor())
+        end)
+
+        it("re-anchors handles on FRAME_UNIT_UPDATE/REMOVED/ADDED without tainting frames", function()
+            assert.is_true(RaidHighlight.BindAuraRule("REANCHOR_TEST", { filter = "HARMFUL" }))
+
+            local raid1Handle = FindHandleForUnit("raid1")
+            local raid2Handle = FindHandleForUnit("raid2")
+            assert.equals(frameA, raid1Handle:GetAnchor())
+            assert.equals(frameB, raid2Handle:GetAnchor())
+            assert.is_nil(next(frameA))
+            assert.is_nil(next(frameB))
+
+            -- Swap raid1 and raid2 across frameA and frameB.
+            LGF.framesByUnit.raid1 = frameB
+            LGF.framesByUnit.raid2 = frameA
+            LGF.Fire("FRAME_UNIT_UPDATE", frameA, "raid2", "raid1")
+
+            assert.equals(frameB, raid1Handle:GetAnchor())
+            assert.equals(frameA, raid2Handle:GetAnchor())
+
+            -- Non-raid frame update for target does not disturb raid anchors.
+            LGF.Fire("FRAME_UNIT_UPDATE", {}, "target", nil)
+            assert.equals(frameB, raid1Handle:GetAnchor())
+            assert.equals(frameA, raid2Handle:GetAnchor())
+
+            -- Remove frameB without replacement -> raid1 detaches immediately.
+            LGF.framesByUnit.raid1 = nil
+            LGF.Fire("FRAME_UNIT_REMOVED", frameB, "raid1")
+            assert.is_nil(raid1Handle:GetAnchor())
+
+            -- New frameC appears for raid1 -> raid1 re-anchors seamlessly.
+            LGF.framesByUnit.raid1 = frameC
+            LGF.Fire("FRAME_UNIT_ADDED", frameC, "raid1")
+            assert.equals(frameC, raid1Handle:GetAnchor())
+            assert.is_nil(next(frameC))
+
+            -- Remove frameC while a replacement frameB is already registered -> migrates immediately.
+            LGF.framesByUnit.raid1 = frameB
+            LGF.Fire("FRAME_UNIT_REMOVED", frameC, "raid1")
+            assert.equals(frameB, raid1Handle:GetAnchor())
+        end)
+
+        it("hot-updates declarative handles via RefreshAllStyles while preserving rule color and priority", function()
+            local liveStyle = {
+                color = { r = 1, g = 0.84, b = 0 },
+                thickness = 2,
+                inset = 0,
+                shadowAlpha = 0.6,
+                cycleDuration = 2.2,
+                cornerAccents = false,
+            }
+            RaidHighlight.SetStyleProvider(function()
+                return liveStyle
+            end)
+
+            assert.is_true(RaidHighlight.BindAuraRule("STYLE_RULE", { filter = "HELPFUL" }, {
+                color = { r = 0, g = 1, b = 1 },
+                priority = 7,
+            }))
+
+            local raid1Handle = FindHandleForUnit("raid1")
+            assert.equals(2, raid1Handle.style.thickness)
+            assert.is_false(raid1Handle.style.cornerAccents)
+            assert.equals(22, raid1Handle.style.frameLevelOffset)
+            assert.same({ r = 0, g = 1, b = 1 }, raid1Handle.style.color)
+
+            liveStyle.thickness = 4
+            liveStyle.inset = -2
+            liveStyle.shadowAlpha = 0.35
+            liveStyle.cycleDuration = 1.5
+            liveStyle.cornerAccents = true
+            RaidHighlight.RefreshAllStyles()
+
+            assert.equals(1, #raid1Handle.updateStyleCalls)
+            assert.equals(4, raid1Handle.style.thickness)
+            assert.equals(-2, raid1Handle.style.inset)
+            assert.equals(0.35, raid1Handle.style.shadowAlpha)
+            assert.equals(1.5, raid1Handle.style.cycleDuration)
+            assert.is_true(raid1Handle.style.cornerAccents)
+            assert.equals(22, raid1Handle.style.frameLevelOffset)
+            assert.same({ r = 0, g = 1, b = 1 }, raid1Handle.style.color)
+        end)
+
+        it("defers container disable during combat and preserves imperative highlights", function()
+            RaidHighlight.HighlightUnit("raid1", "IMP_KEY", { 1, 0, 0 })
+            assert.is_true(RaidHighlight.BindAuraRule("COMBAT_RULE", { filter = "HARMFUL" }))
+            local raid1Container = containersByUnit.raid1
+            local raid1Handle = FindHandleForUnit("raid1")
+
+            -- Unbind while in combat: handle releases and host hides immediately, container disable waits.
+            ns.Api.Combat.inCombat = true
+            RaidHighlight.UnbindAuraRule("COMBAT_RULE")
+            assert.is_false(RaidHighlight.HasAuraRule("COMBAT_RULE"))
+            assert.is_true(raid1Handle.released)
+            assert.is_false(raid1Container.parent.shown)
+            assert.is_true(raid1Container.enabled)
+
+            -- Leaving combat drains deferred container disable.
+            ns.Api.Combat.FireLeave()
+            assert.is_false(raid1Container.enabled)
+            assert.is_false(raid1Container.slotEnabled.COMBAT_RULE)
+            assert.is_false(raid1Container.shown)
+
+            -- Imperative highlight remains intact.
+            assert.equals(1, RaidHighlight.GetActiveCount())
+            assert.same({ r = 1, g = 0, b = 0 }, Renderer.active[frameA].color)
         end)
     end)
 end)

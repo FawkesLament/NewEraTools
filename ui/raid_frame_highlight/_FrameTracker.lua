@@ -1,4 +1,4 @@
--- Maps unit highlights to raid/party frames with GUID indexing, priority arbitration, live style refresh, and preview.
+---Raid/party frame tracking, imperative GUID highlights, global style resolution, and settings preview.
 local _, ns = ...
 
 local Combat = ns.Api.Combat
@@ -8,9 +8,6 @@ local Timer = ns.Api.Timer
 local Unit = ns.Api.Unit
 local L = ns.L
 local FrameHighlight = ns.FrameHighlight
-
-local RaidFrameHighlight = {}
-ns.RaidFrameHighlight = RaidFrameHighlight
 
 local LGF_OPTIONS = {
     ignorePlayerFrame = true,
@@ -32,6 +29,22 @@ local PREVIEW_KEY = "PREVIEW"
 local PREVIEW_PRIORITY = 999
 local PREVIEW_MIN_COUNT = 3
 local PREVIEW_MAX_COUNT = 5
+
+local RAID_UNIT_COUNT = 40
+
+local RAID_UNITS = {}
+local IS_RAID_UNIT = {}
+for i = 1, RAID_UNIT_COUNT do
+    local unit = "raid" .. i
+    RAID_UNITS[i] = unit
+    IS_RAID_UNIT[unit] = true
+end
+
+local PARTY_UNITS = { "player", "party1", "party2", "party3", "party4" }
+local IS_PARTY_UNIT = {}
+for i = 1, #PARTY_UNITS do
+    IS_PARTY_UNIT[PARTY_UNITS[i]] = true
+end
 
 ---@class RaidFrameHighlightEntry
 ---@field color { r: number, g: number, b: number }|nil
@@ -66,6 +79,30 @@ local previewing = false
 ---@type (fun(isPreviewing: boolean))|nil
 local previewStateListener = nil
 local callbackOwner = {}
+
+-- Internal subscriber lists for decoupled listeners within ui/raid_frame_highlight/.
+---@type (fun(unit: string|nil))[]
+local frameUnitAddedListeners = {}
+---@type (fun(frame: Frame|nil, unit: string|nil, oldUnit: string|nil))[]
+local frameUnitUpdateListeners = {}
+---@type (fun(frame: Frame|nil, unit: string|nil))[]
+local frameUnitRemovedListeners = {}
+---@type (fun())[]
+local rosterSyncListeners = {}
+---@type (fun())[]
+local combatLeaveListeners = {}
+---@type (fun())[]
+local styleRefreshListeners = {}
+
+local FrameTracker = {}
+
+---@param listeners function[]
+---@param ... any
+local function NotifyListeners(listeners, ...)
+    for i = 1, #listeners do
+        listeners[i](...)
+    end
+end
 
 ---@param nextState boolean
 local function SetPreviewState(nextState)
@@ -207,6 +244,21 @@ local function BuildMergedStyle(entry)
     return merged
 end
 
+---@param includeParty boolean
+---@param unit string
+---@param inRaid boolean|nil
+---@return boolean
+local function IsUnitActiveInCurrentGroup(includeParty, unit, inRaid)
+    local raidActive = inRaid
+    if raidActive == nil then
+        raidActive = Group.IsInRaid() == true
+    end
+    if raidActive then
+        return IS_RAID_UNIT[unit] == true
+    end
+    return includeParty and IS_PARTY_UNIT[unit] == true
+end
+
 ---@param guid string
 ---@return RaidFrameHighlightEntry|nil
 local function GetWinningEntry(guid)
@@ -291,7 +343,7 @@ local function SyncGuid(guid, unit, excludedFrame)
 
     local newFrame = nil
     if unit then
-        newFrame = RaidFrameHighlight.GetUnitFrame(unit)
+        newFrame = FrameTracker.GetUnitFrame(unit)
         if excludedFrame and newFrame == excludedFrame then
             newFrame = nil
         end
@@ -300,7 +352,7 @@ local function SyncGuid(guid, unit, excludedFrame)
         local rosterMap = BuildRosterGuidMap()
         local rosterUnit = rosterMap[guid]
         if rosterUnit and rosterUnit ~= unit then
-            newFrame = RaidFrameHighlight.GetUnitFrame(rosterUnit)
+            newFrame = FrameTracker.GetUnitFrame(rosterUnit)
             if excludedFrame and newFrame == excludedFrame then
                 newFrame = nil
             end
@@ -345,7 +397,7 @@ local function ReconcileRoster()
     end
     for guid in pairs(activeByGuid) do
         local unit = rosterMap[guid]
-        local newFrame = unit and RaidFrameHighlight.GetUnitFrame(unit) or nil
+        local newFrame = unit and FrameTracker.GetUnitFrame(unit) or nil
         local oldFrame = guidToFrame[guid]
         if newFrame ~= oldFrame then
             SyncGuid(guid, unit)
@@ -363,21 +415,32 @@ end
 
 local function OnRosterChanged()
     if previewing and not Group.IsInRaid() then
-        RaidFrameHighlight.StopPreview()
+        FrameTracker.StopPreview()
     end
+    NotifyListeners(rosterSyncListeners)
+    ScheduleRosterReconcile()
+end
+
+local function OnEnteringWorld()
+    NotifyListeners(rosterSyncListeners)
     ScheduleRosterReconcile()
 end
 
 local function OnCombatEnter()
     if previewing then
-        RaidFrameHighlight.StopPreview()
+        FrameTracker.StopPreview()
     end
+end
+
+local function OnCombatLeave()
+    NotifyListeners(combatLeaveListeners)
 end
 
 ---@param _ string
 ---@param _frame Frame
 ---@param unit string|nil
 local function OnFrameUnitAdded(_, _frame, unit)
+    NotifyListeners(frameUnitAddedListeners, unit)
     if next(activeByGuid) == nil or not unit then
         return
     end
@@ -390,7 +453,10 @@ end
 ---@param _ string
 ---@param frame Frame
 ---@param unit string|nil
-local function OnFrameUnitUpdate(_, frame, unit)
+---@param oldUnit string|nil
+local function OnFrameUnitUpdate(_, frame, unit, oldUnit)
+    NotifyListeners(frameUnitUpdateListeners, frame, unit, oldUnit)
+
     local oldGuid = frame and frameToGuid[frame] or nil
     if not oldGuid and next(activeByGuid) == nil then
         return
@@ -417,6 +483,8 @@ end
 ---@param frame Frame
 ---@param unit string|nil
 local function OnFrameUnitRemoved(_, frame, unit)
+    NotifyListeners(frameUnitRemovedListeners, frame, unit)
+
     local oldGuid = frame and frameToGuid[frame] or nil
     if oldGuid then
         frameToGuid[frame] = nil
@@ -459,12 +527,15 @@ local function EnsureInitialized()
     end
     initialized = true
     Group.OnRosterChanged(OnRosterChanged)
-    Instance.OnEnteringWorld(ScheduleRosterReconcile)
+    Instance.OnEnteringWorld(OnEnteringWorld)
     Combat.OnEnter(OnCombatEnter)
+    if type(Combat.OnLeave) == "function" then
+        Combat.OnLeave(OnCombatLeave)
+    end
 end
 
 ---Warms up LibGetFrame-1.0's frame cache and callbacks ahead of the first highlight or preview.
-function RaidFrameHighlight.WarmUp()
+function FrameTracker.WarmUp()
     EnsureInitialized()
     local lgf = GetLibGetFrame()
     if not lgf then
@@ -485,7 +556,7 @@ end
 ---Returns the visible raid/party frame matching `unit` via LibGetFrame-1.0, or nil if unavailable.
 ---@param unit string|nil
 ---@return Frame|nil
-function RaidFrameHighlight.GetUnitFrame(unit)
+function FrameTracker.GetUnitFrame(unit)
     if type(unit) ~= "string" or unit == "" then
         return nil
     end
@@ -501,7 +572,7 @@ end
 ---@param key string
 ---@param options table|nil
 ---@return boolean
-function RaidFrameHighlight.HighlightUnit(unit, key, options)
+function FrameTracker.HighlightUnit(unit, key, options)
     if type(key) ~= "string" or key == "" then
         return false
     end
@@ -533,7 +604,7 @@ end
 ---Clears `key` on `unit`, or clears all keys on `unit` when `key` is nil.
 ---@param unit string
 ---@param key string|nil
-function RaidFrameHighlight.ClearUnit(unit, key)
+function FrameTracker.ClearUnit(unit, key)
     local guid = Unit.GetGUID(unit)
     if not guid then
         return
@@ -561,7 +632,7 @@ end
 
 ---Clears `key` across all highlighted units, falling back to lower-priority keys when present.
 ---@param key string
-function RaidFrameHighlight.ClearByKey(key)
+function FrameTracker.ClearByKey(key)
     if type(key) ~= "string" or key == "" then
         return
     end
@@ -595,7 +666,7 @@ function RaidFrameHighlight.ClearByKey(key)
 end
 
 ---Clears all active highlight entries and removes all active highlight overlays.
-function RaidFrameHighlight.ClearAll()
+function FrameTracker.ClearAll()
     for guid in pairs(activeByGuid) do
         activeByGuid[guid] = nil
     end
@@ -611,14 +682,14 @@ end
 
 ---Injects a static base style table (clears any dynamic style provider). Pass nil to use renderer defaults.
 ---@param tbl table|nil
-function RaidFrameHighlight.SetBaseStyle(tbl)
+function FrameTracker.SetBaseStyle(tbl)
     styleProvider = nil
     baseStyle = CopyShallow(tbl)
 end
 
 ---Injects a dynamic provider function returning the base style table. Pass nil to clear.
 ---@param fn (fun(): table|nil)|nil
-function RaidFrameHighlight.SetStyleProvider(fn)
+function FrameTracker.SetStyleProvider(fn)
     if fn ~= nil and type(fn) ~= "function" then
         return
     end
@@ -626,18 +697,19 @@ function RaidFrameHighlight.SetStyleProvider(fn)
 end
 
 ---Hot-updates global base style across all currently bound highlight overlays while preserving per-unit colors.
-function RaidFrameHighlight.RefreshAllStyles()
+function FrameTracker.RefreshAllStyles()
     for guid, frame in pairs(guidToFrame) do
         local winner = GetWinningEntry(guid)
         if winner then
             FrameHighlight.UpdateStyle(frame, BuildMergedStyle(winner))
         end
     end
+    NotifyListeners(styleRefreshListeners)
 end
 
 ---Returns the number of units currently carrying at least one active highlight source.
 ---@return integer
-function RaidFrameHighlight.GetActiveCount()
+function FrameTracker.GetActiveCount()
     local count = 0
     for _ in pairs(activeByGuid) do
         count = count + 1
@@ -647,13 +719,13 @@ end
 
 ---Returns whether raid-frame highlight preview mode is currently active.
 ---@return boolean
-function RaidFrameHighlight.IsPreviewing()
+function FrameTracker.IsPreviewing()
     return previewing
 end
 
 ---Registers a listener notified whenever preview state changes (including combat/leave-raid auto-stop).
 ---@param fn (fun(isPreviewing: boolean))|nil
-function RaidFrameHighlight.SetPreviewStateListener(fn)
+function FrameTracker.SetPreviewStateListener(fn)
     if fn ~= nil and type(fn) ~= "function" then
         return
     end
@@ -661,17 +733,17 @@ function RaidFrameHighlight.SetPreviewStateListener(fn)
 end
 
 ---Stops an active raid-frame highlight preview and clears preview highlights.
-function RaidFrameHighlight.StopPreview()
+function FrameTracker.StopPreview()
     if not previewing then
         return
     end
-    RaidFrameHighlight.ClearByKey(PREVIEW_KEY)
+    FrameTracker.ClearByKey(PREVIEW_KEY)
 end
 
 ---Starts raid-frame highlight preview on 3 to 5 randomly chosen visible raid members.
 ---@return boolean isPreviewing
 ---@return string|nil errorMessage
-function RaidFrameHighlight.StartPreview()
+function FrameTracker.StartPreview()
     EnsureInitialized()
     if not Group.IsInRaid() then
         return false, L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NOT_IN_RAID
@@ -681,7 +753,7 @@ function RaidFrameHighlight.StartPreview()
     local memberCount = Group.GetNumMembers()
     for index = 1, memberCount do
         local unit = "raid" .. index
-        local frame = RaidFrameHighlight.GetUnitFrame(unit)
+        local frame = FrameTracker.GetUnitFrame(unit)
         if frame and frame.IsVisible and frame:IsVisible() then
             candidates[#candidates + 1] = unit
         end
@@ -698,7 +770,7 @@ function RaidFrameHighlight.StartPreview()
     local highlighted = 0
     for i = 1, targetCount do
         if
-            RaidFrameHighlight.HighlightUnit(candidates[i], PREVIEW_KEY, {
+            FrameTracker.HighlightUnit(candidates[i], PREVIEW_KEY, {
                 priority = PREVIEW_PRIORITY,
             })
         then
@@ -716,35 +788,68 @@ end
 ---Toggles raid-frame highlight preview on or off.
 ---@return boolean isPreviewing
 ---@return string|nil errorMessage
-function RaidFrameHighlight.TogglePreview()
+function FrameTracker.TogglePreview()
     if previewing then
-        RaidFrameHighlight.StopPreview()
+        FrameTracker.StopPreview()
         return false, nil
     end
-    return RaidFrameHighlight.StartPreview()
+    return FrameTracker.StartPreview()
 end
 
 ---Builds a decoupled handler table for settings panels to drive style refresh and preview.
 ---@return RaidFrameHighlightSettingsHandler
-function RaidFrameHighlight.CreateSettingsHandler()
+function FrameTracker.CreateSettingsHandler()
     return {
         OnStyleChanged = function()
-            RaidFrameHighlight.RefreshAllStyles()
+            FrameTracker.RefreshAllStyles()
         end,
         TogglePreview = function()
-            return RaidFrameHighlight.TogglePreview()
+            return FrameTracker.TogglePreview()
         end,
         StopPreview = function()
-            RaidFrameHighlight.StopPreview()
+            FrameTracker.StopPreview()
         end,
         IsPreviewing = function()
-            return RaidFrameHighlight.IsPreviewing()
+            return FrameTracker.IsPreviewing()
         end,
         SetPreviewStateListener = function(fn)
-            RaidFrameHighlight.SetPreviewStateListener(fn)
+            FrameTracker.SetPreviewStateListener(fn)
         end,
         WarmUp = function()
-            RaidFrameHighlight.WarmUp()
+            FrameTracker.WarmUp()
         end,
     }
 end
+
+local Internal = {
+    DEFAULT_BASE_STYLE = DEFAULT_BASE_STYLE,
+    RAID_UNITS = RAID_UNITS,
+    PARTY_UNITS = PARTY_UNITS,
+    CopyColor = CopyColor,
+    ParseHighlightOptions = ParseHighlightOptions,
+    ResolveBaseStyle = ResolveBaseStyle,
+    MergeStyleFields = MergeStyleFields,
+    IsUnitActiveInCurrentGroup = IsUnitActiveInCurrentGroup,
+    EnsureInitialized = EnsureInitialized,
+    FrameTracker = FrameTracker,
+    OnFrameUnitAdded = function(fn)
+        frameUnitAddedListeners[#frameUnitAddedListeners + 1] = fn
+    end,
+    OnFrameUnitUpdate = function(fn)
+        frameUnitUpdateListeners[#frameUnitUpdateListeners + 1] = fn
+    end,
+    OnFrameUnitRemoved = function(fn)
+        frameUnitRemovedListeners[#frameUnitRemovedListeners + 1] = fn
+    end,
+    OnRosterSync = function(fn)
+        rosterSyncListeners[#rosterSyncListeners + 1] = fn
+    end,
+    OnCombatLeave = function(fn)
+        combatLeaveListeners[#combatLeaveListeners + 1] = fn
+    end,
+    OnStyleRefresh = function(fn)
+        styleRefreshListeners[#styleRefreshListeners + 1] = fn
+    end,
+}
+
+ns._RaidFrameHighlightInternal = Internal
