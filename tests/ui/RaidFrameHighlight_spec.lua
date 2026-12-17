@@ -1,489 +1,462 @@
 local Loader = require("helpers.loader")
 
-local HIGHLIGHT_PATH = "ui/RaidFrameHighlight.lua"
+local RAID_HIGHLIGHT_PATH = "ui/RaidFrameHighlight.lua"
 
-local function FakeAnimationGroup(owner)
-    local group = {
-        owner = owner,
-        looping = nil,
-        animations = {},
-        playing = false,
-        playCount = 0,
-        stopCount = 0,
+local function FakeRenderer()
+    local renderer = {
+        active = {},
+        applyCalls = {},
+        updateCalls = {},
+        clearCalls = {},
+        clearAllCount = 0,
     }
 
-    function group:SetLooping(mode)
-        self.looping = mode
+    function renderer.Apply(frame, style)
+        renderer.active[frame] = style
+        renderer.applyCalls[#renderer.applyCalls + 1] = { frame = frame, style = style }
     end
 
-    function group:CreateAnimation(kind)
-        local anim = {
-            kind = kind,
-            degrees = 0,
-            duration = 0,
-        }
-        function anim:SetDegrees(degrees)
-            self.degrees = degrees
+    function renderer.UpdateStyle(frame, style)
+        if not renderer.active[frame] then
+            return
         end
-        function anim:SetDuration(duration)
-            self.duration = duration
+        renderer.active[frame] = style
+        renderer.updateCalls[#renderer.updateCalls + 1] = { frame = frame, style = style }
+    end
+
+    function renderer.Clear(frame)
+        renderer.active[frame] = nil
+        renderer.clearCalls[#renderer.clearCalls + 1] = frame
+    end
+
+    function renderer.ClearAll()
+        renderer.clearAllCount = renderer.clearAllCount + 1
+        for frame in pairs(renderer.active) do
+            renderer.active[frame] = nil
         end
-        self.animations[#self.animations + 1] = anim
-        return anim
     end
 
-    function group:Play()
-        self.playing = true
-        self.playCount = self.playCount + 1
+    function renderer.IsHighlighted(frame)
+        return frame ~= nil and renderer.active[frame] ~= nil
     end
 
-    function group:Stop()
-        self.playing = false
-        self.stopCount = self.stopCount + 1
-    end
-
-    return group
+    return renderer
 end
 
-local function FakeFrame(parent)
-    local frame = {
-        parent = parent,
-        shown = true,
-        points = {},
-        width = 0,
-        height = 0,
-        scale = 1,
-        strata = "MEDIUM",
-        level = 1,
-        mouseEnabled = true,
-        clipsChildren = false,
-        ignoreParentAlpha = false,
-        scripts = {},
-        textures = {},
-        children = {},
+local function FakeLibGetFrame()
+    local lgf = {
+        framesByUnit = {},
+        callbacks = {},
+        lastOptions = nil,
+        getUnitFrameCalls = 0,
     }
 
-    if parent and parent.children then
-        parent.children[#parent.children + 1] = frame
+    function lgf.GetUnitFrame(unit, options)
+        lgf.getUnitFrameCalls = lgf.getUnitFrameCalls + 1
+        lgf.lastOptions = options
+        return lgf.framesByUnit[unit]
     end
 
-    function frame:SetSize(width, height)
-        self.width = width
-        self.height = height
+    function lgf.RegisterCallback(owner, event, fn)
+        lgf.callbacks[event] = lgf.callbacks[event] or {}
+        lgf.callbacks[event][owner] = fn
     end
 
-    function frame:SetWidth(width)
-        self.width = width
-    end
-
-    function frame:SetHeight(height)
-        self.height = height
-    end
-
-    function frame:GetWidth()
-        return self.width
-    end
-
-    function frame:GetHeight()
-        return self.height
-    end
-
-    function frame:GetEffectiveScale()
-        return self.scale
-    end
-
-    function frame:SetFrameStrata(strata)
-        self.strata = strata
-    end
-
-    function frame:GetFrameStrata()
-        return self.strata
-    end
-
-    function frame:SetFrameLevel(level)
-        self.level = level
-    end
-
-    function frame:GetFrameLevel()
-        return self.level
-    end
-
-    function frame:EnableMouse(enabled)
-        self.mouseEnabled = enabled == true
-    end
-
-    function frame:SetClipsChildren(enabled)
-        self.clipsChildren = enabled == true
-    end
-
-    function frame:SetIgnoreParentAlpha(enabled)
-        self.ignoreParentAlpha = enabled == true
-    end
-
-    function frame:SetParent(parentFrame)
-        self.parent = parentFrame
-    end
-
-    function frame:GetParent()
-        return self.parent
-    end
-
-    function frame:ClearAllPoints()
-        self.points = {}
-    end
-
-    function frame:SetPoint(point, relativeTo, relativePoint, x, y)
-        self.points[#self.points + 1] = {
-            point = point,
-            relativeTo = relativeTo,
-            relativePoint = relativePoint,
-            x = x or 0,
-            y = y or 0,
-        }
-    end
-
-    function frame:SetAllPoints(relativeTo)
-        self.allPoints = relativeTo or self.parent
-    end
-
-    function frame:Show()
-        self.shown = true
-    end
-
-    function frame:Hide()
-        self.shown = false
-    end
-
-    function frame:IsShown()
-        return self.shown
-    end
-
-    function frame:SetScript(event, handler)
-        self.scripts[event] = handler
-    end
-
-    function frame:CreateTexture(_, layer, _, sublevel)
-        local tex = FakeFrame(self)
-        tex.layer = layer
-        tex.sublevel = sublevel or 0
-        tex.animGroups = {}
-
-        function tex:SetTexture(path)
-            self.texture = path
+    function lgf.Fire(event, ...)
+        local map = lgf.callbacks[event]
+        if not map then
+            return
         end
-
-        function tex:SetColorTexture(r, g, b, a)
-            self.color = { r = r, g = g, b = b, a = a }
+        for _, fn in pairs(map) do
+            fn(event, ...)
         end
-
-        function tex:SetVertexColor(r, g, b, a)
-            self.vertexColor = { r = r, g = g, b = b, a = a }
-        end
-
-        function tex:SetBlendMode(mode)
-            self.blendMode = mode
-        end
-
-        function tex:SetGradient(orientation, minColor, maxColor)
-            self.gradient = {
-                orientation = orientation,
-                minColor = minColor,
-                maxColor = maxColor,
-            }
-        end
-
-        function tex:SetSnapToPixelGrid(enabled)
-            self.snapToPixelGrid = enabled == true
-        end
-
-        function tex:SetTexelSnappingBias(bias)
-            self.texelSnappingBias = bias
-        end
-
-        function tex:CreateAnimationGroup()
-            local ag = FakeAnimationGroup(self)
-            self.animGroups[#self.animGroups + 1] = ag
-            return ag
-        end
-
-        self.textures[#self.textures + 1] = tex
-        return tex
     end
 
+    return lgf
+end
+
+local function MakeUnitFrame(visible)
+    local frame = { visible = visible ~= false }
+    function frame:IsVisible()
+        return self.visible
+    end
     return frame
 end
 
 describe("RaidFrameHighlight", function()
-    local ns, Highlight, createdFrames
-    local savedCreateFrame, savedCreateColor, savedGetPhysicalScreenSize, savedUIParent
-    local fakeUIParent
+    local savedLibStub
+    local ns
+    local RaidHighlight
+    local Renderer
+    local LGF
+    local frameA
+    local frameB
+    local frameC
 
-    local function MakeHostFrame(width, height, strata, level)
-        local host = FakeFrame(nil)
-        host.width = width or 120
-        host.height = height or 60
-        host.strata = strata or "LOW"
-        host.level = level or 10
-        return host
-    end
-
-    local function CountKeys(t)
-        local n = 0
-        for _ in pairs(t) do
-            n = n + 1
+    local function SetupRoster(inRaid, units)
+        ns.Api.Group.inRaid = inRaid
+        ns.Api.Group.inGroup = true
+        ns.Api.Group.numMembers = #units
+        ns.Api.Unit.guids = {}
+        ns.Api.Unit.exists = {}
+        LGF.framesByUnit = {}
+        for _, entry in ipairs(units) do
+            ns.Api.Unit.guids[entry.unit] = entry.guid
+            ns.Api.Unit.exists[entry.unit] = true
+            LGF.framesByUnit[entry.unit] = entry.frame
         end
-        return n
     end
 
     before_each(function()
-        savedCreateFrame = CreateFrame
-        savedCreateColor = _G.CreateColor
-        savedGetPhysicalScreenSize = _G.GetPhysicalScreenSize
-        savedUIParent = _G.UIParent
-
-        createdFrames = {}
-        fakeUIParent = FakeFrame(nil)
-        _G.UIParent = fakeUIParent
-        _G.GetPhysicalScreenSize = function()
-            return 1920, 768
-        end
-        _G.CreateColor = function(r, g, b, a)
-            return { r = r, g = g, b = b, a = a }
+        savedLibStub = _G.LibStub
+        LGF = FakeLibGetFrame()
+        _G.LibStub = function(name)
+            if name == "LibGetFrame-1.0" then
+                return LGF
+            end
+            return nil
         end
 
         ns = Loader.Load()
-        CreateFrame = function(_, _, parent)
-            local f = FakeFrame(parent)
-            createdFrames[#createdFrames + 1] = f
-            return f
-        end
-        assert(loadfile(HIGHLIGHT_PATH))(Loader.ADDON_NAME, ns)
-        Highlight = ns.RaidFrameHighlight
+        Renderer = FakeRenderer()
+        ns.FrameHighlight = Renderer
+        assert(loadfile(RAID_HIGHLIGHT_PATH))(Loader.ADDON_NAME, ns)
+        RaidHighlight = ns.RaidFrameHighlight
+
+        frameA = {}
+        frameB = {}
+        frameC = {}
+        SetupRoster(true, {
+            { unit = "raid1", guid = "Player-1-A", frame = frameA },
+            { unit = "raid2", guid = "Player-1-B", frame = frameB },
+        })
+        ns.Api.Unit.guids.player = "Player-1-A"
+        ns.Api.Unit.exists.player = true
+        LGF.framesByUnit.player = frameA
     end)
 
     after_each(function()
-        CreateFrame = savedCreateFrame
-        _G.CreateColor = savedCreateColor
-        _G.GetPhysicalScreenSize = savedGetPhysicalScreenSize
-        _G.UIParent = savedUIParent
+        _G.LibStub = savedLibStub
     end)
 
-    it("attaches a taint-safe mouse-transparent overlay without writing fields to hostFrame", function()
-        local host = MakeHostFrame(120, 60, "LOW", 10)
-        local initialKeyCount = CountKeys(host)
+    describe("GetUnitFrame and input validation", function()
+        it("passes raid/party filter options to LibGetFrame and handles invalid units safely", function()
+            assert.equals(frameA, RaidHighlight.GetUnitFrame("raid1"))
+            assert.is_true(LGF.lastOptions.ignorePlayerFrame)
+            assert.is_true(LGF.lastOptions.ignoreTargetFrame)
+            assert.is_true(LGF.lastOptions.ignoreTargettargetFrame)
 
-        Highlight.Apply(host)
+            assert.is_nil(RaidHighlight.GetUnitFrame(nil))
+            assert.is_nil(RaidHighlight.GetUnitFrame(""))
+            assert.is_nil(RaidHighlight.GetUnitFrame("raid99"))
+        end)
 
-        assert.is_true(Highlight.IsHighlighted(host))
-        assert.equals(initialKeyCount, CountKeys(host))
+        it("returns nil from GetUnitFrame when LibGetFrame is unavailable", function()
+            _G.LibStub = function()
+                return nil
+            end
+            assert.is_nil(RaidHighlight.GetUnitFrame("raid1"))
+        end)
 
-        -- Overlay + 4 clip frames + 1 corner frame = 6 created frames.
-        assert.equals(6, #createdFrames)
-        local overlay = createdFrames[1]
-        assert.is_true(overlay:GetParent() == host)
-        assert.is_false(overlay.mouseEnabled)
-        assert.equals("LOW", overlay:GetFrameStrata())
-        assert.equals(25, overlay:GetFrameLevel())
-        assert.is_true(overlay.ignoreParentAlpha)
+        it("ignores invalid keys and units without GUID", function()
+            assert.is_false(RaidHighlight.HighlightUnit("raid1", "", { 1, 0, 0 }))
+            assert.is_false(RaidHighlight.HighlightUnit("raid1", nil, { 1, 0, 0 }))
+            assert.is_false(RaidHighlight.HighlightUnit("raid99", "TEST", { 1, 0, 0 }))
+            assert.equals(0, RaidHighlight.GetActiveCount())
+            assert.equals(0, #Renderer.applyCalls)
+        end)
 
-        for i = 2, 5 do
-            local clip = createdFrames[i]
-            assert.is_false(clip.mouseEnabled)
-            assert.is_true(clip.clipsChildren)
-            assert.equals("LOW", clip:GetFrameStrata())
-            assert.equals(26, clip:GetFrameLevel())
-        end
-
-        local cornerFrame = createdFrames[6]
-        assert.is_false(cornerFrame.mouseEnabled)
-        assert.equals("LOW", cornerFrame:GetFrameStrata())
-        assert.equals(27, cornerFrame:GetFrameLevel())
-        assert.is_false(cornerFrame:IsShown())
+        it("never writes custom fields onto host frames", function()
+            assert.is_true(RaidHighlight.HighlightUnit("raid1", "TEST", { 1, 0.84, 0 }))
+            assert.is_nil(next(frameA))
+        end)
     end)
 
-    it("builds all four visual layers with expected gradients, sheen texture, and diagonal size", function()
-        local host = MakeHostFrame(100, 50)
-        Highlight.Apply(host, {
-            color = { 0.2, 0.8, 1.0 },
-            thickness = 2,
-            shadowAlpha = 0.6,
-            cycleDuration = 2.0,
-        })
+    describe("multi-source priority arbitration and fallback", function()
+        it("arbitrates by priority and breaks ties by most recent write", function()
+            assert.is_true(RaidHighlight.HighlightUnit("raid1", "LOW", { color = { 1, 0.84, 0 }, priority = 1 }))
+            assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameA].color)
 
-        local overlay = createdFrames[1]
-        -- 4 shadow textures (BORDER -2) + 4 outer black (BORDER 0) + 4 base border (BORDER 0).
-        assert.equals(12, #overlay.textures)
+            assert.is_true(RaidHighlight.HighlightUnit("raid1", "HIGH", { color = { 0, 1, 1 }, priority = 10 }))
+            assert.same({ r = 0, g = 1, b = 1 }, Renderer.active[frameA].color)
 
-        local shadowTop, shadowBottom, shadowLeft, shadowRight =
-            overlay.textures[1], overlay.textures[2], overlay.textures[3], overlay.textures[4]
-        assert.equals("BORDER", shadowTop.layer)
-        assert.equals(-2, shadowTop.sublevel)
-        assert.equals(ns.Assets.Textures.WHITE, shadowTop.texture)
-        -- min(10px, min(100, 50) * 0.22) = min(10, 11) = 10.
-        assert.equals(10, shadowTop.height)
-        assert.equals("VERTICAL", shadowTop.gradient.orientation)
-        assert.equals(0, shadowTop.gradient.minColor.a)
-        assert.equals(0.6, shadowTop.gradient.maxColor.a)
+            -- Lower priority added later does not override HIGH.
+            assert.is_true(RaidHighlight.HighlightUnit("raid1", "MID", { color = { 1, 0, 0 }, priority = 5 }))
+            assert.same({ r = 0, g = 1, b = 1 }, Renderer.active[frameA].color)
 
-        assert.equals("VERTICAL", shadowBottom.gradient.orientation)
-        assert.equals(0.6, shadowBottom.gradient.minColor.a)
-        assert.equals(0, shadowBottom.gradient.maxColor.a)
+            -- Same priority as HIGH overrides because seq is newer.
+            assert.is_true(RaidHighlight.HighlightUnit("raid1", "HIGH_2", { color = { 0.5, 0, 1 }, priority = 10 }))
+            assert.same({ r = 0.5, g = 0, b = 1 }, Renderer.active[frameA].color)
+        end)
 
-        assert.equals("HORIZONTAL", shadowLeft.gradient.orientation)
-        assert.equals(0.6, shadowLeft.gradient.minColor.a)
-        assert.equals(0, shadowLeft.gradient.maxColor.a)
+        it("falls back to next-highest priority when top key is cleared and resets styleOverride", function()
+            assert.is_true(RaidHighlight.HighlightUnit("raid1", "TEST_A", { color = { 1, 0.84, 0 }, priority = 1 }))
+            assert.is_true(RaidHighlight.HighlightUnit("raid1", "TEST_B", {
+                color = { 0, 1, 1 },
+                priority = 10,
+                styleOverride = { thickness = 5, cornerAccents = true },
+            }))
+            assert.equals(5, Renderer.active[frameA].thickness)
+            assert.is_true(Renderer.active[frameA].cornerAccents)
 
-        assert.equals("HORIZONTAL", shadowRight.gradient.orientation)
-        assert.equals(0, shadowRight.gradient.minColor.a)
-        assert.equals(0.6, shadowRight.gradient.maxColor.a)
+            RaidHighlight.ClearUnit("raid1", "TEST_B")
+            assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameA].color)
+            assert.equals(2, Renderer.active[frameA].thickness)
+            assert.is_false(Renderer.active[frameA].cornerAccents)
+            assert.equals(1, RaidHighlight.GetActiveCount())
 
-        -- Sheen textures inside the 4 clip frames.
-        local expectedDiag = math.ceil(math.sqrt(100 * 100 + 50 * 50)) + 4
-        for i = 2, 5 do
-            local tex = createdFrames[i].textures[1]
-            assert.equals(ns.Assets.Textures.RAID_FRAME_SHEEN, tex.texture)
-            assert.equals("ADD", tex.blendMode)
-            assert.equals(expectedDiag, tex.width)
-            assert.equals(expectedDiag, tex.height)
-            assert.equals(0.2, tex.vertexColor.r)
-            assert.equals(0.8, tex.vertexColor.g)
-            assert.equals(1.0, tex.vertexColor.b)
-            assert.equals(1, tex.vertexColor.a)
+            RaidHighlight.ClearUnit("raid1", "TEST_A")
+            assert.is_nil(Renderer.active[frameA])
+            assert.equals(0, RaidHighlight.GetActiveCount())
+        end)
 
-            local ag = tex.animGroups[1]
-            assert.equals("REPEAT", ag.looping)
-            assert.is_true(ag.playing)
-            assert.equals(1, ag.playCount)
-            assert.equals(-360, ag.animations[1].degrees)
-            assert.equals(2.0, ag.animations[1].duration)
-        end
+        it("clears all keys on a unit when key is omitted", function()
+            RaidHighlight.HighlightUnit("raid1", "A", { 1, 0, 0 })
+            RaidHighlight.HighlightUnit("raid1", "B", { color = { 0, 1, 0 }, priority = 5 })
+            RaidHighlight.HighlightUnit("raid2", "A", { 0, 0, 1 })
+            assert.equals(2, RaidHighlight.GetActiveCount())
+
+            RaidHighlight.ClearUnit("raid1")
+            assert.is_nil(Renderer.active[frameA])
+            assert.same({ r = 0, g = 0, b = 1 }, Renderer.active[frameB].color)
+            assert.equals(1, RaidHighlight.GetActiveCount())
+        end)
+
+        it("clears a key across all units via ClearByKey while preserving other keys", function()
+            RaidHighlight.HighlightUnit("raid1", "SHARED", { color = { 0, 1, 1 }, priority = 10 })
+            RaidHighlight.HighlightUnit("raid1", "KEEP", { color = { 1, 0.84, 0 }, priority = 1 })
+            RaidHighlight.HighlightUnit("raid2", "SHARED", { color = { 0, 1, 1 }, priority = 10 })
+            assert.equals(2, RaidHighlight.GetActiveCount())
+
+            RaidHighlight.ClearByKey("SHARED")
+            assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameA].color)
+            assert.is_nil(Renderer.active[frameB])
+            assert.equals(1, RaidHighlight.GetActiveCount())
+
+            RaidHighlight.ClearByKey("KEEP")
+            assert.is_nil(Renderer.active[frameA])
+            assert.equals(0, RaidHighlight.GetActiveCount())
+        end)
+
+        it("clears all state and calls renderer ClearAll", function()
+            RaidHighlight.HighlightUnit("raid1", "A", { 1, 0, 0 })
+            RaidHighlight.HighlightUnit("raid2", "B", { 0, 1, 0 })
+            RaidHighlight.ClearAll()
+            assert.equals(0, RaidHighlight.GetActiveCount())
+            assert.equals(1, Renderer.clearAllCount)
+            assert.is_nil(Renderer.active[frameA])
+            assert.is_nil(Renderer.active[frameB])
+        end)
     end)
 
-    it("hides shadow textures when shadowAlpha is zero or negative", function()
-        local host = MakeHostFrame(100, 50)
-        Highlight.Apply(host, { shadowAlpha = 0 })
+    describe("GUID tracking, roster changes, and LibGetFrame callbacks", function()
+        it("migrates highlights cleanly on subgroup swap and clears stale frames on GROUP_ROSTER_UPDATE", function()
+            RaidHighlight.HighlightUnit("raid1", "MARK", { 1, 0.84, 0 })
+            assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameA].color)
 
-        local overlay = createdFrames[1]
-        for i = 1, 4 do
-            assert.is_false(overlay.textures[i]:IsShown())
-        end
+            -- Swap raid1 (A) and raid2 (B) onto opposite frames.
+            SetupRoster(true, {
+                { unit = "raid1", guid = "Player-1-B", frame = frameA },
+                { unit = "raid2", guid = "Player-1-A", frame = frameB },
+            })
+            ns.Api.Unit.guids.player = "Player-1-A"
+            LGF.framesByUnit.player = frameB
 
-        Highlight.UpdateStyle(host, { shadowAlpha = 0.5 })
-        for i = 1, 4 do
-            assert.is_true(overlay.textures[i]:IsShown())
-        end
+            -- Multiple roster events in the same frame coalesce into a single reconcile.
+            ns.Api.Group.FireRosterChanged()
+            ns.Api.Group.FireRosterChanged()
+            ns.Api.Group.FireRosterChanged()
+            assert.equals(1, #ns.Api.Timer.pending)
+
+            ns.Api.Timer.Advance(0)
+            assert.is_nil(Renderer.active[frameA])
+            assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameB].color)
+            assert.equals(1, RaidHighlight.GetActiveCount())
+        end)
+
+        it("removes highlights for members who leave on GROUP_ROSTER_UPDATE or PLAYER_ENTERING_WORLD", function()
+            RaidHighlight.HighlightUnit("raid2", "MARK", { 0, 1, 1 })
+            assert.same({ r = 0, g = 1, b = 1 }, Renderer.active[frameB].color)
+
+            -- Player B leaves the raid.
+            SetupRoster(true, {
+                { unit = "raid1", guid = "Player-1-A", frame = frameA },
+            })
+            ns.Api.Unit.guids.player = "Player-1-A"
+            LGF.framesByUnit.player = frameA
+
+            ns.Api.Instance.FireEnteringWorld()
+            ns.Api.Timer.Advance(0)
+
+            assert.is_nil(Renderer.active[frameB])
+            assert.equals(0, RaidHighlight.GetActiveCount())
+        end)
+
+        it("re-anchors both old and new GUIDs on FRAME_UNIT_UPDATE", function()
+            RaidHighlight.HighlightUnit("raid1", "A_MARK", { 1, 0.84, 0 })
+            RaidHighlight.HighlightUnit("raid2", "B_MARK", { 0, 1, 1 })
+
+            -- frameA now holds raid2 (B), frameB now holds raid1 (A).
+            LGF.framesByUnit.raid1 = frameB
+            LGF.framesByUnit.raid2 = frameA
+            LGF.Fire("FRAME_UNIT_UPDATE", frameA, "raid2", "raid1")
+
+            assert.same({ r = 0, g = 1, b = 1 }, Renderer.active[frameA].color)
+            assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameB].color)
+        end)
+
+        it("clears removed frame on FRAME_UNIT_REMOVED and re-attaches when a new frame appears", function()
+            RaidHighlight.HighlightUnit("raid1", "MARK", { 1, 0.84, 0 })
+            assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameA].color)
+
+            -- Frame disappears temporarily.
+            LGF.framesByUnit.raid1 = nil
+            LGF.framesByUnit.player = nil
+            LGF.Fire("FRAME_UNIT_REMOVED", frameA, "raid1")
+
+            assert.is_nil(Renderer.active[frameA])
+            assert.equals(1, RaidHighlight.GetActiveCount())
+
+            -- New frame appears for raid1.
+            LGF.framesByUnit.raid1 = frameC
+            LGF.Fire("FRAME_UNIT_ADDED", frameC, "raid1")
+
+            assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameC].color)
+        end)
+
+        it("does not lose raid frame binding when a non-raid frame updates for a highlighted unit", function()
+            RaidHighlight.HighlightUnit("raid1", "MARK", { 1, 0.84, 0 })
+            ns.Api.Unit.guids.target = "Player-1-A"
+            LGF.framesByUnit.target = nil
+
+            local targetFrame = {}
+            LGF.Fire("FRAME_UNIT_UPDATE", targetFrame, "target", nil)
+
+            assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameA].color)
+        end)
     end)
 
-    it("does not restart rotation animations on UpdateStyle when cycleDuration is unchanged", function()
-        local host = MakeHostFrame(100, 50)
-        Highlight.Apply(host, { cycleDuration = 2.2, thickness = 2 })
+    describe("base style injection and RefreshAllStyles", function()
+        it("hot-updates base style via SetBaseStyle and RefreshAllStyles while keeping per-unit colors", function()
+            RaidHighlight.HighlightUnit("raid1", "A", { 1, 0.84, 0 })
+            RaidHighlight.HighlightUnit("raid2", "B", { 0, 1, 1 })
 
-        Highlight.UpdateStyle(host, {
-            color = { r = 0.0, g = 0.9, b = 1.0 },
-            thickness = 3,
-            cornerAccents = true,
-        })
+            RaidHighlight.SetBaseStyle({ thickness = 4, cornerAccents = true, inset = 2 })
+            RaidHighlight.RefreshAllStyles()
 
-        for i = 2, 5 do
-            local ag = createdFrames[i].textures[1].animGroups[1]
-            assert.equals(1, ag.playCount)
-            assert.equals(1, ag.stopCount)
-            assert.is_true(ag.playing)
-        end
+            assert.equals(2, #Renderer.updateCalls)
+            assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameA].color)
+            assert.equals(4, Renderer.active[frameA].thickness)
+            assert.is_true(Renderer.active[frameA].cornerAccents)
+            assert.equals(2, Renderer.active[frameA].inset)
 
-        -- Changing cycleDuration restarts all 4 animations synchronously.
-        Highlight.UpdateStyle(host, { cycleDuration = 1.4 })
-        for i = 2, 5 do
-            local ag = createdFrames[i].textures[1].animGroups[1]
-            assert.equals(2, ag.playCount)
-            assert.equals(2, ag.stopCount)
-            assert.equals(1.4, ag.animations[1].duration)
-        end
+            assert.same({ r = 0, g = 1, b = 1 }, Renderer.active[frameB].color)
+            assert.equals(4, Renderer.active[frameB].thickness)
+            assert.is_true(Renderer.active[frameB].cornerAccents)
+            assert.equals(2, Renderer.active[frameB].inset)
+        end)
+
+        it("supports dynamic SetStyleProvider", function()
+            local liveStyle = { thickness = 3, shadowAlpha = 0.4, cornerAccents = false }
+            RaidHighlight.SetStyleProvider(function()
+                return liveStyle
+            end)
+
+            RaidHighlight.HighlightUnit("raid1", "A", { 1, 0, 0 })
+            assert.equals(3, Renderer.active[frameA].thickness)
+            assert.equals(0.4, Renderer.active[frameA].shadowAlpha)
+            assert.is_false(Renderer.active[frameA].cornerAccents)
+
+            liveStyle.thickness = 5
+            liveStyle.cornerAccents = true
+            RaidHighlight.RefreshAllStyles()
+
+            assert.equals(5, Renderer.active[frameA].thickness)
+            assert.is_true(Renderer.active[frameA].cornerAccents)
+            assert.same({ r = 1, g = 0, b = 0 }, Renderer.active[frameA].color)
+        end)
     end)
 
-    it("recycles overlays cleanly through the pool on Clear and ClearAll", function()
-        local hostA = MakeHostFrame(120, 60)
-        local hostB = MakeHostFrame(80, 40)
+    describe("preview lifecycle and settings handler", function()
+        it("returns localized errors when not in a raid or no visible raid frames exist", function()
+            ns.Api.Group.inRaid = false
+            local active, err = RaidHighlight.TogglePreview()
+            assert.is_false(active)
+            assert.equals(ns.L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NOT_IN_RAID, err)
+            assert.is_false(RaidHighlight.IsPreviewing())
 
-        Highlight.Apply(hostA)
-        local overlayA = createdFrames[1]
-        assert.equals(6, #createdFrames)
+            -- In raid, but frames are hidden.
+            SetupRoster(true, {
+                { unit = "raid1", guid = "Player-1-A", frame = MakeUnitFrame(false) },
+            })
+            active, err = RaidHighlight.TogglePreview()
+            assert.is_false(active)
+            assert.equals(ns.L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NO_FRAMES, err)
+            assert.is_false(RaidHighlight.IsPreviewing())
+        end)
 
-        Highlight.Clear(hostA)
-        assert.is_false(Highlight.IsHighlighted(hostA))
-        assert.is_false(overlayA:IsShown())
-        assert.is_true(overlayA:GetParent() == fakeUIParent)
-        assert.equals(0, #overlayA.points)
-        for i = 2, 5 do
-            assert.is_false(createdFrames[i].textures[1].animGroups[1].playing)
-        end
+        it("toggles preview on 3-5 visible raid frames and stops cleanly on combat or leaving raid", function()
+            local roster = {}
+            for i = 1, 8 do
+                roster[i] = { unit = "raid" .. i, guid = "Player-1-" .. i, frame = MakeUnitFrame(true) }
+            end
+            SetupRoster(true, roster)
 
-        -- Re-applying to another host reuses the pooled overlay without creating new frames.
-        Highlight.Apply(hostB, { cornerAccents = true })
-        assert.equals(6, #createdFrames)
-        assert.is_true(Highlight.IsHighlighted(hostB))
-        assert.is_true(overlayA:GetParent() == hostB)
-        assert.is_true(overlayA:IsShown())
-        assert.is_true(createdFrames[6]:IsShown())
+            local stateHistory = {}
+            local handler = RaidHighlight.CreateSettingsHandler()
+            handler.SetPreviewStateListener(function(isPreviewing)
+                stateHistory[#stateHistory + 1] = isPreviewing
+            end)
 
-        Highlight.ClearAll()
-        assert.is_false(Highlight.IsHighlighted(hostB))
-        assert.is_false(overlayA:IsShown())
-    end)
+            local active, err = handler.TogglePreview()
+            assert.is_true(active)
+            assert.is_nil(err)
+            assert.is_true(handler.IsPreviewing())
+            assert.is_true(RaidHighlight.GetActiveCount() >= 3 and RaidHighlight.GetActiveCount() <= 5)
+            assert.same({ true }, stateHistory)
 
-    it("preserves individual frame colors during UpdateAllStyles when color is omitted", function()
-        local hostA = MakeHostFrame(100, 50)
-        local hostB = MakeHostFrame(100, 50)
+            -- Entering combat stops preview and notifies listener.
+            ns.Api.Combat.FireEnter()
+            assert.is_false(handler.IsPreviewing())
+            assert.equals(0, RaidHighlight.GetActiveCount())
+            assert.same({ true, false }, stateHistory)
 
-        Highlight.Apply(hostA, { color = { 1, 0, 0 }, thickness = 2 })
-        Highlight.Apply(hostB, { color = { 0, 1, 0 }, thickness = 2 })
+            -- Start again, then leave raid -> stops preview and notifies listener.
+            active, err = handler.TogglePreview()
+            assert.is_true(active)
+            assert.is_nil(err)
+            assert.same({ true, false, true }, stateHistory)
 
-        Highlight.UpdateAllStyles({ thickness = 4, cornerAccents = true })
+            ns.Api.Group.inRaid = false
+            ns.Api.Group.FireRosterChanged()
+            assert.is_false(handler.IsPreviewing())
+            assert.equals(0, RaidHighlight.GetActiveCount())
+            assert.same({ true, false, true, false }, stateHistory)
+        end)
 
-        local baseA = createdFrames[1].textures[9]
-        local baseB = createdFrames[7].textures[9]
-        assert.equals(1, baseA.color.r)
-        assert.equals(0, baseA.color.g)
-        assert.equals(0, baseB.color.r)
-        assert.equals(1, baseB.color.g)
-        assert.equals(4, baseA.height)
-        assert.equals(4, baseB.height)
-        assert.is_true(createdFrames[6]:IsShown())
-        assert.is_true(createdFrames[12]:IsShown())
-    end)
+        it("drives style refresh and toggle/stop through CreateSettingsHandler", function()
+            local roster = {}
+            for i = 1, 4 do
+                roster[i] = { unit = "raid" .. i, guid = "Player-1-" .. i, frame = MakeUnitFrame(true) }
+            end
+            SetupRoster(true, roster)
 
-    it("recalculates shadow width and sheen diagonal size on OnSizeChanged", function()
-        local host = MakeHostFrame(120, 60)
-        Highlight.Apply(host, { shadowAlpha = 0.6 })
+            local liveStyle = { thickness = 2, inset = 0 }
+            RaidHighlight.SetStyleProvider(function()
+                return liveStyle
+            end)
 
-        local overlay = createdFrames[1]
-        local onSizeChanged = overlay.scripts.OnSizeChanged
-        assert.equals("function", type(onSizeChanged))
+            local handler = RaidHighlight.CreateSettingsHandler()
+            handler.TogglePreview()
+            assert.is_true(handler.IsPreviewing())
 
-        -- Tiny 30x20 frame: shadow width = min(10, 20 * 0.22) = 4.4.
-        onSizeChanged(overlay, 30, 20)
-        assert.equals(4.4, overlay.textures[1].height)
+            liveStyle.thickness = 4
+            handler.OnStyleChanged()
+            assert.is_true(#Renderer.updateCalls >= 3)
 
-        local expectedDiag = math.ceil(math.sqrt(30 * 30 + 20 * 20)) + 4
-        for i = 2, 5 do
-            local tex = createdFrames[i].textures[1]
-            assert.equals(expectedDiag, tex.width)
-            assert.equals(expectedDiag, tex.height)
-        end
-    end)
-
-    it("aligns border thickness and inset to physical pixels under UI scale", function()
-        _G.GetPhysicalScreenSize = function()
-            return 2560, 1440
-        end
-        local host = MakeHostFrame(120, 60)
-        Highlight.Apply(host, { thickness = 3, inset = 2 })
-
-        local overlay = createdFrames[1]
-        local pixel = 768 / 1440
-        assert.equals(2 * pixel, overlay.points[1].x)
-        assert.equals(-2 * pixel, overlay.points[1].y)
-        assert.equals(3 * pixel, overlay.textures[9].height)
-        assert.equals(pixel, overlay.textures[5].height)
+            handler.StopPreview()
+            assert.is_false(handler.IsPreviewing())
+            assert.equals(0, RaidHighlight.GetActiveCount())
+        end)
     end)
 end)

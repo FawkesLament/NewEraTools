@@ -1,7 +1,7 @@
 local Loader = require("helpers.loader")
 
 local UI_PATH = "modules/combat/boss_alert/BossAlertUI.lua"
-local MANAGER_PATH = "ui/RaidFrameHighlightManager.lua"
+local RAID_HIGHLIGHT_PATH = "ui/RaidFrameHighlight.lua"
 
 local function FakeFrame()
     local frame = {
@@ -188,9 +188,9 @@ describe("BossAlert UI raid frame highlight", function()
 
         ns = Loader.Load()
         Renderer = FakeRenderer()
-        ns.RaidFrameHighlight = Renderer
-        assert(loadfile(MANAGER_PATH))(Loader.ADDON_NAME, ns)
-        Manager = ns.RaidFrameHighlightManager
+        ns.FrameHighlight = Renderer
+        assert(loadfile(RAID_HIGHLIGHT_PATH))(Loader.ADDON_NAME, ns)
+        Manager = ns.RaidFrameHighlight
 
         mainPanel = FakeFrame()
         contentFrame = FakeFrame()
@@ -320,6 +320,12 @@ describe("BossAlert UI raid frame highlight", function()
         assert(loadfile(UI_PATH))(Loader.ADDON_NAME, ns)
         ns.Modules.Start(ns.Database.Load(nil))
         BossAlert = ns.Modules.Get("BossAlert")
+        Manager.SetStyleProvider(function()
+            return BossAlert:GetRaidFrameHighlightStyle()
+        end)
+        BossAlert:SetRaidFrameHighlightHandler(Manager.CreateSettingsHandler())
+        Manager.WarmUp()
+        Manager.RefreshAllStyles()
         assert.is_false(sectionDef == nil)
         sectionDef.build(contentFrame)
     end)
@@ -472,5 +478,19 @@ describe("BossAlert UI raid frame highlight", function()
         GetHighlightSection():Hide()
         assert.equals(0, Manager.GetActiveCount())
         assert.equals(ns.L.COMMON_PREVIEW, previewBtn:GetText())
+    end)
+
+    it("degrades safely without errors when no handler is injected", function()
+        BossAlert:SetRaidFrameHighlightHandler(nil)
+        local previewBtn = GetHighlightPreviewButton()
+
+        previewBtn.onClick()
+        BossAlert:SetRaidFrameHighlightThickness(4)
+        contentFrame:Fire("OnShow")
+        contentFrame:Hide()
+        mainPanel:Hide()
+
+        assert.equals(ns.L.COMMON_PREVIEW, previewBtn:GetText())
+        assert.equals(0, Manager.GetActiveCount())
     end)
 end)

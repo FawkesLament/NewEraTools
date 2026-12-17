@@ -20,15 +20,11 @@ local PREVIEW_MEMBER_COUNT = 10
 local PREVIEW_COLUMNS = 2
 local PREVIEW_GAP = 12
 
-local RAID_FRAME_HIGHLIGHT_PREVIEW_KEY = "PREVIEW"
-local RAID_FRAME_HIGHLIGHT_PREVIEW_PRIORITY = 999
-local RAID_FRAME_HIGHLIGHT_PREVIEW_MIN_COUNT = 3
-local RAID_FRAME_HIGHLIGHT_PREVIEW_MAX_COUNT = 5
-
 ---@type DebuffMonitor|nil
 local previewMonitor
 local syncPreviewButton
-local raidFrameHighlightPreviewing = false
+---@type RaidFrameHighlightSettingsHandler|nil
+local raidFrameHighlightHandler
 local syncHighlightPreviewButton
 local previewListenersRegistered = false
 
@@ -41,70 +37,45 @@ local function ApplyDebuffMonitorAppearance()
 end
 
 local function ApplyRaidFrameHighlightStyle()
-    if ns.RaidFrameHighlightManager then
-        ns.RaidFrameHighlightManager.RefreshAllStyles()
+    if raidFrameHighlightHandler and raidFrameHighlightHandler.OnStyleChanged then
+        raidFrameHighlightHandler.OnStyleChanged()
+    end
+end
+
+---@return boolean
+local function IsRaidFrameHighlightPreviewing()
+    return raidFrameHighlightHandler ~= nil
+        and raidFrameHighlightHandler.IsPreviewing ~= nil
+        and raidFrameHighlightHandler.IsPreviewing() == true
+end
+
+local function BindPreviewStateListener()
+    if raidFrameHighlightHandler and raidFrameHighlightHandler.SetPreviewStateListener then
+        raidFrameHighlightHandler.SetPreviewStateListener(function()
+            if syncHighlightPreviewButton then
+                syncHighlightPreviewButton()
+            end
+        end)
     end
 end
 
 local function StopRaidFrameHighlightPreview()
-    if not raidFrameHighlightPreviewing then
-        return
-    end
-    raidFrameHighlightPreviewing = false
-    if ns.RaidFrameHighlightManager then
-        ns.RaidFrameHighlightManager.ClearByKey(RAID_FRAME_HIGHLIGHT_PREVIEW_KEY)
+    if raidFrameHighlightHandler and raidFrameHighlightHandler.StopPreview then
+        raidFrameHighlightHandler.StopPreview()
     end
     if syncHighlightPreviewButton then
         syncHighlightPreviewButton()
     end
 end
 
-local function StartRaidFrameHighlightPreview()
-    if not ns.Api.Group.IsInRaid() then
-        Util.Print(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NOT_IN_RAID)
+local function ToggleRaidFrameHighlightPreview()
+    if not raidFrameHighlightHandler or not raidFrameHighlightHandler.TogglePreview then
         return
     end
-    local manager = ns.RaidFrameHighlightManager
-    if not manager then
-        Util.Print(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NO_FRAMES)
-        return
+    local _, errorMessage = raidFrameHighlightHandler.TogglePreview()
+    if errorMessage then
+        Util.Print(errorMessage)
     end
-    local candidates = {}
-    local memberCount = ns.Api.Group.GetNumMembers()
-    for index = 1, memberCount do
-        local unit = "raid" .. index
-        local frame = manager.GetUnitFrame(unit)
-        if frame and frame.IsVisible and frame:IsVisible() then
-            candidates[#candidates + 1] = unit
-        end
-    end
-    if #candidates == 0 then
-        Util.Print(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NO_FRAMES)
-        return
-    end
-    for i = #candidates, 2, -1 do
-        local j = math.random(1, i)
-        candidates[i], candidates[j] = candidates[j], candidates[i]
-    end
-    local targetCount = math.min(
-        math.random(RAID_FRAME_HIGHLIGHT_PREVIEW_MIN_COUNT, RAID_FRAME_HIGHLIGHT_PREVIEW_MAX_COUNT),
-        #candidates
-    )
-    local highlighted = 0
-    for i = 1, targetCount do
-        if
-            manager.HighlightUnit(candidates[i], RAID_FRAME_HIGHLIGHT_PREVIEW_KEY, {
-                priority = RAID_FRAME_HIGHLIGHT_PREVIEW_PRIORITY,
-            })
-        then
-            highlighted = highlighted + 1
-        end
-    end
-    if highlighted == 0 then
-        Util.Print(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_NO_FRAMES)
-        return
-    end
-    raidFrameHighlightPreviewing = true
     if syncHighlightPreviewButton then
         syncHighlightPreviewButton()
     end
@@ -165,12 +136,6 @@ local function RegisterPreviewAutoStop()
     previewListenersRegistered = true
     ns.Api.Combat.OnEnter(function()
         BossAlert:SetDebuffMonitorPreviewing(false)
-        StopRaidFrameHighlightPreview()
-    end)
-    ns.Api.Group.OnRosterChanged(function()
-        if not ns.Api.Group.IsInRaid() then
-            StopRaidFrameHighlightPreview()
-        end
     end)
     if ns.LayoutEditor and ns.LayoutEditor.OnEditingChanged then
         ns.LayoutEditor.OnEditingChanged(function(editing)
@@ -655,13 +620,8 @@ local function BuildContent(content)
         rangeAlphaBox:SetChecked(BossAlert:IsRaidFrameHighlightIgnoreRangeAlphaEnabled())
         previewColorSwatch:SetColor(BossAlert:GetRaidFrameHighlightPreviewColor())
     end)
-    local highlightPreviewButton = Widgets.CreateButton(highlightHeaderActions, L.COMMON_PREVIEW, function()
-        if raidFrameHighlightPreviewing then
-            StopRaidFrameHighlightPreview()
-        else
-            StartRaidFrameHighlightPreview()
-        end
-    end)
+    local highlightPreviewButton =
+        Widgets.CreateButton(highlightHeaderActions, L.COMMON_PREVIEW, ToggleRaidFrameHighlightPreview)
     if Widgets.AttachTooltip then
         Widgets.AttachTooltip(highlightPreviewButton, "ANCHOR_TOP", function(tooltip)
             tooltip:SetText(L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_PREVIEW_TOOLTIP)
@@ -669,7 +629,7 @@ local function BuildContent(content)
     end
     local function SyncHighlightPreviewButton()
         highlightPreviewButton:SetText(
-            raidFrameHighlightPreviewing and L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_STOP_PREVIEW or L.COMMON_PREVIEW
+            IsRaidFrameHighlightPreviewing() and L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_STOP_PREVIEW or L.COMMON_PREVIEW
         )
         highlightPreviewButton:SetSize(
             math.max(highlightPreviewButton:GetTextWidth() + Sizes.BUTTON_TEXT_PADDING, Sizes.BUTTON_MIN_WIDTH),
@@ -680,6 +640,7 @@ local function BuildContent(content)
         )
     end
     syncHighlightPreviewButton = SyncHighlightPreviewButton
+    BindPreviewStateListener()
     function highlightHeaderActions:SetEnabled(enabled)
         highlightPreviewButton:SetEnabled(enabled)
         highlightResetButton:SetEnabled(enabled)
@@ -690,8 +651,8 @@ local function BuildContent(content)
     SyncHighlightPreviewButton()
 
     content:HookScript("OnShow", function()
-        if ns.RaidFrameHighlightManager and ns.RaidFrameHighlightManager.WarmUp then
-            ns.RaidFrameHighlightManager.WarmUp()
+        if raidFrameHighlightHandler and raidFrameHighlightHandler.WarmUp then
+            raidFrameHighlightHandler.WarmUp()
         end
     end)
     content:HookScript("OnHide", StopRaidFrameHighlightPreview)
@@ -719,6 +680,19 @@ function BossAlert:OnDebuffMonitorPreviewChanged()
     SyncPreviewMonitor()
 end
 
+---Injects the external handler driving raid-frame highlight style refresh and preview.
+---@param handler RaidFrameHighlightSettingsHandler|nil
+function BossAlert:SetRaidFrameHighlightHandler(handler)
+    if raidFrameHighlightHandler and raidFrameHighlightHandler.SetPreviewStateListener then
+        raidFrameHighlightHandler.SetPreviewStateListener(nil)
+    end
+    raidFrameHighlightHandler = type(handler) == "table" and handler or nil
+    BindPreviewStateListener()
+    if syncHighlightPreviewButton then
+        syncHighlightPreviewButton()
+    end
+end
+
 function BossAlert:OnRaidFrameHighlightStyleChanged()
     ApplyRaidFrameHighlightStyle()
 end
@@ -733,14 +707,5 @@ function BossAlert:OnEnable()
     RegisterPreviewAutoStop()
     ApplyCalloutAppearance()
     ApplyDebuffMonitorAppearance()
-    if ns.RaidFrameHighlightManager then
-        ns.RaidFrameHighlightManager.SetStyleProvider(function()
-            return BossAlert:GetRaidFrameHighlightStyle()
-        end)
-        if ns.RaidFrameHighlightManager.WarmUp then
-            ns.RaidFrameHighlightManager.WarmUp()
-        end
-        ApplyRaidFrameHighlightStyle()
-    end
     self:ListenForCalloutTts()
 end

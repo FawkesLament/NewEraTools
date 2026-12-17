@@ -1031,8 +1031,8 @@ function BossAlert:ResetRaidFrameHighlightStyle()
     NotifyRaidFrameHighlightStyleChanged()
 end
 
----Resolved base style for RaidFrameHighlightManager.SetStyleProvider.
----@return RaidFrameHighlightStyle
+---Resolved base style for RaidFrameHighlight.SetStyleProvider.
+---@return FrameHighlightStyle
 function BossAlert:GetRaidFrameHighlightStyle()
     local color = self:GetRaidFrameHighlightPreviewColor()
     return {
