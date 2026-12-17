@@ -1,8 +1,12 @@
 local Loader = require("helpers.loader")
 local Fs = require("helpers.fs")
 
-local COLUMNS_PATH = "ui/DebuffMonitorColumns.lua"
-local MONITOR_PATH = "ui/DebuffMonitor.lua"
+local MONITOR_PATHS = {
+    "ui/debuff_monitor/_Columns.lua",
+    "ui/debuff_monitor/_Row.lua",
+    "ui/debuff_monitor/_AuraBinding.lua",
+    "ui/debuff_monitor/DebuffMonitor.lua",
+}
 local UI_PATH = "modules/venomous_abyss/twin_fangs/ui/VenomRoster.lua"
 
 describe("TwinFangs venom roster UI", function()
@@ -287,8 +291,9 @@ describe("TwinFangs venom roster UI", function()
                 end
             end,
         }
-        assert(loadfile(COLUMNS_PATH))(Loader.ADDON_NAME, ns)
-        assert(loadfile(MONITOR_PATH))(Loader.ADDON_NAME, ns)
+        for _, path in ipairs(MONITOR_PATHS) do
+            assert(loadfile(path))(Loader.ADDON_NAME, ns)
+        end
         function BossAlert:OnDebuffMonitorAppearanceChanged()
             ns.DebuffMonitor.SetGlobalAppearance(BossAlert:GetDebuffMonitorAppearance())
         end
@@ -770,7 +775,11 @@ describe("TwinFangs venom roster UI", function()
     end)
 
     it("does not read aura application counts from Lua", function()
-        for _, path in ipairs({ UI_PATH, COLUMNS_PATH, MONITOR_PATH }) do
+        local paths = { UI_PATH }
+        for _, path in ipairs(MONITOR_PATHS) do
+            paths[#paths + 1] = path
+        end
+        for _, path in ipairs(paths) do
             local source = Fs.ReadFile(path)
             assert.is_nil(source:find("applications", 1, true), path)
             assert.is_nil(source:find("GetAuraData", 1, true), path)

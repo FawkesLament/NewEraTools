@@ -1,8 +1,12 @@
 ---Pure column planner for DebuffMonitor: members and layout config to column data. No frames.
 local _, ns = ...
 
+local Internal = ns._DebuffMonitorInternal or {}
+ns._DebuffMonitorInternal = Internal
+
 local Columns = {}
 ns.DebuffMonitorColumns = Columns
+Internal.Columns = Columns
 
 local SPLIT_PLAYER = "player"
 local SPLIT_SUBGROUP = "subgroup"
@@ -113,6 +117,7 @@ end
 
 ---@param members DebuffMonitorMember[]
 ---@param maxGroups number|nil
+---@param maxGroupSize number|nil
 ---@return number[]
 ---@return table<number, DebuffMonitorMember[]>
 local function ActiveSubgroupBuckets(members, maxGroups, maxGroupSize)
@@ -196,6 +201,9 @@ function Columns.BuildColumns(config, members)
     local collapse = config.collapseEmpty == true
     if config.splitBy == SPLIT_SUBGROUP then
         return OrganizeBySubgroup(config, members, collapse)
+    end
+    if config.splitBy == SPLIT_PLAYER or config.splitBy == nil then
+        return OrganizeByPlayer(members, config.columns, collapse)
     end
     return OrganizeByPlayer(members, config.columns, collapse)
 end

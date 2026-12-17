@@ -5,7 +5,7 @@ describe("DebuffMonitorColumns", function()
 
     before_each(function()
         ns = Loader.Load()
-        assert(loadfile("ui/DebuffMonitorColumns.lua"))("NewEraTools", ns)
+        assert(loadfile("ui/debuff_monitor/_Columns.lua"))("NewEraTools", ns)
     end)
 
     local function MembersForGroups(groupCount, groupSize)

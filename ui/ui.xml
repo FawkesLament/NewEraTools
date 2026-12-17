@@ -28,8 +28,7 @@
     <Script file="InterruptChainHUD.lua"/>
     <Script file="InterruptRotationTracker.lua"/>
     <Script file="HitTimeline.lua"/>
-    <Script file="DebuffMonitorColumns.lua"/>
-    <Script file="DebuffMonitor.lua"/>
+    <Include file="debuff_monitor\debuff_monitor.xml"/>
     <Script file="CollapsiblePanel.lua"/>
     <Script file="LayoutCoordinateInspector.lua"/>
     <Script file="LayoutEditor.lua"/>

@@ -207,8 +207,15 @@ describe("DebuffMonitor", function()
             end,
             OnScaleChanged = function() end,
         }
-        assert(loadfile("ui/DebuffMonitorColumns.lua"))("NewEraTools", ns)
-        assert(loadfile("ui/DebuffMonitor.lua"))("NewEraTools", ns)
+        local monitorPaths = {
+            "ui/debuff_monitor/_Columns.lua",
+            "ui/debuff_monitor/_Row.lua",
+            "ui/debuff_monitor/_AuraBinding.lua",
+            "ui/debuff_monitor/DebuffMonitor.lua",
+        }
+        for _, path in ipairs(monitorPaths) do
+            assert(loadfile(path))("NewEraTools", ns)
+        end
     end)
 
     after_each(function()
@@ -483,10 +490,17 @@ describe("DebuffMonitor", function()
     end)
 
     it("does not read secret aura fields from Lua", function()
-        local source = Fs.ReadFile("ui/DebuffMonitor.lua")
-        assert.is_nil(source:find("applications", 1, true))
-        assert.is_nil(source:find("GetAuraData", 1, true))
-        assert.is_nil(source:find("UNIT_AURA", 1, true))
-        assert.is_nil(source:find("C_UnitAuras", 1, true))
+        for _, path in ipairs({
+            "ui/debuff_monitor/_Columns.lua",
+            "ui/debuff_monitor/_Row.lua",
+            "ui/debuff_monitor/_AuraBinding.lua",
+            "ui/debuff_monitor/DebuffMonitor.lua",
+        }) do
+            local source = Fs.ReadFile(path)
+            assert.is_nil(source:find("applications", 1, true), path)
+            assert.is_nil(source:find("GetAuraData", 1, true), path)
+            assert.is_nil(source:find("UNIT_AURA", 1, true), path)
+            assert.is_nil(source:find("C_UnitAuras", 1, true), path)
+        end
     end)
 end)
