@@ -88,6 +88,8 @@ Assets.Textures = {
     CASTING_SPARK = "Interface\\CastingBar\\UI-CastingBar-Spark",
     -- Horizontally and vertically feathered vertical beam (media/textures/soft_beam.tga).
     SOFT_BEAM = MEDIA_PATH .. "textures\\soft_beam",
+    -- Dual-opposed 128x128 conical sheen arc for rotating raid-frame highlights (media/textures/raid_frame_sheen.tga).
+    RAID_FRAME_SHEEN = MEDIA_PATH .. "textures\\raid_frame_sheen",
     -- Built-in status-bar fills (also listed in STATUS_BAR_TEXTURES for pickers).
     STATUS_BAR = "Interface\\TargetingFrame\\UI-StatusBar",
     RAID_BAR = "Interface\\RaidFrame\\Raid-Bar-Hp-Fill",

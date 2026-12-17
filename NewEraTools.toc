@@ -7,6 +7,7 @@
 ## OptionalDeps: LibSharedMedia-3.0
 ## SavedVariables: NewEraToolsDB
 
+Libs\Libs.xml
 core\core.xml
 api\api.xml
 locales\locales.xml

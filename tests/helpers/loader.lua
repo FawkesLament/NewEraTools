@@ -77,8 +77,12 @@ local function IsSkipped(path)
     then
         return false
     end
-    -- Top-level ui/, feature-local ui/ directories, and legacy *UI.lua names.
-    return path == "Main.lua" or path:find("^ui/") ~= nil or path:find("/ui/") ~= nil or path:find("UI%.lua$") ~= nil
+    -- Third-party embedded libraries, top-level ui/, feature-local ui/ directories, and legacy *UI.lua names.
+    return path == "Main.lua"
+        or path:find("^Libs/") ~= nil
+        or path:find("^ui/") ~= nil
+        or path:find("/ui/") ~= nil
+        or path:find("UI%.lua$") ~= nil
 end
 
 -- Production api files loaded under test. Encounter.WhileIn runs for real and only needs

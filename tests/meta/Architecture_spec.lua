@@ -30,7 +30,7 @@ describe("Architecture", function()
 
     it("creates frames and tooltips only in UI files and api/", function()
         for _, path in ipairs(files) do
-            if not IsUiFile(path) and not path:find("^api/") then
+            if not IsUiFile(path) and not path:find("^api/") and not path:find("^Libs/") then
                 for number, line in CodeLines(path) do
                     assert(
                         not line:find("%f[%w_]CreateFrame%f[^%w_]") and not line:find("%f[%w_]GameTooltip%f[^%w_]"),
