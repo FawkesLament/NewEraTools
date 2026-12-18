@@ -16,7 +16,7 @@ local LayoutCoordinateInspector = {}
 ns.LayoutCoordinateInspector = LayoutCoordinateInspector
 
 local DEFAULT_POSITION = { point = "CENTER", relativePoint = "CENTER", x = 260, y = 40 }
-local INSPECTOR_STRATA = "TOOLTIP"
+local INSPECTOR_STRATA = "FULLSCREEN_DIALOG"
 -- Compact coordinate inspector while repositioning floating UI.
 local INSPECTOR_WIDTH = 260
 local OFFSET_DIGITS = 5

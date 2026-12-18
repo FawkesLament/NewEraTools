@@ -89,10 +89,11 @@ local combatListening = false
 local scaleListening = false
 local UpdateToolbar
 
--- Dimmer < settings chrome < editable floating UI (front-most during edit).
-local DIMMER_STRATA = "FULLSCREEN"
-local CHROME_STRATA = "FULLSCREEN_DIALOG"
-local EDIT_STRATA = "TOOLTIP"
+-- Dimmer (DIALOG) < MainPanel (FULLSCREEN) < editable UI & inspector (FULLSCREEN_DIALOG) < toolbar & dropdown (TOOLTIP).
+local DIMMER_STRATA = "DIALOG"
+local CHROME_STRATA = "FULLSCREEN"
+local EDIT_STRATA = "FULLSCREEN_DIALOG"
+local TOOLBAR_STRATA = "TOOLTIP"
 local MAIN_PANEL_STRATA_KEY = "__MainPanel"
 
 ---@return Frame|nil
@@ -335,9 +336,9 @@ local function EnsureToolbar()
         return toolbar
     end
     local bar = Widgets.CreateSurface(UIParent, Colors.Overlay.BG, Colors.Accent.HUD)
-    -- Same front strata as the previews so Raise() can keep the toolbar clickable on top.
+    -- Above editable previews (FULLSCREEN_DIALOG) so toplevel edit frames never cover this bar.
     -- Not toplevel: the scope menu is also TOOLTIP and must be able to Raise() above this bar.
-    bar:SetFrameStrata(EDIT_STRATA)
+    bar:SetFrameStrata(TOOLBAR_STRATA)
     bar:EnableMouse(true)
     bar:Hide()
 

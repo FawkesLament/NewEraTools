@@ -871,7 +871,7 @@ describe("LayoutEditor", function()
         local frame, _, calls = RegisterElement("CombatTimer:1")
         frame.frameStrata = "MEDIUM"
         assert.is_true(LayoutEditor.BeginGlobal())
-        assert.equals("TOOLTIP", frame.frameStrata)
+        assert.equals("FULLSCREEN_DIALOG", frame.frameStrata)
         LayoutEditor.End()
         assert.equals("MEDIUM", frame.frameStrata)
         assert.equals(1, calls.ending)
@@ -885,11 +885,21 @@ describe("LayoutEditor", function()
         panelFrame.shown = true
         MainPanel.panelFrame = panelFrame
         assert.is_true(LayoutEditor.BeginGlobal())
-        assert.equals("FULLSCREEN_DIALOG", panelFrame.frameStrata)
-        assert.equals("TOOLTIP", frame.frameStrata)
+        assert.equals("FULLSCREEN", panelFrame.frameStrata)
+        assert.equals("FULLSCREEN_DIALOG", frame.frameStrata)
         LayoutEditor.End()
         assert.equals("HIGH", panelFrame.frameStrata)
         assert.equals("MEDIUM", frame.frameStrata)
+    end)
+
+    it("layers the edit toolbar in TOOLTIP strata above editable overlays", function()
+        local frame = RegisterElement("CombatTimer:1")
+        assert.is_true(LayoutEditor.BeginGlobal())
+        local overlay = frame.children[#frame.children]
+        local bar = FindToolbar()
+        assert.equals("FULLSCREEN_DIALOG", overlay:GetFrameStrata())
+        assert.equals("TOOLTIP", bar:GetFrameStrata())
+        LayoutEditor.End()
     end)
 
     it("scales identifying labels to the main panel, not the element", function()
