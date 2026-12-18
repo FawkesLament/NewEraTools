@@ -18,7 +18,8 @@ describe("InterruptClaim", function()
         assert.equals("SHIFT-BUTTON1", InterruptClaim:GetBindingKey())
         assert.equals("shift-type1", InterruptClaim:GetUnitFrameTypeAttribute())
         assert.equals("shift-macrotext1", InterruptClaim:GetUnitFrameMacroAttribute())
-        assert.is_true(InterruptClaim:IsClearFocusEnabled())
+        assert.equals(InterruptClaim.EMPTY_CLICK_CLEAR_FOCUS, InterruptClaim:GetEmptyClickAction())
+        assert.is_false(InterruptClaim:IsHostileOnly())
         assert.is_false(InterruptClaim:IsMarkEnabled())
         assert.equals(1, InterruptClaim:GetMarkIndex())
         assert.is_false(InterruptClaim:IsPreventOverwrite())
@@ -71,36 +72,87 @@ describe("InterruptClaim", function()
     it("rejects unknown click parts", function()
         assert.is_false(pcall(InterruptClaim.SetModifier, InterruptClaim, "meta"))
         assert.is_false(pcall(InterruptClaim.SetMouseButton, InterruptClaim, "wheel"))
+        assert.is_false(pcall(InterruptClaim.SetEmptyClickAction, InterruptClaim, "target"))
         assert.is_false(pcall(InterruptClaim.SetMarkIndex, InterruptClaim, 0))
         assert.equals("SHIFT-BUTTON1", InterruptClaim:GetBindingKey())
+        assert.equals(InterruptClaim.EMPTY_CLICK_CLEAR_FOCUS, InterruptClaim:GetEmptyClickAction())
         assert.equals(1, InterruptClaim:GetMarkIndex())
     end)
 
     it("falls back to Shift+left-click when saved values are unknown", function()
         ns = Loader.Load()
         ns.Modules.Start(ns.Database.Load({
-            modules = { InterruptClaim = { modifier = "nope", mouseButton = "x", markIndex = 99 } },
+            modules = {
+                InterruptClaim = {
+                    modifier = "nope",
+                    mouseButton = "x",
+                    emptyClickAction = "invalid",
+                    markIndex = 99,
+                },
+            },
         }))
         InterruptClaim = ns.Modules.Get("InterruptClaim")
         assert.equals(InterruptClaim.MODIFIER_SHIFT, InterruptClaim:GetModifier())
         assert.equals(InterruptClaim.MOUSE_LEFT, InterruptClaim:GetMouseButton())
         assert.equals("SHIFT-BUTTON1", InterruptClaim:GetBindingKey())
+        assert.equals(InterruptClaim.EMPTY_CLICK_CLEAR_FOCUS, InterruptClaim:GetEmptyClickAction())
         assert.equals(1, InterruptClaim:GetMarkIndex())
     end)
 
-    it("omits /clearfocus from the macro when that option is off", function()
+    it("builds the macro for each empty-click action with and without marking", function()
         local seen = {}
         function InterruptClaim:OnClickChanged()
             table.insert(seen, InterruptClaim:GetMacroText())
         end
-        InterruptClaim:SetClearFocusEnabled(false)
-        InterruptClaim:SetClearFocusEnabled(false)
-        assert.same({ "/focus [@mouseover,exists]" }, seen)
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_NONE)
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_NONE)
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_FOCUS_TARGET)
+        assert.same({
+            "/focus [@mouseover,exists]",
+            "/focus [@mouseover,exists][@target,exists]",
+        }, seen)
+
         InterruptClaim:SetMarkEnabled(true)
-        assert.equals("/focus [@mouseover,exists]\n/tm [@focus]1", InterruptClaim:GetMacroText())
-        InterruptClaim:SetClearFocusEnabled(true)
+        assert.equals("/focus [@mouseover,exists][@target,exists]\n/tm [@focus]1", InterruptClaim:GetMacroText())
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_NONE)
+        assert.equals(
+            "/stopmacro [@mouseover,noexists]\n/focus [@mouseover,exists]\n/tm [@focus]1",
+            InterruptClaim:GetMacroText()
+        )
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_CLEAR_FOCUS)
         assert.equals(
             "/clearfocus [@mouseover,noexists]\n/focus [@mouseover,exists]\n/tm [@focus]1",
+            InterruptClaim:GetMacroText()
+        )
+    end)
+
+    it("adds harm to /focus conditions when hostile-only is enabled", function()
+        local seen = {}
+        function InterruptClaim:OnClickChanged()
+            table.insert(seen, InterruptClaim:GetMacroText())
+        end
+        InterruptClaim:SetHostileOnly(true)
+        InterruptClaim:SetHostileOnly(true)
+        assert.same({ "/clearfocus [@mouseover,noexists]\n/focus [@mouseover,exists,harm]" }, seen)
+
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_NONE)
+        assert.equals("/focus [@mouseover,exists,harm]", InterruptClaim:GetMacroText())
+
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_FOCUS_TARGET)
+        assert.equals("/focus [@mouseover,exists,harm][@target,exists,harm]", InterruptClaim:GetMacroText())
+
+        InterruptClaim:SetMarkEnabled(true)
+        assert.equals("/focus [@mouseover,exists,harm][@target,exists,harm]\n/tm [@focus]1", InterruptClaim:GetMacroText())
+
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_NONE)
+        assert.equals(
+            "/stopmacro [@mouseover,noexists]\n/focus [@mouseover,exists,harm]\n/tm [@focus]1",
+            InterruptClaim:GetMacroText()
+        )
+
+        InterruptClaim:SetHostileOnly(false)
+        assert.equals(
+            "/stopmacro [@mouseover,noexists]\n/focus [@mouseover,exists]\n/tm [@focus]1",
             InterruptClaim:GetMacroText()
         )
     end)

@@ -35,10 +35,24 @@ local MOUSE_ATTRIBUTE_SUFFIXES = {
     [MOUSE_BACK] = "4",
 }
 
+local STOP_NO_MOUSEOVER_LINE = "/stopmacro [@mouseover,noexists]"
 local CLEAR_FOCUS_LINE = "/clearfocus [@mouseover,noexists]"
 local SET_FOCUS_LINE = "/focus [@mouseover,exists]"
+local SET_FOCUS_HARM_LINE = "/focus [@mouseover,exists,harm]"
+local SET_FOCUS_OR_TARGET_LINE = "/focus [@mouseover,exists][@target,exists]"
+local SET_FOCUS_OR_TARGET_HARM_LINE = "/focus [@mouseover,exists,harm][@target,exists,harm]"
 -- After the focus lines, mark the new focus. Bare `/tm` would mark the old target; the override click never targets.
 local MARK_MACRO = "/tm [@focus]%s%d"
+
+local EMPTY_CLICK_NONE = "none"
+local EMPTY_CLICK_CLEAR_FOCUS = "clear_focus"
+local EMPTY_CLICK_FOCUS_TARGET = "focus_target"
+
+local KNOWN_EMPTY_CLICK_ACTIONS = {
+    [EMPTY_CLICK_NONE] = true,
+    [EMPTY_CLICK_CLEAR_FOCUS] = true,
+    [EMPTY_CLICK_FOCUS_TARGET] = true,
+}
 
 local ANNOUNCE_OFF = "off"
 local CHANNEL_PARTY = "party"
@@ -57,6 +71,7 @@ local MACRO_MAX_BODY_LENGTH = ns.Api.Macro.MAX_BODY_LENGTH
 
 ---@alias InterruptClaimModifier "shift"|"ctrl"|"alt"
 ---@alias InterruptClaimMouseButton "left"|"right"|"middle"|"forward"|"back"
+---@alias InterruptClaimEmptyClickAction "none"|"clear_focus"|"focus_target"
 ---@alias InterruptClaimAnnounceChannel "off"|"party"|"emote"|"say"
 
 ---@class InterruptClaim: Module
@@ -71,8 +86,10 @@ local InterruptClaim = ns.Modules.New("InterruptClaim", {
         modifier = MODIFIER_SHIFT,
         ---@type InterruptClaimMouseButton
         mouseButton = MOUSE_LEFT,
-        -- When true, the macro clears focus if nothing is under the mouse.
-        clearFocus = true,
+        ---@type InterruptClaimEmptyClickAction
+        emptyClickAction = EMPTY_CLICK_CLEAR_FOCUS,
+        -- When true, `/focus` conditions include `harm` so only hostile units can be focused.
+        hostileOnly = false,
         -- When true, the click also applies the chosen raid target.
         markEnabled = false,
         -- Raid target index 1–8 ({rt1} star through {rt8} skull).
@@ -100,6 +117,17 @@ InterruptClaim.MODIFIERS = { MODIFIER_SHIFT, MODIFIER_CTRL, MODIFIER_ALT }
 ---@type InterruptClaimMouseButton[]
 InterruptClaim.MOUSE_BUTTONS = { MOUSE_LEFT, MOUSE_RIGHT, MOUSE_MIDDLE, MOUSE_FORWARD, MOUSE_BACK }
 
+InterruptClaim.EMPTY_CLICK_NONE = EMPTY_CLICK_NONE
+InterruptClaim.EMPTY_CLICK_CLEAR_FOCUS = EMPTY_CLICK_CLEAR_FOCUS
+InterruptClaim.EMPTY_CLICK_FOCUS_TARGET = EMPTY_CLICK_FOCUS_TARGET
+
+---@type InterruptClaimEmptyClickAction[]
+InterruptClaim.EMPTY_CLICK_ACTIONS = {
+    EMPTY_CLICK_NONE,
+    EMPTY_CLICK_CLEAR_FOCUS,
+    EMPTY_CLICK_FOCUS_TARGET,
+}
+
 InterruptClaim.ANNOUNCE_OFF = ANNOUNCE_OFF
 InterruptClaim.CHANNEL_PARTY = CHANNEL_PARTY
 InterruptClaim.CHANNEL_EMOTE = CHANNEL_EMOTE
@@ -125,6 +153,12 @@ end
 ---@return boolean
 local function IsKnownMouseButton(mouseButton)
     return MOUSE_KEYS[mouseButton] ~= nil
+end
+
+---@param action any
+---@return boolean
+local function IsKnownEmptyClickAction(action)
+    return KNOWN_EMPTY_CLICK_ACTIONS[action] == true
 end
 
 ---@param channel any
@@ -213,13 +247,21 @@ local function NotifyMarkChanged()
     end
 end
 
----@param clearFocus boolean
+---@param action InterruptClaimEmptyClickAction
+---@param hasFollowUp boolean
+---@param hostileOnly boolean
 ---@return string
-local function FocusMacroText(clearFocus)
-    if clearFocus then
-        return CLEAR_FOCUS_LINE .. "\n" .. SET_FOCUS_LINE
+local function FocusMacroText(action, hasFollowUp, hostileOnly)
+    local focusLine = hostileOnly and SET_FOCUS_HARM_LINE or SET_FOCUS_LINE
+    if action == EMPTY_CLICK_CLEAR_FOCUS then
+        return CLEAR_FOCUS_LINE .. "\n" .. focusLine
+    elseif action == EMPTY_CLICK_FOCUS_TARGET then
+        return hostileOnly and SET_FOCUS_OR_TARGET_HARM_LINE or SET_FOCUS_OR_TARGET_LINE
     end
-    return SET_FOCUS_LINE
+    if hasFollowUp then
+        return STOP_NO_MOUSEOVER_LINE .. "\n" .. focusLine
+    end
+    return focusLine
 end
 
 ---@param index any
@@ -295,19 +337,35 @@ function InterruptClaim:GetUnitFrameMacroAttribute()
     return self:GetModifier() .. "-macrotext" .. MOUSE_ATTRIBUTE_SUFFIXES[self:GetMouseButton()]
 end
 
----When true, the macro includes `/clearfocus` for an empty mouseover.
+---Behavior when nothing is under the mouse on click.
+---@return InterruptClaimEmptyClickAction
+function InterruptClaim:GetEmptyClickAction()
+    local action = self.db.emptyClickAction
+    return IsKnownEmptyClickAction(action) and action or EMPTY_CLICK_CLEAR_FOCUS
+end
+
+---@param action InterruptClaimEmptyClickAction
+function InterruptClaim:SetEmptyClickAction(action)
+    assert(IsKnownEmptyClickAction(action), "Unknown empty click action: " .. tostring(action))
+    if self.db.emptyClickAction == action then
+        return
+    end
+    self.db.emptyClickAction = action
+    NotifyClickChanged()
+end
+
 ---@return boolean
-function InterruptClaim:IsClearFocusEnabled()
-    return self.db.clearFocus ~= false
+function InterruptClaim:IsHostileOnly()
+    return self.db.hostileOnly == true
 end
 
 ---@param enabled boolean
-function InterruptClaim:SetClearFocusEnabled(enabled)
+function InterruptClaim:SetHostileOnly(enabled)
     enabled = enabled == true
-    if self:IsClearFocusEnabled() == enabled then
+    if self.db.hostileOnly == enabled then
         return
     end
-    self.db.clearFocus = enabled
+    self.db.hostileOnly = enabled
     NotifyClickChanged()
 end
 
@@ -420,8 +478,9 @@ end
 ---Secure-button macro: focus the mouseover unit, and optionally mark it.
 ---@return string
 function InterruptClaim:GetMacroText()
-    local focus = FocusMacroText(self:IsClearFocusEnabled())
-    if not self:IsMarkEnabled() then
+    local markEnabled = self:IsMarkEnabled()
+    local focus = FocusMacroText(self:GetEmptyClickAction(), markEnabled, self:IsHostileOnly())
+    if not markEnabled then
         return focus
     end
     local prefix = self:IsPreventOverwrite() and "~" or ""
@@ -439,7 +498,7 @@ end
 function InterruptClaim:OnInit()
     self.db.modifier = self:GetModifier()
     self.db.mouseButton = self:GetMouseButton()
-    self.db.clearFocus = self:IsClearFocusEnabled()
+    self.db.emptyClickAction = self:GetEmptyClickAction()
     self.db.markIndex = self:GetMarkIndex()
     self.db.announceChannel = self:GetAnnounceChannel()
     self.db.announceMessage = self:GetAnnounceMessage()

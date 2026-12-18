@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 30
+local SCHEMA_VERSION = 31
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -351,6 +351,19 @@ migrations[30] = function(saved)
         settings.enabled = nil
         settings.enableUtilityPets = nil
     end
+end
+
+-- InterruptClaim: expand boolean clearFocus into 3-state emptyClickAction ("none"|"clear_focus"|"focus_target").
+migrations[31] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.InterruptClaim or nil
+    if type(settings) ~= "table" then
+        return
+    end
+    if settings.emptyClickAction == nil and settings.clearFocus ~= nil then
+        settings.emptyClickAction = settings.clearFocus == false and "none" or "clear_focus"
+    end
+    settings.clearFocus = nil
 end
 
 ---Upgrades saved variables to the current schema, creating them if missing.

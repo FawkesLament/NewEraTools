@@ -173,13 +173,20 @@ describe("InterruptClaim UI", function()
         assert.equals("SHIFT-BUTTON5", Binding.overrides[created][1].key)
     end)
 
-    it("rewrites the macro when clear-focus is turned off", function()
+    it("rewrites the macro when empty-click action changes", function()
         InterruptClaim:SetEnabled(true)
-        InterruptClaim:SetClearFocusEnabled(false)
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_NONE)
         assert.equals("/focus [@mouseover,exists]", created.attributes.macrotext)
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_FOCUS_TARGET)
+        assert.equals("/focus [@mouseover,exists][@target,exists]", created.attributes.macrotext)
         InterruptClaim:SetMarkEnabled(true)
-        assert.equals("/focus [@mouseover,exists]\n/tm [@focus]1", created.attributes.macrotext)
-        InterruptClaim:SetClearFocusEnabled(true)
+        assert.equals("/focus [@mouseover,exists][@target,exists]\n/tm [@focus]1", created.attributes.macrotext)
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_NONE)
+        assert.equals(
+            "/stopmacro [@mouseover,noexists]\n/focus [@mouseover,exists]\n/tm [@focus]1",
+            created.attributes.macrotext
+        )
+        InterruptClaim:SetEmptyClickAction(InterruptClaim.EMPTY_CLICK_CLEAR_FOCUS)
         assert.equals(MACRO .. "\n/tm [@focus]1", created.attributes.macrotext)
     end)
 
@@ -533,5 +540,24 @@ describe("InterruptClaim UI", function()
         InterruptClaim:SetMarkEnabled(true)
         assert.equals("macro", player.attributes["shift-type1"])
         assert.equals(MACRO .. "\n/tm [@focus]1", player.attributes["shift-macrotext1"])
+    end)
+
+    it("writes the hostile-only macro onto unit frames when hostile-only is on", function()
+        local player = UnitButton("PlayerFrame")
+        UnitFrame.frames[1] = player
+        InterruptClaim:SetEnabled(true)
+        InterruptClaim:SetHostileOnly(true)
+        assert.equals("macro", player.attributes["shift-type1"])
+        assert.equals(
+            "/clearfocus [@mouseover,noexists]\n/focus [@mouseover,exists,harm]",
+            player.attributes["shift-macrotext1"]
+        )
+        assert.equals(
+            "/clearfocus [@mouseover,noexists]\n/focus [@mouseover,exists,harm]",
+            created.attributes.macrotext
+        )
+        InterruptClaim:SetHostileOnly(false)
+        assert.equals("focus", player.attributes["shift-type1"])
+        assert.is_nil(player.attributes["shift-macrotext1"])
     end)
 end)

@@ -150,12 +150,12 @@ local desired
 ---@return InterruptClaimFrameSpec
 local function Desired()
     if not desired then
-        local mark = InterruptClaim:IsMarkEnabled()
+        local useMacro = InterruptClaim:IsMarkEnabled() or InterruptClaim:IsHostileOnly()
         desired = {
             typeKey = InterruptClaim:GetUnitFrameTypeAttribute(),
             macroKey = InterruptClaim:GetUnitFrameMacroAttribute(),
-            typeValue = mark and "macro" or "focus",
-            macroValue = mark and InterruptClaim:GetMacroText() or nil,
+            typeValue = useMacro and "macro" or "focus",
+            macroValue = useMacro and InterruptClaim:GetMacroText() or nil,
         }
     end
     return desired
@@ -619,21 +619,40 @@ local function BuildContent(content)
         InterruptClaim:SetMouseButton(mouseButton)
     end)
 
-    local clearFocusRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local clearFocusBox = Checkbox.Create(clearFocusRow)
-    clearFocusBox:SetChecked(InterruptClaim:IsClearFocusEnabled())
-    clearFocusBox:SetScript("OnClick", function(self)
+    local emptyClickRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local emptyClickLabel = Widgets.CreateLabel(emptyClickRow, Fonts.BODY, L.INTERRUPT_CLAIM_EMPTY_CLICK)
+    emptyClickLabel:SetJustifyH("LEFT")
+    local emptyClickControl
+    emptyClickControl = Widgets.CreateSegmentedControl(emptyClickRow, {
+        { value = InterruptClaim.EMPTY_CLICK_NONE, text = L.INTERRUPT_CLAIM_EMPTY_CLICK_NONE },
+        { value = InterruptClaim.EMPTY_CLICK_CLEAR_FOCUS, text = L.INTERRUPT_CLAIM_EMPTY_CLICK_CLEAR_FOCUS },
+        { value = InterruptClaim.EMPTY_CLICK_FOCUS_TARGET, text = L.INTERRUPT_CLAIM_EMPTY_CLICK_FOCUS_TARGET },
+    }, function(action)
+        if not InterruptClaim:IsEnabled() then
+            emptyClickControl:SetSelected(InterruptClaim:GetEmptyClickAction())
+            return
+        end
+        InterruptClaim:SetEmptyClickAction(action)
+        emptyClickControl:SetSelected(InterruptClaim:GetEmptyClickAction())
+    end)
+    emptyClickControl:SetSelected(InterruptClaim:GetEmptyClickAction())
+    Layout.Row(emptyClickRow, { emptyClickLabel, emptyClickControl }, Spacing.LARGE)
+
+    local hostileOnlyRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local hostileOnlyBox = Checkbox.Create(hostileOnlyRow)
+    hostileOnlyBox:SetChecked(InterruptClaim:IsHostileOnly())
+    hostileOnlyBox:SetScript("OnClick", function(self)
         if not InterruptClaim:IsEnabled() then
             return
         end
-        InterruptClaim:SetClearFocusEnabled(self:GetChecked())
-        self:SetChecked(InterruptClaim:IsClearFocusEnabled())
+        InterruptClaim:SetHostileOnly(self:GetChecked())
+        self:SetChecked(InterruptClaim:IsHostileOnly())
     end)
-    local clearFocusLabel = Widgets.CreateLabel(clearFocusRow, Fonts.BODY, L.INTERRUPT_CLAIM_CLEAR_FOCUS)
-    clearFocusLabel:SetJustifyH("LEFT")
-    clearFocusLabel:SetWordWrap(false)
-    Layout.Row(clearFocusRow, { clearFocusBox, clearFocusLabel }, Spacing.SMALL)
-    clearFocusBox:SetHitRectInsets(0, -(clearFocusLabel:GetStringWidth() + Spacing.SMALL), 0, 0)
+    local hostileOnlyLabel = Widgets.CreateLabel(hostileOnlyRow, Fonts.BODY, L.INTERRUPT_CLAIM_HOSTILE_ONLY)
+    hostileOnlyLabel:SetJustifyH("LEFT")
+    hostileOnlyLabel:SetWordWrap(false)
+    Layout.Row(hostileOnlyRow, { hostileOnlyBox, hostileOnlyLabel }, Spacing.SMALL)
+    hostileOnlyBox:SetHitRectInsets(0, -(hostileOnlyLabel:GetStringWidth() + Spacing.SMALL), 0, 0)
 
     local mark = FeatureSection.Create(body, {
         title = L.INTERRUPT_CLAIM_MARK,
