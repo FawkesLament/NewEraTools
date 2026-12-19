@@ -162,13 +162,15 @@ describe("Ulatek P2.5 soak timeline UI", function()
         return ns.Modules.Internals("Ulatek").SoakTimelineUI
     end
 
-    local function Rings(frame)
+    local function AssignedTicks(frame)
         local shown = {}
+        assert.equals(ns.Assets.Glyphs.SORT_DESC, frame.playhead.caret:GetText())
         for index = 1, 8 do
             local node = frame.hitNodes[index]
-            shown[index] = node.ringFrame.shown == true
-            assert.equals(node.ringFrame.shown == true, node.arrow.shown == true)
-            assert.equals(ns.Assets.Glyphs.SORT_DESC, node.arrow:GetText())
+            local isAssigned = node.label.shown == true
+            shown[index] = isAssigned
+            assert.equals(isAssigned and 4 or 2, node.core.width)
+            assert.equals(isAssigned and 19 or 11, node.core.height)
             assert.equals(tostring(index), node.label:GetText())
         end
         return shown
@@ -199,11 +201,11 @@ describe("Ulatek P2.5 soak timeline UI", function()
         def.onEditBegin()
         assert.is_true(frame.shown)
         assert.equals("function", type(frame.scripts.OnUpdate))
-        assert.same({ true, false, false, true, false, true, false, false }, Rings(frame))
+        assert.same({ true, false, false, true, false, true, false, false }, AssignedTicks(frame))
 
         Module:SetP25SoakGroup(Module.P25_SOAK_C)
         frame.scripts.OnUpdate(frame)
-        assert.same({ false, false, true, false, false, false, true, false }, Rings(frame))
+        assert.same({ false, false, true, false, false, false, true, false }, AssignedTicks(frame))
 
         def.onEditEnd()
         assert.is_false(frame.shown)
@@ -231,10 +233,10 @@ describe("Ulatek P2.5 soak timeline UI", function()
 
         ui.Start(Timer.GetTime(), 1, nil)
         assert.is_true(frame.shown)
-        assert.same({ false, false, false, false, false, false, false, false }, Rings(frame))
+        assert.same({ false, false, false, false, false, false, false, false }, AssignedTicks(frame))
 
         ui.SetAssignedHits(SoakTimeline.AssignedHitsForGroup(Module.P25_SOAK_B, 4))
-        assert.same({ false, true, false, false, true, false, false, true }, Rings(frame))
+        assert.same({ false, true, false, false, true, false, false, true }, AssignedTicks(frame))
 
         Timer.Advance(SoakTimeline.DURATION - 0.01)
         frame.scripts.OnUpdate(frame)

@@ -4,7 +4,7 @@ local SHARED_HIT_TIMELINE_PATH = "ui/HitTimeline.lua"
 local SOAK_TIMELINE_UI_PATH = "modules/venomous_abyss/twin_fangs/ui/SoakTimeline.lua"
 
 describe("TwinFangs soak timeline UI", function()
-    local ns, Module, L, originalCreateFrame, registered, onScaleChanged
+    local ns, Module, L, originalCreateFrame, originalCreateColor, createColorCalls, registered, onScaleChanged
 
     local function FakeLabel(parent)
         local label = { parent = parent, text = "", shown = true }
@@ -17,7 +17,9 @@ describe("TwinFangs soak timeline UI", function()
         function label:GetText()
             return self.text
         end
-        function label:SetTextColor() end
+        function label:SetTextColor(r, g, b, a)
+            self.textColor = { r = r, g = g, b = b, a = a }
+        end
         function label:SetFont() end
         function label:Show()
             self.shown = true
@@ -80,6 +82,12 @@ describe("TwinFangs soak timeline UI", function()
         function frame:SetVertexColor(r, g, b, a)
             self.vertexColor = { r = r, g = g, b = b, a = a }
         end
+        function frame:SetGradient(orientation, minColor, maxColor)
+            self.gradient = { orientation = orientation, minColor = minColor, maxColor = maxColor }
+        end
+        function frame:SetBlendMode(mode)
+            self.blendMode = mode
+        end
         function frame:AddMaskTexture() end
         function frame:CreateFontString()
             return FakeLabel(self)
@@ -110,10 +118,16 @@ describe("TwinFangs soak timeline UI", function()
 
     before_each(function()
         originalCreateFrame = CreateFrame
+        originalCreateColor = CreateColor
+        createColorCalls = 0
         registered = {}
         onScaleChanged = nil
         CreateFrame = function()
             return FakeFrame()
+        end
+        CreateColor = function(r, g, b, a)
+            createColorCalls = createColorCalls + 1
+            return { r = r, g = g, b = b, a = a }
         end
         ns = Loader.Load()
         ns.Modules.Start(ns.Database.Load(nil))
@@ -156,6 +170,7 @@ describe("TwinFangs soak timeline UI", function()
 
     after_each(function()
         CreateFrame = originalCreateFrame
+        CreateColor = originalCreateColor
     end)
 
     local function Binding()
@@ -233,7 +248,7 @@ describe("TwinFangs soak timeline UI", function()
         assert.is_nil(frame.scripts.OnUpdate)
     end)
 
-    it("rings the assigned hit from the player's soak group and keeps the numbered nodes", function()
+    it("marks the assigned hit with a tall gold tick and digit label while keeping normal ticks unlabeled", function()
         local Schema = ns.Modules.Internals("TwinFangs").Schema
         Module:SetSoakGroup(Schema.GROUP_MIDDLE)
         local frame = Binding().Ensure()
@@ -241,58 +256,104 @@ describe("TwinFangs soak timeline UI", function()
         def.onEditBegin()
         frame.scripts.OnUpdate(frame)
 
-        local function Rings()
+        local function AssignedTicks()
             local shown = {}
             for index = 1, 3 do
                 local node = frame.hitNodes[index]
-                shown[index] = node.ringFrame.shown == true
-                assert.equals(node.ringFrame.shown == true, node.arrow.shown == true)
-                assert.equals(ns.Assets.Glyphs.SORT_DESC, node.arrow:GetText())
+                shown[index] = node.label.shown == true
                 assert.equals(tostring(index), node.label:GetText())
             end
             return shown
         end
 
-        assert.same({ false, false, true }, Rings())
-        assert.equals(24, frame.hitNodes[3].nodeFrame.width)
-        assert.equals(22, frame.hitNodes[1].nodeFrame.width)
+        assert.same({ false, false, true }, AssignedTicks())
+        assert.equals(4, frame.hitNodes[3].core.width)
+        assert.equals(19, frame.hitNodes[3].core.height)
+        assert.equals(1.0, frame.hitNodes[3].core.vertexColor.r)
+        assert.equals(0.84, frame.hitNodes[3].core.vertexColor.g)
+        assert.equals(0.22, frame.hitNodes[3].core.vertexColor.b)
+        assert.is_nil(frame.hitNodes[3].glow)
+        assert.is_nil(frame.hitNodes[3].cushion)
+        assert.equals(2, frame.hitNodes[1].core.width)
+        assert.equals(11, frame.hitNodes[1].core.height)
+        assert.is_nil(frame.hitNodes[1].border)
 
         Module:SetSoakGroup(Schema.GROUP_RIGHT)
         frame.scripts.OnUpdate(frame)
-        assert.same({ true, false, false }, Rings())
+        assert.same({ true, false, false }, AssignedTicks())
 
         local SoakTimeline = ns.Modules.Internals("TwinFangs").SoakTimeline
         local Timer = ns.Api.Timer
         Timer.Advance(SoakTimeline.HIT_AT[1])
         frame.scripts.OnUpdate(frame)
-        assert.same({ true, false, false }, Rings())
-        assert.equals(0.95, frame.hitNodes[1].fill.vertexColor.r)
-        assert.equals(0.93, frame.hitNodes[1].ring.vertexColor.r)
+        assert.same({ true, false, false }, AssignedTicks())
+        assert.equals(1, frame.hitNodes[1].core.vertexColor.r)
+        assert.equals(1, frame.hitNodes[1].core.vertexColor.g)
+        assert.equals(1, frame.hitNodes[1].core.vertexColor.b)
         Timer.Advance(SoakTimeline.FLASH)
         frame.scripts.OnUpdate(frame)
-        assert.same({ true, false, false }, Rings())
-        assert.equals(0.86, frame.hitNodes[1].fill.vertexColor.r)
+        assert.same({ true, false, false }, AssignedTicks())
+        assert.equals(0.18, frame.hitNodes[1].core.vertexColor.a)
+        assert.equals(0.18, frame.hitNodes[1].label.textColor.a)
         Timer.Advance(SoakTimeline.LOOP - SoakTimeline.HIT_AT[1] - SoakTimeline.FLASH)
         frame.scripts.OnUpdate(frame)
-        assert.same({ true, false, false }, Rings())
-        assert.equals(125 / 255, frame.hitNodes[1].fill.vertexColor.r)
+        assert.same({ true, false, false }, AssignedTicks())
+        assert.equals(1.0, frame.hitNodes[1].core.vertexColor.r)
+        assert.is_true(frame.hitNodes[1].core.vertexColor.g >= 0.84)
+        assert.is_true(frame.hitNodes[1].core.vertexColor.g <= 0.96)
+        assert.is_true(frame.hitNodes[1].core.vertexColor.b >= 0.22)
+        assert.is_true(frame.hitNodes[1].core.vertexColor.b <= 0.72)
     end)
 
-    it("keeps the gold ring when the assigned hit is also the live boss hit", function()
+    it("highlights the assigned hit with gold tick, breathing glow, and scanning playhead during live cast", function()
         Module:SetSoakReminderEnabled(true)
         local Schema = ns.Modules.Internals("TwinFangs").Schema
+        local SoakTimeline = ns.Modules.Internals("TwinFangs").SoakTimeline
+        local Timer = ns.Api.Timer
         Module:SetSoakGroup(Schema.GROUP_RIGHT)
         local frame = Binding().Ensure()
-        Module:StartSoakTimeline(ns.Api.Timer.GetTime(), 1)
+        assert.equals(40, frame.height)
+        assert.equals(ns.Assets.Glyphs.SORT_DESC, frame.playhead.caret:GetText())
+
+        Module:StartSoakTimeline(Timer.GetTime(), 1)
         frame.scripts.OnUpdate(frame)
-        assert.is_true(frame.hitNodes[1].ringFrame.shown)
-        assert.is_true(frame.hitNodes[1].arrow.shown)
-        assert.is_false(frame.hitNodes[2].ringFrame.shown)
-        assert.is_false(frame.hitNodes[2].arrow.shown)
-        local fill = frame.hitNodes[1].fill.vertexColor
-        assert.equals(125 / 255, fill.r)
-        assert.equals(214 / 255, fill.g)
-        assert.equals(0.93, frame.hitNodes[1].ring.vertexColor.r)
+        assert.is_true(frame.hitNodes[1].label.shown)
+        assert.is_false(frame.hitNodes[2].label.shown)
+        assert.is_false(frame.playhead.frame.shown)
+        assert.is_true(frame.remainingFill.shown)
+        assert.equals(220, frame.remainingFill.width)
+
+        -- At elapsed = 0, sin(0) = 0 -> pulse = 0.5 -> midpoint between (1, 0.84, 0.22) and (1, 0.96, 0.72).
+        local core = frame.hitNodes[1].core.vertexColor
+        assert.equals(1.0, core.r)
+        assert.is_true(math.abs(core.g - 0.90) < 0.001)
+        assert.is_true(math.abs(core.b - 0.47) < 0.001)
+        assert.is_nil(frame.playhead.border)
+        assert.equals(6, frame.playhead.halo.width)
+        assert.equals(24, frame.playhead.halo.height)
+        assert.equals(4, frame.playhead.glow.width)
+        assert.equals(22, frame.playhead.glow.height)
+        assert.equals(2, frame.playhead.core.width)
+        assert.equals(20, frame.playhead.core.height)
+
+        -- Near start: playhead shown, trail width clamped to playheadX (< 18).
+        local colorCallsBeforeUpdate = createColorCalls
+        Timer.Advance(0.1)
+        frame.scripts.OnUpdate(frame)
+        assert.is_true(frame.playhead.frame.shown)
+        local expectedX = (0.1 / SoakTimeline.DURATION) * 220
+        assert.is_true(math.abs(frame.playhead.trail.width - math.min(18, expectedX)) < 0.001)
+        assert.is_true(math.abs(frame.remainingFill.width - (220 - expectedX)) < 0.001)
+        assert.equals("HORIZONTAL", frame.playhead.trail.gradient.orientation)
+        assert.equals(0, frame.playhead.trail.gradient.minColor.a)
+        assert.equals(0.40, frame.playhead.trail.gradient.maxColor.a)
+
+        -- Mid-cast: trail width caps at 18 and OnUpdate allocates no CreateColor objects.
+        Timer.Advance(SoakTimeline.DURATION * 0.5)
+        frame.scripts.OnUpdate(frame)
+        assert.is_true(frame.playhead.frame.shown)
+        assert.equals(18, frame.playhead.trail.width)
+        assert.equals(colorCallsBeforeUpdate, createColorCalls)
     end)
 
     it("repositions through the Twin Fangs layout element", function()

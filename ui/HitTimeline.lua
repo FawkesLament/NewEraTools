@@ -1,4 +1,4 @@
--- Reusable floating multi-hit timeline bar with LayoutEditor registration and Edit Mode preview.
+-- Reusable floating multi-hit timeline ruler with LayoutEditor registration and Edit Mode preview.
 local _, ns = ...
 local Assets = ns.Assets
 local Theme = ns.Theme
@@ -8,31 +8,70 @@ local Timer = ns.Api.Timer
 local Colors = Theme.Colors
 local Fonts = Theme.Fonts
 
-local WINDOW_PADDING_X = 48
-local WINDOW_HEIGHT = 52
-local BAR_HEIGHT = 6
-local BAR_OFFSET_Y = -4
-local NODE_SIZE = 22
-local NODE_ASSIGNED_SIZE = 24
-local DIGIT_SIZE = 14
-local GLOW_SIZE = 30
-local GLOW_ASSIGNED_SIZE = 34
-local RING_SIZE = 30
-local ARROW_SIZE = 10
-local ARROW_GAP = 0
-local PULSE_SPEED = 8
+local STYLE = {
+    WINDOW_PADDING_X = 48,
+    WINDOW_HEIGHT = 40,
+    BAR_HEIGHT = 3,
+    BAR_OFFSET_Y = -4,
+    BACKDROP_PAD_X = 40,
+    BACKDROP_HALF_HEIGHT = 17,
 
--- Cool ice-blue fills with gold accents on assigned hits.
-local COLOR_FILL = { r = 125 / 255, g = 214 / 255, b = 1, a = 1 }
-local COLOR_COMPLETED = { r = 0.86, g = 0.92, b = 0.98, a = 1 }
-local COLOR_PENDING = { r = 0.28, g = 0.30, b = 0.34, a = 1 }
-local COLOR_BAR_BG = { r = 0.16, g = 0.17, b = 0.20, a = 1 }
-local COLOR_FLASH = { r = 0.95, g = 0.98, b = 1, a = 1 }
-local COLOR_GLOW = { r = 0.55, g = 0.82, b = 1, a = 1 }
-local COLOR_ASSIGNED_RING = { r = 0.93, g = 0.70, b = 0.22, a = 1 }
-local COLOR_NODE_TEXT = { r = 0.95, g = 0.98, b = 1, a = 1 }
-local COLOR_NODE_TEXT_PENDING = { r = 0.55, g = 0.58, b = 0.62, a = 1 }
-local COLOR_NODE_TEXT_DONE = { r = 0.22, g = 0.32, b = 0.42, a = 1 }
+    TICK_NORMAL_W = 2,
+    TICK_NORMAL_H = 11,
+    TICK_ASSIGNED_W = 4,
+    TICK_ASSIGNED_H = 19,
+
+    DIGIT_SIZE = 14,
+    DIGIT_GAP = 2,
+
+    PLAYHEAD_TRAIL_WIDTH = 18,
+    PLAYHEAD_HALO_W = 6,
+    PLAYHEAD_HALO_H = 24,
+    PLAYHEAD_GLOW_W = 4,
+    PLAYHEAD_GLOW_H = 22,
+    PLAYHEAD_CORE_W = 2,
+    PLAYHEAD_CORE_H = 20,
+    PLAYHEAD_CARET_SIZE = 8,
+    PLAYHEAD_CARET_GAP = 1,
+
+    PULSE_SPEED = 8,
+    COMPLETED_NORMAL_ALPHA = 0.18,
+    COMPLETED_ASSIGNED_ALPHA = 0.18,
+}
+
+---@param r number
+---@param g number
+---@param b number
+---@param a number
+---@return table|nil
+local function PrecreateColor(r, g, b, a)
+    if CreateColor then
+        return CreateColor(r, g, b, a)
+    end
+    return nil
+end
+
+-- Pre-created colors so ApplyState never allocates tables or ColorMixin objects per frame.
+local PALETTE = {
+    BAR_SWEPT = { r = 0.85, g = 0.90, b = 0.95, a = 0.18 },
+    BAR_UNSWEPT = { r = 0.92, g = 0.95, b = 0.98, a = 0.80 },
+
+    TICK_NORMAL = { r = 0.95, g = 0.97, b = 1.0, a = 0.85 },
+    TICK_NORMAL_ACTIVE = { r = 0.98, g = 0.99, b = 1.0, a = 0.95 },
+    TICK_ASSIGNED = { r = 1.0, g = 0.84, b = 0.22, a = 1.0 },
+    TICK_ASSIGNED_ACTIVE = { r = 1.0, g = 0.96, b = 0.72, a = 1.0 },
+    DIGIT_ASSIGNED = { r = 1.0, g = 0.90, b = 0.45, a = 1.0 },
+    FLASH = { r = 1.0, g = 1.0, b = 1.0, a = 1.0 },
+
+    PLAYHEAD_HALO = { r = 0, g = 0, b = 0, a = 0.28 },
+    PLAYHEAD_GLOW = { r = 1.0, g = 1.0, b = 1.0, a = 0.25 },
+    PLAYHEAD_CORE = { r = 1.0, g = 1.0, b = 1.0, a = 1.0 },
+
+    GRADIENT_BACKDROP_CENTER = PrecreateColor(0, 0, 0, 0.48),
+    GRADIENT_BACKDROP_EDGE = PrecreateColor(0, 0, 0, 0),
+    GRADIENT_TRAIL_START = PrecreateColor(1, 1, 1, 0),
+    GRADIENT_TRAIL_END = PrecreateColor(1, 1, 1, 0.40),
+}
 
 ---@class HitTimelineNodeState
 ---@field hit integer
@@ -47,14 +86,9 @@ local COLOR_NODE_TEXT_DONE = { r = 0.22, g = 0.32, b = 0.42, a = 1 }
 ---@field nodes HitTimelineNodeState[]
 
 ---@class HitTimelineNodeFrames
----@field glowFrame Frame
----@field glow Texture
----@field ringFrame Frame
----@field ring Texture
----@field nodeFrame Frame
----@field fill Texture
+---@field tickFrame Frame
+---@field core Texture
 ---@field label FontString
----@field arrow FontString
 
 ---@class HitTimelineBindOptions
 ---@field layoutId string
@@ -95,6 +129,16 @@ local function PaintTexture(texture, color, alpha)
     texture:SetVertexColor(color.r, color.g, color.b, alpha or color.a or 1)
 end
 
+local function ApplyGradient(texture, orientation, minColor, maxColor, minR, minG, minB, minA, maxR, maxG, maxB, maxA)
+    if texture.SetGradient and minColor and maxColor then
+        texture:SetGradient(orientation, minColor, maxColor)
+    elseif texture.SetGradientAlpha then
+        texture:SetGradientAlpha(orientation, minR, minG, minB, minA, maxR, maxG, maxB, maxA)
+    else
+        texture:SetVertexColor((minR + maxR) * 0.5, (minG + maxG) * 0.5, (minB + maxB) * 0.5, (minA + maxA) * 0.5)
+    end
+end
+
 ---@return number
 local function MainPanelScale()
     local mainPanel = ns.MainPanel
@@ -104,35 +148,20 @@ local function MainPanelScale()
     return 1
 end
 
----@param parent Frame
----@param size number
----@param drawLayer string
----@return Frame, Texture
-local function CreateCircle(parent, size, drawLayer)
-    local frame = CreateFrame("Frame", nil, parent)
-    frame:SetSize(size, size)
-    frame:EnableMouse(false)
-    local texture = frame:CreateTexture(nil, drawLayer)
-    texture:SetAllPoints()
-    texture:SetTexture(Assets.Textures.WHITE)
-    local mask = frame:CreateMaskTexture()
-    mask:SetAllPoints()
-    mask:SetTexture(Assets.Textures.CIRCLE_MASK, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-    texture:AddMaskTexture(mask)
-    return frame, texture
-end
-
 ---Creates an independent boss-owned hit-timeline instance registered with LayoutEditor.
 ---@param options HitTimelineBindOptions
 ---@return HitTimelineBinding
 function HitTimeline.Bind(options)
     local barWidth = options.barWidth
-    local windowWidth = barWidth + WINDOW_PADDING_X
+    local windowWidth = barWidth + STYLE.WINDOW_PADDING_X
     local hitCount = options.hitCount
     local duration = options.duration
 
     local window
-    local fill
+    local bar
+    local remainingFill
+    local playheadFrame
+    local playheadTrail
     ---@type HitTimelineNodeFrames[]
     local nodes
     local layoutRegistered = false
@@ -174,53 +203,95 @@ function HitTimeline.Bind(options)
 
     ---@param state HitTimelineState
     local function ApplyState(state)
-        if not window or not fill or not nodes then
+        if not window or not bar or not remainingFill or not nodes or not playheadFrame then
             return
         end
-        local fillWidth = state.progress * barWidth
-        if fillWidth <= 0 then
-            fill:Hide()
+
+        local progress = state.progress
+        if progress >= 1 then
+            remainingFill:Hide()
         else
-            fill:SetWidth(math.max(fillWidth, 1))
-            fill:Show()
+            local clampedProgress = progress > 0 and progress or 0
+            local remainingWidth = (1 - clampedProgress) * barWidth
+            if remainingWidth <= 0 then
+                remainingFill:Hide()
+            else
+                remainingFill:SetWidth(remainingWidth)
+                remainingFill:Show()
+            end
+        end
+
+        if progress <= 0 or progress >= 1 then
+            playheadFrame:Hide()
+        else
+            local playheadX = progress * barWidth
+            playheadFrame:ClearAllPoints()
+            playheadFrame:SetPoint("CENTER", bar, "LEFT", playheadX, 0)
+            local trailWidth = math.min(STYLE.PLAYHEAD_TRAIL_WIDTH, playheadX)
+            if trailWidth <= 0 then
+                playheadTrail:Hide()
+            else
+                playheadTrail:SetWidth(trailWidth)
+                playheadTrail:Show()
+            end
+            playheadFrame:Show()
         end
 
         local pulseClock = liveBeginAt and ((Timer.GetTime() - liveBeginAt) * liveRate) or options.getPreviewElapsed()
-        local pulse = 0.4 + 0.6 * (0.5 + 0.5 * math.sin(pulseClock * PULSE_SPEED))
+        local pulse = 0.5 + 0.5 * math.sin(pulseClock * STYLE.PULSE_SPEED)
+        local invPulse = 1 - pulse
+
         for index = 1, hitCount do
             local node = nodes[index]
             local nodeState = state.nodes[index]
-            node.label:SetText(tostring(index))
-            if nodeState.assigned then
-                node.glowFrame:SetSize(GLOW_ASSIGNED_SIZE, GLOW_ASSIGNED_SIZE)
-                node.ringFrame:SetSize(RING_SIZE, RING_SIZE)
-                node.nodeFrame:SetSize(NODE_ASSIGNED_SIZE, NODE_ASSIGNED_SIZE)
-                PaintTexture(node.ring, COLOR_ASSIGNED_RING)
-                node.ringFrame:Show()
-                node.arrow:Show()
+            local assigned = nodeState.assigned == true
+
+            if assigned then
+                node.core:SetSize(STYLE.TICK_ASSIGNED_W, STYLE.TICK_ASSIGNED_H)
+                node.label:Show()
             else
-                node.glowFrame:SetSize(GLOW_SIZE, GLOW_SIZE)
-                node.nodeFrame:SetSize(NODE_SIZE, NODE_SIZE)
-                node.ringFrame:Hide()
-                node.arrow:Hide()
+                node.core:SetSize(STYLE.TICK_NORMAL_W, STYLE.TICK_NORMAL_H)
+                node.label:Hide()
             end
+
             if nodeState.flashing then
-                PaintTexture(node.fill, COLOR_FLASH)
-                PaintTexture(node.glow, COLOR_GLOW, 0.9)
-                node.label:SetTextColor(Widgets.UnpackColor(COLOR_NODE_TEXT_DONE))
+                PaintTexture(node.core, PALETTE.FLASH)
+                if assigned then
+                    node.label:SetTextColor(Widgets.UnpackColor(PALETTE.FLASH))
+                end
             elseif nodeState.status == "completed" then
-                -- Keep the digit; a checkmark glyph is missing from the overlay font and draws as a box.
-                PaintTexture(node.fill, COLOR_COMPLETED)
-                PaintTexture(node.glow, COLOR_GLOW, 0)
-                node.label:SetTextColor(Widgets.UnpackColor(COLOR_NODE_TEXT_DONE))
+                if assigned then
+                    PaintTexture(node.core, PALETTE.TICK_ASSIGNED, STYLE.COMPLETED_ASSIGNED_ALPHA)
+                    node.label:SetTextColor(
+                        PALETTE.DIGIT_ASSIGNED.r,
+                        PALETTE.DIGIT_ASSIGNED.g,
+                        PALETTE.DIGIT_ASSIGNED.b,
+                        STYLE.COMPLETED_ASSIGNED_ALPHA
+                    )
+                else
+                    PaintTexture(node.core, PALETTE.TICK_NORMAL, STYLE.COMPLETED_NORMAL_ALPHA)
+                end
             elseif nodeState.status == "active" then
-                PaintTexture(node.fill, COLOR_FILL)
-                PaintTexture(node.glow, COLOR_GLOW, pulse)
-                node.label:SetTextColor(Widgets.UnpackColor(COLOR_NODE_TEXT))
+                if assigned then
+                    local base = PALETTE.TICK_ASSIGNED
+                    local hi = PALETTE.TICK_ASSIGNED_ACTIVE
+                    node.core:SetVertexColor(
+                        base.r * invPulse + hi.r * pulse,
+                        base.g * invPulse + hi.g * pulse,
+                        base.b * invPulse + hi.b * pulse,
+                        1
+                    )
+                    node.label:SetTextColor(Widgets.UnpackColor(PALETTE.DIGIT_ASSIGNED))
+                else
+                    PaintTexture(node.core, PALETTE.TICK_NORMAL_ACTIVE)
+                end
             else
-                PaintTexture(node.fill, COLOR_PENDING)
-                PaintTexture(node.glow, COLOR_GLOW, 0)
-                node.label:SetTextColor(Widgets.UnpackColor(COLOR_NODE_TEXT_PENDING))
+                if assigned then
+                    PaintTexture(node.core, PALETTE.TICK_ASSIGNED)
+                    node.label:SetTextColor(Widgets.UnpackColor(PALETTE.DIGIT_ASSIGNED))
+                else
+                    PaintTexture(node.core, PALETTE.TICK_NORMAL)
+                end
             end
         end
     end
@@ -309,61 +380,167 @@ function HitTimeline.Bind(options)
         frame:SetToplevel(true)
         frame:SetClampedToScreen(true)
         frame:EnableMouse(false)
-        frame:SetSize(windowWidth, WINDOW_HEIGHT)
+        frame:SetSize(windowWidth, STYLE.WINDOW_HEIGHT)
         frame:SetScale(MainPanelScale())
         ns.LayoutEditor.ApplyPosition(frame, options.getPosition())
         frame:Hide()
 
-        local bar = frame:CreateTexture(nil, "BACKGROUND")
+        -- Layer B: Borderless lightweight track (faded swept base + bright unswept overlay).
+        bar = frame:CreateTexture(nil, "BORDER", nil, 0)
         bar:SetTexture(Assets.Textures.WHITE)
-        bar:SetSize(barWidth, BAR_HEIGHT)
-        bar:SetPoint("CENTER", frame, "CENTER", 0, BAR_OFFSET_Y)
-        PaintTexture(bar, COLOR_BAR_BG)
+        bar:SetSize(barWidth, STYLE.BAR_HEIGHT)
+        bar:SetPoint("CENTER", frame, "CENTER", 0, STYLE.BAR_OFFSET_Y)
+        PaintTexture(bar, PALETTE.BAR_SWEPT)
 
-        fill = frame:CreateTexture(nil, "ARTWORK")
-        fill:SetTexture(Assets.Textures.WHITE)
-        fill:SetHeight(BAR_HEIGHT)
-        fill:SetPoint("LEFT", bar, "LEFT")
-        PaintTexture(fill, COLOR_FILL)
-        fill:Hide()
+        remainingFill = frame:CreateTexture(nil, "BORDER", nil, 1)
+        remainingFill:SetTexture(Assets.Textures.WHITE)
+        remainingFill:SetSize(barWidth, STYLE.BAR_HEIGHT)
+        remainingFill:SetPoint("RIGHT", bar, "RIGHT")
+        PaintTexture(remainingFill, PALETTE.BAR_UNSWEPT)
 
+        -- Layer A: Soft borderless feathered dark band carrying contrast over bright ground effects.
+        local backdropWidth = barWidth + STYLE.BACKDROP_PAD_X
+        local backdropTop = frame:CreateTexture(nil, "BACKGROUND", nil, -2)
+        backdropTop:SetTexture(Assets.Textures.WHITE)
+        backdropTop:SetSize(backdropWidth, STYLE.BACKDROP_HALF_HEIGHT)
+        backdropTop:SetPoint("BOTTOM", bar, "CENTER", 0, 0)
+        ApplyGradient(
+            backdropTop,
+            "VERTICAL",
+            PALETTE.GRADIENT_BACKDROP_CENTER,
+            PALETTE.GRADIENT_BACKDROP_EDGE,
+            0,
+            0,
+            0,
+            0.48,
+            0,
+            0,
+            0,
+            0
+        )
+
+        local backdropBottom = frame:CreateTexture(nil, "BACKGROUND", nil, -2)
+        backdropBottom:SetTexture(Assets.Textures.WHITE)
+        backdropBottom:SetSize(backdropWidth, STYLE.BACKDROP_HALF_HEIGHT)
+        backdropBottom:SetPoint("TOP", bar, "CENTER", 0, 0)
+        ApplyGradient(
+            backdropBottom,
+            "VERTICAL",
+            PALETTE.GRADIENT_BACKDROP_EDGE,
+            PALETTE.GRADIENT_BACKDROP_CENTER,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0.48
+        )
+
+        -- Layer C: Clean borderless vertical hit ticks.
+        local digitStyle = Theme.FontStyles[Fonts.OVERLAY_DIGIT]
         nodes = {}
         for index = 1, hitCount do
-            local glowFrame, glow = CreateCircle(frame, GLOW_SIZE, "BACKGROUND")
-            glowFrame:SetFrameLevel(frame:GetFrameLevel() + 1)
-            local ringFrame, ring = CreateCircle(frame, RING_SIZE, "ARTWORK")
-            ringFrame:SetFrameLevel(frame:GetFrameLevel() + 2)
-            ringFrame:Hide()
-            local nodeFrame, nodeFill = CreateCircle(frame, NODE_SIZE, "ARTWORK")
-            nodeFrame:SetFrameLevel(frame:GetFrameLevel() + 3)
+            local tickFrame = CreateFrame("Frame", nil, frame)
+            tickFrame:SetSize(STYLE.TICK_ASSIGNED_W, STYLE.TICK_ASSIGNED_H)
+            tickFrame:SetFrameLevel(frame:GetFrameLevel() + 1)
+            tickFrame:EnableMouse(false)
             local x = options.hitFraction(index) * barWidth
-            glowFrame:SetPoint("CENTER", bar, "LEFT", x, 0)
-            ringFrame:SetPoint("CENTER", bar, "LEFT", x, 0)
-            nodeFrame:SetPoint("CENTER", bar, "LEFT", x, 0)
-            local arrow = Widgets.CreateLabel(frame, Fonts.GLYPH, Assets.Glyphs.SORT_DESC)
-            local glyphStyle = Theme.FontStyles[Fonts.GLYPH]
-            arrow:SetFont(glyphStyle.path or STANDARD_TEXT_FONT, ARROW_SIZE, glyphStyle.flags or "OUTLINE")
-            arrow:SetTextColor(Widgets.UnpackColor(COLOR_ASSIGNED_RING))
-            arrow:SetJustifyH("CENTER")
-            arrow:SetPoint("BOTTOM", nodeFrame, "TOP", 0, ARROW_GAP)
-            arrow:Hide()
-            local digitStyle = Theme.FontStyles[Fonts.OVERLAY_DIGIT]
-            local label = Widgets.CreateLabel(nodeFrame, Fonts.OVERLAY_DIGIT, tostring(index))
-            label:SetFont(digitStyle.path or STANDARD_TEXT_FONT, DIGIT_SIZE, digitStyle.flags or "OUTLINE")
+            tickFrame:SetPoint("CENTER", bar, "LEFT", x, 0)
+
+            local core = tickFrame:CreateTexture(nil, "ARTWORK", nil, 0)
+            core:SetTexture(Assets.Textures.WHITE)
+            core:SetSize(STYLE.TICK_NORMAL_W, STYLE.TICK_NORMAL_H)
+            core:SetPoint("CENTER", tickFrame, "CENTER", 0, 0)
+            PaintTexture(core, PALETTE.TICK_NORMAL)
+
+            local label = Widgets.CreateLabel(tickFrame, Fonts.OVERLAY_DIGIT, tostring(index))
+            label:SetFont(digitStyle.path or STANDARD_TEXT_FONT, STYLE.DIGIT_SIZE, "OUTLINE")
+            label:SetTextColor(Widgets.UnpackColor(PALETTE.DIGIT_ASSIGNED))
+            if label.SetShadowOffset then
+                label:SetShadowOffset(1, -1)
+            end
+            if label.SetShadowColor then
+                label:SetShadowColor(0, 0, 0, 0.85)
+            end
             label:SetJustifyH("CENTER")
-            label:SetPoint("CENTER")
+            label:SetPoint("BOTTOM", core, "TOP", 0, STYLE.DIGIT_GAP)
+            label:Hide()
+
             nodes[index] = {
-                glowFrame = glowFrame,
-                glow = glow,
-                ringFrame = ringFrame,
-                ring = ring,
-                nodeFrame = nodeFrame,
-                fill = nodeFill,
+                tickFrame = tickFrame,
+                core = core,
                 label = label,
-                arrow = arrow,
             }
         end
         frame.hitNodes = nodes
+
+        -- Layer D: Borderless crisp scanning playhead above all ticks.
+        playheadFrame = CreateFrame("Frame", nil, frame)
+        playheadFrame:SetSize(STYLE.PLAYHEAD_HALO_W, STYLE.PLAYHEAD_HALO_H)
+        playheadFrame:SetFrameLevel(frame:GetFrameLevel() + 2)
+        playheadFrame:EnableMouse(false)
+        playheadFrame:SetPoint("CENTER", bar, "LEFT", 0, 0)
+        playheadFrame:Hide()
+
+        playheadTrail = playheadFrame:CreateTexture(nil, "OVERLAY", nil, 0)
+        playheadTrail:SetTexture(Assets.Textures.WHITE)
+        playheadTrail:SetSize(STYLE.PLAYHEAD_TRAIL_WIDTH, STYLE.BAR_HEIGHT)
+        playheadTrail:SetPoint("RIGHT", playheadFrame, "CENTER", 0, 0)
+        ApplyGradient(
+            playheadTrail,
+            "HORIZONTAL",
+            PALETTE.GRADIENT_TRAIL_START,
+            PALETTE.GRADIENT_TRAIL_END,
+            1,
+            1,
+            1,
+            0,
+            1,
+            1,
+            1,
+            0.40
+        )
+        playheadTrail:Hide()
+
+        local playheadHalo = playheadFrame:CreateTexture(nil, "OVERLAY", nil, 1)
+        playheadHalo:SetTexture(Assets.Textures.WHITE)
+        playheadHalo:SetSize(STYLE.PLAYHEAD_HALO_W, STYLE.PLAYHEAD_HALO_H)
+        playheadHalo:SetPoint("CENTER", playheadFrame, "CENTER", 0, 0)
+        PaintTexture(playheadHalo, PALETTE.PLAYHEAD_HALO)
+
+        local playheadGlow = playheadFrame:CreateTexture(nil, "OVERLAY", nil, 2)
+        playheadGlow:SetTexture(Assets.Textures.WHITE)
+        if playheadGlow.SetBlendMode then
+            playheadGlow:SetBlendMode("ADD")
+        end
+        playheadGlow:SetSize(STYLE.PLAYHEAD_GLOW_W, STYLE.PLAYHEAD_GLOW_H)
+        playheadGlow:SetPoint("CENTER", playheadFrame, "CENTER", 0, 0)
+        PaintTexture(playheadGlow, PALETTE.PLAYHEAD_GLOW)
+
+        local playheadCore = playheadFrame:CreateTexture(nil, "OVERLAY", nil, 3)
+        playheadCore:SetTexture(Assets.Textures.WHITE)
+        playheadCore:SetSize(STYLE.PLAYHEAD_CORE_W, STYLE.PLAYHEAD_CORE_H)
+        playheadCore:SetPoint("CENTER", playheadFrame, "CENTER", 0, 0)
+        PaintTexture(playheadCore, PALETTE.PLAYHEAD_CORE)
+
+        local glyphStyle = Theme.FontStyles[Fonts.GLYPH]
+        local playheadCaret = Widgets.CreateLabel(playheadFrame, Fonts.GLYPH, Assets.Glyphs.SORT_DESC)
+        playheadCaret:SetFont(glyphStyle.path or STANDARD_TEXT_FONT, STYLE.PLAYHEAD_CARET_SIZE, "OUTLINE")
+        playheadCaret:SetTextColor(Widgets.UnpackColor(PALETTE.PLAYHEAD_CORE))
+        playheadCaret:SetJustifyH("CENTER")
+        playheadCaret:SetPoint("BOTTOM", playheadCore, "TOP", 0, STYLE.PLAYHEAD_CARET_GAP)
+
+        frame.remainingFill = remainingFill
+        frame.playhead = {
+            frame = playheadFrame,
+            trail = playheadTrail,
+            halo = playheadHalo,
+            glow = playheadGlow,
+            core = playheadCore,
+            caret = playheadCaret,
+        }
 
         ListenForScale()
         Register(frame)
