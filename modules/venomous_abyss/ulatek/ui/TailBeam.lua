@@ -59,6 +59,10 @@ local reticleTexture
 local mode
 ---@type (fun(): string|nil)|nil
 local unitFinder
+---@type string|nil
+local attachedUnit
+---@type Frame|nil
+local attachedNameplate
 ---@type fun()[]
 local unsubscribes = {}
 ---@type table|nil
@@ -83,10 +87,19 @@ local function SeedVisibleNameplates()
     end
 end
 
----@param unit string
+---@param nameplate Frame|nil
 ---@return boolean
-local function IsTailUnit(unit)
-    return Nameplate.IsUnitToken(unit)
+local function IsValidNameplate(nameplate)
+    return nameplate ~= nil
+        and not (nameplate.IsForbidden and nameplate:IsForbidden())
+        and not (nameplate.IsShown and not nameplate:IsShown())
+end
+
+---@param unit string
+---@param skipTokenCheck boolean|nil
+---@return boolean
+local function IsTailUnit(unit, skipTokenCheck)
+    return (skipTokenCheck or Nameplate.IsUnitToken(unit))
         and Unit.GetLevel(unit) == BOSS_LEVEL_UNKNOWN
         and Unit.IsBossMob(unit) == true
         and Unit.GetPowerType(unit) == TAIL_POWER_TYPE
@@ -99,17 +112,16 @@ local function FindTailUnit()
     if mode ~= "combat" then
         SeedVisibleNameplates()
     end
-    local matched
     for unit in pairs(visibleNameplates) do
         if Nameplate.GetFrame(unit) then
-            if not matched and IsTailUnit(unit) then
-                matched = unit
+            if IsTailUnit(unit, true) then
+                return unit
             end
         else
             visibleNameplates[unit] = nil
         end
     end
-    return matched
+    return nil
 end
 
 ---@param region Texture
@@ -257,7 +269,9 @@ local function StopPulse()
 end
 
 local function DetachOverlay()
-    if not overlay then
+    attachedUnit = nil
+    attachedNameplate = nil
+    if not overlay or not overlay:IsShown() then
         return
     end
     StopPulse()
@@ -267,8 +281,15 @@ local function DetachOverlay()
 end
 
 ---@param nameplate Frame
-local function AttachOverlay(nameplate)
+---@param unit string|nil
+local function AttachOverlay(nameplate, unit)
     EnsureOverlay()
+    if attachedNameplate == nameplate and overlay:IsShown() then
+        attachedUnit = unit
+        return
+    end
+    attachedUnit = unit
+    attachedNameplate = nameplate
     overlay:SetParent(nameplate)
     overlay:ClearAllPoints()
     overlay:SetAllPoints(nameplate)
@@ -294,15 +315,11 @@ local function Refresh()
         return
     end
     local nameplate = Nameplate.GetFrame(unit)
-    if
-        not nameplate
-        or (nameplate.IsForbidden and nameplate:IsForbidden())
-        or (nameplate.IsShown and not nameplate:IsShown())
-    then
+    if not IsValidNameplate(nameplate) then
         DetachOverlay()
         return
     end
-    AttachOverlay(nameplate)
+    AttachOverlay(nameplate, unit)
 end
 
 local function Unsubscribe()
@@ -319,19 +336,65 @@ local function SubscribePreview()
     unsubscribes[3] = Nameplate.OnRemoved(Refresh)
 end
 
+local function OnCombatEngageUnit()
+    if
+        attachedUnit
+        and attachedNameplate
+        and overlay
+        and overlay:IsShown()
+        and IsValidNameplate(attachedNameplate)
+        and Nameplate.GetFrame(attachedUnit) == attachedNameplate
+        and IsTailUnit(attachedUnit, true)
+    then
+        return
+    end
+    Refresh()
+end
+
+---@param unit string
+---@param frame Frame|nil
+local function OnCombatNameplateAdded(unit, frame)
+    if not Nameplate.IsUnitToken(unit) then
+        return
+    end
+    visibleNameplates[unit] = true
+
+    if attachedUnit and attachedNameplate and overlay and overlay:IsShown() and IsValidNameplate(attachedNameplate) then
+        if unit ~= attachedUnit then
+            return
+        end
+        local nameplate = frame or Nameplate.GetFrame(unit)
+        if IsTailUnit(unit, true) and IsValidNameplate(nameplate) then
+            AttachOverlay(nameplate, unit)
+        else
+            Refresh()
+        end
+        return
+    end
+
+    if IsTailUnit(unit, true) then
+        local nameplate = frame or Nameplate.GetFrame(unit)
+        if IsValidNameplate(nameplate) then
+            AttachOverlay(nameplate, unit)
+        end
+    end
+end
+
+---@param unit string
+local function OnCombatNameplateRemoved(unit)
+    visibleNameplates[unit] = nil
+    if unit ~= attachedUnit then
+        return
+    end
+    DetachOverlay()
+    Refresh()
+end
+
 local function SubscribeCombat()
     Unsubscribe()
-    unsubscribes[1] = Encounter.OnEngageUnit(Refresh)
-    unsubscribes[2] = Nameplate.OnAdded(function(unit)
-        if Nameplate.IsUnitToken(unit) then
-            visibleNameplates[unit] = true
-        end
-        Refresh()
-    end)
-    unsubscribes[3] = Nameplate.OnRemoved(function(unit)
-        visibleNameplates[unit] = nil
-        Refresh()
-    end)
+    unsubscribes[1] = Encounter.OnEngageUnit(OnCombatEngageUnit)
+    unsubscribes[2] = Nameplate.OnAdded(OnCombatNameplateAdded)
+    unsubscribes[3] = Nameplate.OnRemoved(OnCombatNameplateRemoved)
 end
 
 local function CancelCombatTimer()

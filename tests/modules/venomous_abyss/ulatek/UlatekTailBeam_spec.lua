@@ -137,6 +137,8 @@ describe("Ulatek TailBeam", function()
                 scale = 1,
                 frameLevel = 0,
                 allPointsTarget = nil,
+                setParentCalls = 0,
+                clearAllPointsCalls = 0,
                 textures = {},
             }
             function frame:EnableMouse(enabled)
@@ -164,9 +166,11 @@ describe("Ulatek TailBeam", function()
                 return self.shown
             end
             function frame:SetParent(newParent)
+                self.setParentCalls = self.setParentCalls + 1
                 self.parent = newParent
             end
             function frame:ClearAllPoints()
+                self.clearAllPointsCalls = self.clearAllPointsCalls + 1
                 self.allPointsTarget = nil
             end
             function frame:SetAllPoints(target)
@@ -463,5 +467,102 @@ describe("Ulatek TailBeam", function()
 
         GameEvents.Fire("ENCOUNTER_END", Ulatek.ENCOUNTER_ID, "Ulatek", 16, 20, 0)
         TailBeam.SetOnPreviewStopped(nil)
+    end)
+
+    it("avoids rescanning or re-parenting on unrelated nameplate churn in combat", function()
+        local plateTail = MakeNameplate()
+        Unit.SetForTests("nameplate1", { exists = true, level = -1, isBossMob = true, powerType = 1 })
+        Nameplate.FireAdded("nameplate1", plateTail)
+        Ulatek:SetTailLocatorEnabled(true)
+
+        GameEvents.Fire("ENCOUNTER_START", Ulatek.ENCOUNTER_ID, "Ulatek", 16, 20)
+        local overlay = createdFrames[1]
+        assert.equals(plateTail, overlay.parent)
+        local parentCallsBefore = overlay.setParentCalls
+        local clearCallsBefore = overlay.clearAllPointsCalls
+
+        local getFrameCalls = 0
+        local realGetFrame = Nameplate.GetFrame
+        Nameplate.GetFrame = function(unit)
+            getFrameCalls = getFrameCalls + 1
+            return realGetFrame(unit)
+        end
+
+        for index = 2, 30 do
+            local unit = "nameplate" .. index
+            Unit.SetForTests(unit, { exists = true, level = 90, isBossMob = false, powerType = 0 })
+            Nameplate.FireAdded(unit, MakeNameplate())
+        end
+        for index = 2, 30 do
+            Nameplate.FireRemoved("nameplate" .. index)
+        end
+
+        Nameplate.GetFrame = realGetFrame
+
+        assert.equals(0, getFrameCalls)
+        assert.equals(parentCallsBefore, overlay.setParentCalls)
+        assert.equals(clearCallsBefore, overlay.clearAllPointsCalls)
+        assert.equals(plateTail, overlay.parent)
+        assert.is_true(overlay.shown)
+
+        GameEvents.Fire("ENCOUNTER_END", Ulatek.ENCOUNTER_ID, "Ulatek", 16, 20, 0)
+    end)
+
+    it("checks only the newly added nameplate when unattached in combat", function()
+        Ulatek:SetTailLocatorEnabled(true)
+        GameEvents.Fire("ENCOUNTER_START", Ulatek.ENCOUNTER_ID, "Ulatek", 16, 20)
+
+        local getLevelCalls = 0
+        local realGetLevel = Unit.GetLevel
+        Unit.GetLevel = function(unit)
+            getLevelCalls = getLevelCalls + 1
+            return realGetLevel(unit)
+        end
+
+        for index = 1, 20 do
+            local unit = "nameplate" .. index
+            Unit.SetForTests(unit, { exists = true, level = 90, isBossMob = false, powerType = 0 })
+            Nameplate.FireAdded(unit, MakeNameplate())
+        end
+
+        Unit.GetLevel = realGetLevel
+
+        -- O(1) per added plate: 20 adds -> 20 Unit.GetLevel checks (not O(N^2) = 210).
+        assert.equals(20, getLevelCalls)
+        assert.equals(0, #createdFrames)
+
+        -- Tail spawns after boss engage metadata settles on an existing nameplate.
+        local plateTail = MakeNameplate()
+        Unit.SetForTests("nameplate21", { exists = true, level = 90, isBossMob = false, powerType = 0 })
+        Nameplate.FireAdded("nameplate21", plateTail)
+        assert.equals(0, #createdFrames)
+
+        Unit.SetForTests("nameplate21", { exists = true, level = -1, isBossMob = true, powerType = 1 })
+        GameEvents.Fire("INSTANCE_ENCOUNTER_ENGAGE_UNIT")
+        assert.equals(1, #createdFrames)
+        assert.equals(plateTail, createdFrames[1].parent)
+        assert.is_true(createdFrames[1].shown)
+
+        GameEvents.Fire("ENCOUNTER_END", Ulatek.ENCOUNTER_ID, "Ulatek", 16, 20, 0)
+    end)
+
+    it("avoids redundant re-parenting on unrelated nameplate churn in preview mode", function()
+        local targetPlate = MakeNameplate()
+        Nameplate.frames.target = targetPlate
+
+        TailBeam.Start("target")
+        local overlay = createdFrames[1]
+        local parentCallsBefore = overlay.setParentCalls
+        local clearCallsBefore = overlay.clearAllPointsCalls
+
+        for index = 1, 20 do
+            Nameplate.FireAdded("nameplate" .. index, MakeNameplate())
+            Nameplate.FireRemoved("nameplate" .. index)
+        end
+
+        assert.equals(parentCallsBefore, overlay.setParentCalls)
+        assert.equals(clearCallsBefore, overlay.clearAllPointsCalls)
+        assert.equals(targetPlate, overlay.parent)
+        assert.is_true(overlay.shown)
     end)
 end)
