@@ -13,6 +13,8 @@ local WIDGET_API = {
     "GameTooltip",
     "GetCursorPosition",
     "GetPhysicalScreenSize",
+    "IsMouseButtonDown",
+    "IsShiftKeyDown",
     "Minimap",
     "ScrollUtil",
     "STANDARD_TEXT_FONT",

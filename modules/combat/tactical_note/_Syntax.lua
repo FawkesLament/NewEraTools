@@ -1,0 +1,479 @@
+-- Tactical Note syntax highlighter: bidirectional codec, cursor byte mapping, lexical coloring, and line normalization.
+local _, ns = ...
+local Internals = ns.Modules.Internals("TacticalNote")
+
+local Syntax = {}
+Internals.Syntax = Syntax
+
+local CHINESE_COMMA = "\239\188\140"
+local MAX_CACHE_ENTRIES = 1000
+
+-- Hex RGB color palette (RRGGBB) for tactical note tokens.
+local COLORS = {
+    COMMENT = "6e7681",
+    PUNCTUATION = "7d8590",
+    TIME_VALUE = "f5c04c",
+    PHASE_1 = "58c4dd",
+    PHASE_2 = "f2994a",
+    PHASE_3_PLUS = "c084fc",
+    LEAD = "7ee787",
+    EXCLUDE = "ff6b6b",
+    TANK = "60a5fa",
+    HEALER = "4ade80",
+    DPS = "fb923c",
+    DISTANCE = "c084fc",
+    GROUP = "8be9fd",
+    PLAYER = "fde047",
+    BODY = "e6edf3",
+}
+Syntax.COLORS = COLORS
+
+-- RGB tuple for EditBox default text color (#e6edf3), matching BODY so plain text needs no escape wrapper.
+Syntax.BODY_RGB = { 0xe6 / 255, 0xed / 255, 0xf3 / 255 }
+
+local AUDIENCE_COLORS = {
+    ["@tank"] = COLORS.TANK,
+    ["@t"] = COLORS.TANK,
+    ["@healer"] = COLORS.HEALER,
+    ["@h"] = COLORS.HEALER,
+    ["@dps"] = COLORS.DPS,
+    ["@d"] = COLORS.DPS,
+    ["@melee"] = COLORS.DISTANCE,
+    ["@m"] = COLORS.DISTANCE,
+    ["@ranged"] = COLORS.DISTANCE,
+    ["@r"] = COLORS.DISTANCE,
+    ["@all"] = COLORS.GROUP,
+}
+
+---@type table<string, string>
+local lineColorCache = {}
+local lineColorCacheSize = 0
+
+---Clears the per-line colored output cache.
+function Syntax.ClearCache()
+    lineColorCache = {}
+    lineColorCacheSize = 0
+end
+
+---Escapes user-typed vertical bars so decorative `|c...|r` codes remain distinguishable.
+---@param text string
+---@return string
+function Syntax.Encode(text)
+    if type(text) ~= "string" or text == "" then
+        return ""
+    end
+    return (text:gsub("|", "||"))
+end
+
+---@param display string
+---@param pos integer
+---@return integer length, string rawValue
+local function NextDisplayToken(display, pos)
+    local pair = display:sub(pos, pos + 1)
+    if pair == "||" then
+        return 2, "|"
+    end
+    if pair == "|r" then
+        return 2, ""
+    end
+    if pair == "|c" and display:sub(pos + 2, pos + 9):match("^%x%x%x%x%x%x%x%x$") then
+        return 10, ""
+    end
+    return 1, display:sub(pos, pos)
+end
+
+---Strips decorative color codes and unescapes `||` back to raw plain text.
+---@param display string
+---@return string
+function Syntax.Decode(display)
+    if type(display) ~= "string" or display == "" then
+        return ""
+    end
+    local out = {}
+    local pos = 1
+    local len = #display
+    while pos <= len do
+        local step, value = NextDisplayToken(display, pos)
+        out[#out + 1] = value
+        pos = pos + step
+    end
+    return table.concat(out)
+end
+
+---Maps a 0-based byte offset in raw text to the corresponding 0-based byte offset in `display`.
+---@param display string
+---@param rawPosition integer
+---@return integer
+function Syntax.SourceToDisplay(display, rawPosition)
+    local target = math.max(0, tonumber(rawPosition) or 0)
+    local pos = 1
+    local raw = 0
+    local len = #display
+    while pos <= len do
+        local step, value = NextDisplayToken(display, pos)
+        if value ~= "" and raw >= target then
+            break
+        end
+        raw = raw + #value
+        pos = pos + step
+    end
+    return pos - 1
+end
+
+---Maps a 0-based byte offset in `display` to the corresponding 0-based byte offset in raw text.
+---@param display string
+---@param displayPosition integer
+---@return integer
+function Syntax.DisplayToSource(display, displayPosition)
+    local limit = math.max(0, math.min(tonumber(displayPosition) or 0, #display))
+    local pos = 1
+    local raw = 0
+    while pos <= limit do
+        local step, value = NextDisplayToken(display, pos)
+        if pos + step - 1 > limit then
+            break
+        end
+        pos = pos + step
+        raw = raw + #value
+    end
+    return raw
+end
+
+---Splits raw text on `\n`, keeping an empty trailing entry after a trailing newline.
+---@param text string
+---@return string[]
+function Syntax.SplitLines(text)
+    local lines = {}
+    local source = type(text) == "string" and text or ""
+    local start = 1
+    while true do
+        local pos = source:find("\n", start, true)
+        if not pos then
+            lines[#lines + 1] = source:sub(start)
+            break
+        end
+        lines[#lines + 1] = source:sub(start, pos - 1)
+        start = pos + 1
+    end
+    return lines
+end
+
+---Returns the 1-based line index containing `rawBytePos` (0-based).
+---@param rawText string
+---@param rawBytePos integer
+---@return integer
+function Syntax.GetLineIndexAtByte(rawText, rawBytePos)
+    if type(rawText) ~= "string" or rawText == "" then
+        return 1
+    end
+    local limit = math.max(0, math.min(tonumber(rawBytePos) or 0, #rawText))
+    if limit == 0 then
+        return 1
+    end
+    local _, newlines = rawText:sub(1, limit):gsub("\n", "")
+    return newlines + 1
+end
+
+---@param hex string
+---@param rawText string
+---@return string
+local function Wrap(hex, rawText)
+    if rawText == "" then
+        return ""
+    end
+    return "|cff" .. hex .. Syntax.Encode(rawText) .. "|r"
+end
+
+---@param text string
+---@return boolean
+local function IsTimeValue(text)
+    if text:match("^%d+:%d+$") or text:match("^%d+:%d+%.%d+$") then
+        return true
+    end
+    if text:match("^%d+$") or text:match("^%d+%.%d+$") then
+        return true
+    end
+    return false
+end
+
+---@param text string
+---@return string|nil
+local function MatchPhaseColor(text)
+    local digits = text:lower():match("^p(%d+)$")
+    if not digits then
+        return nil
+    end
+    local phase = tonumber(digits)
+    if not phase or phase < 1 then
+        return nil
+    end
+    if phase == 1 then
+        return COLORS.PHASE_1
+    end
+    if phase == 2 then
+        return COLORS.PHASE_2
+    end
+    return COLORS.PHASE_3_PLUS
+end
+
+---@param text string
+---@return boolean
+local function IsLeadParam(text)
+    local lower = text:lower()
+    return lower:match("^lead:%d+$") ~= nil
+        or lower:match("^lead:%d+%.%d+$") ~= nil
+        or lower:match("^l:%d+$") ~= nil
+        or lower:match("^l:%d+%.%d+$") ~= nil
+end
+
+---@param param string
+---@return string
+local function ColorTimeParam(param)
+    local leadSpaces, core, trailSpaces = param:match("^(%s*)(.-)(%s*)$")
+    if core == "" then
+        return Syntax.Encode(param)
+    end
+    local color
+    if IsTimeValue(core) then
+        color = COLORS.TIME_VALUE
+    else
+        color = MatchPhaseColor(core)
+        if not color and IsLeadParam(core) then
+            color = COLORS.LEAD
+        end
+    end
+    if not color then
+        return Syntax.Encode(param)
+    end
+    return Syntax.Encode(leadSpaces) .. Wrap(color, core) .. Syntax.Encode(trailSpaces)
+end
+
+---@param inner string
+---@return string
+local function ColorTimeInner(inner)
+    local parts = {}
+    local pos = 1
+    local len = #inner
+    while pos <= len do
+        local enPos = inner:find(",", pos, true)
+        local zhPos = inner:find(CHINESE_COMMA, pos, true)
+        local sepPos, sepLen
+        if enPos and (not zhPos or enPos < zhPos) then
+            sepPos, sepLen = enPos, 1
+        elseif zhPos then
+            sepPos, sepLen = zhPos, #CHINESE_COMMA
+        end
+        if not sepPos then
+            parts[#parts + 1] = ColorTimeParam(inner:sub(pos))
+            break
+        end
+        parts[#parts + 1] = ColorTimeParam(inner:sub(pos, sepPos - 1))
+        parts[#parts + 1] = Wrap(COLORS.PUNCTUATION, inner:sub(sepPos, sepPos + sepLen - 1))
+        pos = sepPos + sepLen
+    end
+    return table.concat(parts)
+end
+
+---@param token string
+---@return string|nil
+local function MatchAudienceColor(token)
+    if token:sub(1, 2) == "!@" then
+        if #token > 2 then
+            return COLORS.EXCLUDE
+        end
+        return nil
+    end
+    if token:sub(1, 1) == "@" then
+        if #token <= 1 then
+            return nil
+        end
+        local lower = token:lower()
+        local fixed = AUDIENCE_COLORS[lower]
+        if fixed then
+            return fixed
+        end
+        if lower:match("^@g[1-8]$") then
+            return COLORS.GROUP
+        end
+        return COLORS.PLAYER
+    end
+    return nil
+end
+
+---Finds a leading `{time:...}` block (case-insensitive, closed with `}`).
+---@param rawLine string
+---@return string|nil leadingSpace, string|nil openTag, string|nil inner, integer|nil closePos
+local function MatchLeadingTimeBlock(rawLine)
+    local leadingSpace, openTag, innerStart = rawLine:match("^(%s*)({[Tt][Ii][Mm][Ee]:)()")
+    if not openTag then
+        return nil, nil, nil, nil
+    end
+    local closePos = rawLine:find("}", innerStart, true)
+    if not closePos then
+        return nil, nil, nil, nil
+    end
+    return leadingSpace, openTag, rawLine:sub(innerStart, closePos - 1), closePos
+end
+
+---Computes the syntax-colored display string for a single raw line (cached by exact line content).
+---@param rawLine string
+---@return string
+function Syntax.ColorLine(rawLine)
+    if type(rawLine) ~= "string" or rawLine == "" then
+        return ""
+    end
+    local cached = lineColorCache[rawLine]
+    if cached ~= nil then
+        return cached
+    end
+
+    local colored
+    if rawLine:match("^%s*%-%-") then
+        colored = Wrap(COLORS.COMMENT, rawLine)
+    else
+        local leadingSpace, openTag, inner, closePos = MatchLeadingTimeBlock(rawLine)
+        if not openTag then
+            colored = Syntax.Encode(rawLine)
+        else
+            local parts = {
+                Syntax.Encode(leadingSpace),
+                Wrap(COLORS.PUNCTUATION, openTag),
+                ColorTimeInner(inner),
+                Wrap(COLORS.PUNCTUATION, "}"),
+            }
+            local pos = closePos + 1
+            local len = #rawLine
+            while pos <= len do
+                local wsEnd = rawLine:match("^[ \t]*()", pos)
+                local tokenStart = wsEnd or pos
+                local tokenEnd = rawLine:match("^[^ \t]+()", tokenStart)
+                if not tokenEnd then
+                    parts[#parts + 1] = Syntax.Encode(rawLine:sub(pos))
+                    pos = len + 1
+                    break
+                end
+                local token = rawLine:sub(tokenStart, tokenEnd - 1)
+                local tagColor = MatchAudienceColor(token)
+                if not tagColor then
+                    parts[#parts + 1] = Syntax.Encode(rawLine:sub(pos))
+                    pos = len + 1
+                    break
+                end
+                if tokenStart > pos then
+                    parts[#parts + 1] = Syntax.Encode(rawLine:sub(pos, tokenStart - 1))
+                end
+                parts[#parts + 1] = Wrap(tagColor, token)
+                pos = tokenEnd
+            end
+            colored = table.concat(parts)
+        end
+    end
+
+    if lineColorCacheSize >= MAX_CACHE_ENTRIES then
+        lineColorCache = {}
+        lineColorCacheSize = 0
+    end
+    lineColorCache[rawLine] = colored
+    lineColorCacheSize = lineColorCacheSize + 1
+    return colored
+end
+
+---Renders full raw text with syntax coloring; `exemptLine` (1-based, optional) stays plain text.
+---@param rawText string
+---@param exemptLine integer|nil
+---@return string
+function Syntax.RenderText(rawText, exemptLine)
+    local lines = Syntax.SplitLines(rawText)
+    for index, line in ipairs(lines) do
+        if index == exemptLine then
+            lines[index] = Syntax.Encode(line)
+        else
+            lines[index] = Syntax.ColorLine(line)
+        end
+    end
+    return table.concat(lines, "\n")
+end
+
+---@param param string
+---@return string
+local function NormalizeTimeParam(param)
+    local leadSpaces, core, trailSpaces = param:match("^(%s*)(.-)(%s*)$")
+    if core == "" then
+        return param
+    end
+    if MatchPhaseColor(core) or IsLeadParam(core) then
+        return leadSpaces .. core:lower() .. trailSpaces
+    end
+    return param
+end
+
+---Normalizes a leading `{time:...}` block on a line (lowercase `time:`/`pN`/`lead:`/`l:`, `，` -> `,`).
+---Returns the normalized line and whether any change was made.
+---@param rawLine string
+---@return string normalized, boolean changed
+function Syntax.NormalizeLine(rawLine)
+    if type(rawLine) ~= "string" or rawLine == "" or rawLine:match("^%s*%-%-") then
+        return rawLine or "", false
+    end
+    local leadingSpace, openTag, inner, closePos = MatchLeadingTimeBlock(rawLine)
+    if not openTag then
+        return rawLine, false
+    end
+
+    local parts = {}
+    local pos = 1
+    local len = #inner
+    while pos <= len do
+        local enPos = inner:find(",", pos, true)
+        local zhPos = inner:find(CHINESE_COMMA, pos, true)
+        local sepPos, sepLen
+        if enPos and (not zhPos or enPos < zhPos) then
+            sepPos, sepLen = enPos, 1
+        elseif zhPos then
+            sepPos, sepLen = zhPos, #CHINESE_COMMA
+        end
+        if not sepPos then
+            parts[#parts + 1] = NormalizeTimeParam(inner:sub(pos))
+            break
+        end
+        parts[#parts + 1] = NormalizeTimeParam(inner:sub(pos, sepPos - 1))
+        parts[#parts + 1] = ","
+        pos = sepPos + sepLen
+    end
+
+    local normalized = leadingSpace .. "{time:" .. table.concat(parts) .. "}" .. rawLine:sub(closePos + 1)
+    return normalized, normalized ~= rawLine
+end
+
+---Normalizes `lineIndex` (1-based) in `rawText` and adjusts `rawCaret` (0-based byte offset).
+---@param rawText string
+---@param lineIndex integer
+---@param rawCaret integer
+---@return string nextText, integer nextCaret, boolean changed
+function Syntax.NormalizeLineInText(rawText, lineIndex, rawCaret)
+    local lines = Syntax.SplitLines(rawText)
+    local target = lines[lineIndex]
+    if not target then
+        return rawText, rawCaret, false
+    end
+    local normalized, changed = Syntax.NormalizeLine(target)
+    if not changed then
+        return rawText, rawCaret, false
+    end
+
+    local lineStartByte = 0
+    for i = 1, lineIndex - 1 do
+        lineStartByte = lineStartByte + #lines[i] + 1
+    end
+    local oldLineEndByte = lineStartByte + #target
+    local delta = #normalized - #target
+    local nextCaret = rawCaret
+    if rawCaret > oldLineEndByte then
+        nextCaret = math.max(0, rawCaret + delta)
+    elseif rawCaret > lineStartByte then
+        nextCaret = math.min(rawCaret, lineStartByte + #normalized)
+    end
+
+    lines[lineIndex] = normalized
+    return table.concat(lines, "\n"), nextCaret, true
+end

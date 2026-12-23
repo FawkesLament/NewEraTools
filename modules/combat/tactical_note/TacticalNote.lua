@@ -1,0 +1,280 @@
+-- Tactical Note module: per-encounter note persistence, settings validation, and status/save hooks.
+local _, ns = ...
+local L = ns.L
+
+local DEFAULT_LEAD_TIME = 5
+local LEAD_TIME_MIN = 0
+local LEAD_TIME_MAX = 30
+local DEFAULT_ENCOUNTER_ID = 0
+local DEFAULT_PREVIEW_MAX_LINES = 6
+local DEBOUNCE_SECONDS = 0.3
+
+---@class TacticalNoteEncounterDef
+---@field id integer
+---@field nameKey string
+
+-- Static encounter catalog: general/test placeholder followed by current raid encounters.
+---@type TacticalNoteEncounterDef[]
+local ENCOUNTERS = {
+    { id = DEFAULT_ENCOUNTER_ID, nameKey = "TACTICAL_NOTE_ENCOUNTER_GENERAL" },
+    { id = 3497, nameKey = "THE_LOST_EXPLORERS_TITLE" },
+    { id = 3420, nameKey = "SSZORAK_TITLE" },
+    { id = 3421, nameKey = "TWIN_FANGS_TITLE" },
+    { id = 3429, nameKey = "COILED_ALTAR_TITLE" },
+    { id = 3492, nameKey = "ULATEK_TITLE" },
+}
+
+local ENCOUNTER_BY_ID = {}
+for _, entry in ipairs(ENCOUNTERS) do
+    ENCOUNTER_BY_ID[entry.id] = entry
+end
+
+---@class TacticalNote: Module
+---@field RenderStatusBar fun(summaryText: string, isError: boolean|nil)|nil  Bound by TacticalNoteUI.
+local TacticalNote = ns.Modules.New("TacticalNote", {
+    defaults = {
+        -- Mode 1: large callout alert toggle.
+        enableCallout = true,
+        -- Mode 2: scrolling preview window toggle.
+        enablePreview = false,
+        -- Global default lead time in seconds.
+        defaultLeadTime = DEFAULT_LEAD_TIME,
+        -- Reserved for Phase 3 raid-sync overwrite protection.
+        lockLocalNote = false,
+        -- Reserved for Phase 3 scrolling preview window layout.
+        preview = {
+            maxLines = DEFAULT_PREVIEW_MAX_LINES,
+        },
+        -- Per-encounter raw note text: [encounterID] = rawText.
+        notes = {},
+        -- Remembers the last edited encounter across reloads.
+        lastSelectedEncounterID = DEFAULT_ENCOUNTER_ID,
+    },
+})
+
+TacticalNote.DEFAULT_LEAD_TIME = DEFAULT_LEAD_TIME
+TacticalNote.LEAD_TIME_MIN = LEAD_TIME_MIN
+TacticalNote.LEAD_TIME_MAX = LEAD_TIME_MAX
+TacticalNote.DEFAULT_ENCOUNTER_ID = DEFAULT_ENCOUNTER_ID
+TacticalNote.DEBOUNCE_SECONDS = DEBOUNCE_SECONDS
+
+---@type fun(encounterID: integer, rawText: string)|nil
+local noteSavedHandler = nil
+
+---@param value any
+---@return boolean
+local function IsValidLeadTime(value)
+    return type(value) == "number"
+        and value == value
+        and value ~= math.huge
+        and value ~= -math.huge
+        and value >= LEAD_TIME_MIN
+        and value <= LEAD_TIME_MAX
+end
+
+---Counts lines in a raw note string; empty text has 0 lines.
+---@param text any
+---@return integer
+function TacticalNote.CountLines(text)
+    if type(text) ~= "string" or text == "" then
+        return 0
+    end
+    local lines = 1
+    for _ in string.gmatch(text, "\n") do
+        lines = lines + 1
+    end
+    return lines
+end
+
+---Returns the ordered encounter choices with localized display names.
+---@return { id: integer, name: string }[]
+function TacticalNote:GetEncounters()
+    local list = {}
+    for index, entry in ipairs(ENCOUNTERS) do
+        list[index] = {
+            id = entry.id,
+            name = L[entry.nameKey],
+        }
+    end
+    return list
+end
+
+---@param encounterID any
+---@return boolean
+function TacticalNote:IsKnownEncounter(encounterID)
+    return type(encounterID) == "number" and ENCOUNTER_BY_ID[encounterID] ~= nil
+end
+
+---@param encounterID integer
+---@return string
+function TacticalNote:GetEncounterName(encounterID)
+    local entry = ENCOUNTER_BY_ID[encounterID]
+    if entry then
+        return L[entry.nameKey]
+    end
+    return tostring(encounterID)
+end
+
+---@return integer
+function TacticalNote:GetSelectedEncounterID()
+    local saved = self.db.lastSelectedEncounterID
+    if self:IsKnownEncounter(saved) then
+        return saved
+    end
+    return DEFAULT_ENCOUNTER_ID
+end
+
+---@param encounterID integer
+function TacticalNote:SetSelectedEncounterID(encounterID)
+    assert(self:IsKnownEncounter(encounterID), "Unknown encounterID: " .. tostring(encounterID))
+    self.db.lastSelectedEncounterID = encounterID
+end
+
+---@return boolean
+function TacticalNote:IsCalloutEnabled()
+    return self.db.enableCallout == true
+end
+
+---@param enabled boolean
+function TacticalNote:SetCalloutEnabled(enabled)
+    self.db.enableCallout = enabled == true
+end
+
+---@return boolean
+function TacticalNote:IsPreviewEnabled()
+    return self.db.enablePreview == true
+end
+
+---@param enabled boolean
+function TacticalNote:SetPreviewEnabled(enabled)
+    self.db.enablePreview = enabled == true
+end
+
+---@return number
+function TacticalNote:GetDefaultLeadTime()
+    local value = self.db.defaultLeadTime
+    if IsValidLeadTime(value) then
+        return value
+    end
+    return DEFAULT_LEAD_TIME
+end
+
+---Parses and validates a lead-time input string or number within [0, 30].
+---@param raw any
+---@return number|nil
+function TacticalNote:ParseLeadTime(raw)
+    local value = raw
+    if type(raw) == "string" then
+        local trimmed = raw:match("^%s*(.-)%s*$")
+        if trimmed == "" then
+            return nil
+        end
+        value = tonumber(trimmed)
+    end
+    if not IsValidLeadTime(value) then
+        return nil
+    end
+    return value
+end
+
+---Validates and persists the global default lead time.
+---Returns `true, savedValue` on success, or `false, fallbackValue` on invalid input.
+---@param raw any
+---@return boolean ok, number currentValue
+function TacticalNote:SetDefaultLeadTime(raw)
+    local parsed = self:ParseLeadTime(raw)
+    if parsed == nil then
+        local fallback = self:GetDefaultLeadTime()
+        self.db.defaultLeadTime = fallback
+        return false, fallback
+    end
+    self.db.defaultLeadTime = parsed
+    return true, parsed
+end
+
+---@param value number
+---@return string
+function TacticalNote.FormatLeadTime(value)
+    if value == math.floor(value) then
+        return tostring(math.floor(value))
+    end
+    return tostring(value)
+end
+
+---@param encounterID integer
+---@return string
+function TacticalNote:GetNote(encounterID)
+    local notes = self.db.notes
+    if type(notes) ~= "table" then
+        return ""
+    end
+    local text = notes[encounterID]
+    return type(text) == "string" and text or ""
+end
+
+---Persists raw note text for `encounterID` and triggers the post-save hook.
+---@param encounterID integer
+---@param rawText string|nil
+function TacticalNote:SaveNote(encounterID, rawText)
+    assert(type(encounterID) == "number", "Bad encounterID")
+    local text = type(rawText) == "string" and rawText or ""
+    if type(self.db.notes) ~= "table" then
+        self.db.notes = {}
+    end
+    self.db.notes[encounterID] = text
+    self:OnNoteSaved(encounterID, text)
+end
+
+---Clears and persists the note for `encounterID`.
+---@param encounterID integer
+function TacticalNote:ClearNote(encounterID)
+    self:SaveNote(encounterID, "")
+end
+
+---Formats the default saved status line for a raw note.
+---@param rawText string
+---@return string
+function TacticalNote.FormatSavedStatus(rawText)
+    return string.format(L.TACTICAL_NOTE_STATUS_SAVED, TacticalNote.CountLines(rawText))
+end
+
+---Registers an optional callback invoked after every persisted note save (reserved for Phase 2 parser).
+---@param handler fun(encounterID: integer, rawText: string)|nil
+function TacticalNote:SetNoteSavedHandler(handler)
+    assert(handler == nil or type(handler) == "function", "Bad noteSavedHandler")
+    noteSavedHandler = handler
+end
+
+---Post-save hook for Phase 2 syntax validation; calls the registered handler if present.
+---@param encounterID integer
+---@param rawText string
+function TacticalNote:OnNoteSaved(encounterID, rawText)
+    if noteSavedHandler then
+        noteSavedHandler(encounterID, rawText)
+    end
+end
+
+---Updates the bottom status bar text and error styling (reserved for Phase 2 parser diagnostics).
+---@param summaryText string
+---@param isError boolean|nil
+function TacticalNote:UpdateStatusBar(summaryText, isError)
+    if self.RenderStatusBar then
+        self.RenderStatusBar(summaryText, isError == true)
+    end
+end
+
+function TacticalNote:OnInit()
+    self.db.enableCallout = self.db.enableCallout == true
+    self.db.enablePreview = self.db.enablePreview == true
+    self.db.lockLocalNote = self.db.lockLocalNote == true
+    self.db.defaultLeadTime = self:GetDefaultLeadTime()
+    if type(self.db.preview) ~= "table" then
+        self.db.preview = { maxLines = DEFAULT_PREVIEW_MAX_LINES }
+    elseif type(self.db.preview.maxLines) ~= "number" or self.db.preview.maxLines < 1 then
+        self.db.preview.maxLines = DEFAULT_PREVIEW_MAX_LINES
+    end
+    if type(self.db.notes) ~= "table" then
+        self.db.notes = {}
+    end
+    self.db.lastSelectedEncounterID = self:GetSelectedEncounterID()
+end
