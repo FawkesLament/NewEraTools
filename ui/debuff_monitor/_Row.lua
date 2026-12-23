@@ -408,29 +408,48 @@ end
 ---@param extraMinLevel number|nil
 local function PaintBar(row, appearance, extraMinLevel)
     local color = appearance.barColor or BAR_COLOR
-    pcall(function()
-        row.bar:SetStatusBarTexture(appearance.barTexture or Assets.Textures.WHITE)
-        row.bar:SetStatusBarColor(color.r, color.g, color.b, appearance.barOpacity)
-    end)
+    local bar = row.bar
+    if bar.SetStatusBarTexture then
+        pcall(bar.SetStatusBarTexture, bar, appearance.barTexture or Assets.Textures.WHITE)
+    end
+    if bar.SetStatusBarColor then
+        pcall(bar.SetStatusBarColor, bar, color.r, color.g, color.b, appearance.barOpacity)
+    end
     row.sparkEnabled = appearance.spark == true
     if row.sparkEnabled then
         local coreR, coreG, coreB = SparkCoreColor(color)
-        if row.sparkGlow then
-            pcall(function()
-                row.sparkGlow:SetTexture(Assets.Textures.CASTING_SPARK)
-                row.sparkGlow:SetTexCoord(0.32, 0.68, 0, 1)
-                row.sparkGlow:SetBlendMode("ADD")
-                row.sparkGlow:SetVertexColor(color.r, color.g, color.b, 1)
-                row.sparkGlow:SetAlpha(SPARK_GLOW_ALPHA)
-            end)
+        local sparkGlow = row.sparkGlow
+        if sparkGlow then
+            if sparkGlow.SetTexture then
+                pcall(sparkGlow.SetTexture, sparkGlow, Assets.Textures.CASTING_SPARK)
+            end
+            if sparkGlow.SetTexCoord then
+                pcall(sparkGlow.SetTexCoord, sparkGlow, 0.32, 0.68, 0, 1)
+            end
+            if sparkGlow.SetBlendMode then
+                pcall(sparkGlow.SetBlendMode, sparkGlow, "ADD")
+            end
+            if sparkGlow.SetVertexColor then
+                pcall(sparkGlow.SetVertexColor, sparkGlow, color.r, color.g, color.b, 1)
+            end
+            if sparkGlow.SetAlpha then
+                pcall(sparkGlow.SetAlpha, sparkGlow, SPARK_GLOW_ALPHA)
+            end
         end
-        if row.spark then
-            pcall(function()
-                row.spark:SetTexture(Assets.Textures.WHITE)
-                row.spark:SetBlendMode("ADD")
-                row.spark:SetVertexColor(coreR, coreG, coreB, 1)
-                row.spark:SetAlpha(SPARK_CORE_ALPHA)
-            end)
+        local spark = row.spark
+        if spark then
+            if spark.SetTexture then
+                pcall(spark.SetTexture, spark, Assets.Textures.WHITE)
+            end
+            if spark.SetBlendMode then
+                pcall(spark.SetBlendMode, spark, "ADD")
+            end
+            if spark.SetVertexColor then
+                pcall(spark.SetVertexColor, spark, coreR, coreG, coreB, 1)
+            end
+            if spark.SetAlpha then
+                pcall(spark.SetAlpha, spark, SPARK_CORE_ALPHA)
+            end
         end
         PlaceSpark(row)
     else
@@ -439,33 +458,25 @@ local function PaintBar(row, appearance, extraMinLevel)
     RaiseTextLayer(row, extraMinLevel)
 end
 
----@param appearance DebuffMonitorAppearance
----@return { r: number, g: number, b: number, a: number }
-local function PanelBackground(appearance)
-    return {
-        r = ROW_BG.r,
-        g = ROW_BG.g,
-        b = ROW_BG.b,
-        a = appearance.backgroundOpacity,
-    }
-end
-
 ---@param texture Texture|nil
 ---@param appearance DebuffMonitorAppearance
 local function PaintPanel(texture, appearance)
     if not texture or not texture.SetColorTexture then
         return
     end
-    texture:SetColorTexture(Widgets.UnpackColor(PanelBackground(appearance)))
+    texture:SetColorTexture(ROW_BG.r, ROW_BG.g, ROW_BG.b, appearance.backgroundOpacity)
 end
 
 ---@param row DebuffMonitorRow
 ---@param ratio number
 local function SetMockBar(row, ratio)
-    pcall(function()
-        row.bar:SetMinMaxValues(0, 1)
-        row.bar:SetValue(ratio)
-    end)
+    local bar = row.bar
+    if bar.SetMinMaxValues then
+        pcall(bar.SetMinMaxValues, bar, 0, 1)
+    end
+    if bar.SetValue then
+        pcall(bar.SetValue, bar, ratio)
+    end
     PlaceSpark(row)
 end
 

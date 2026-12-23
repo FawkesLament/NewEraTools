@@ -243,15 +243,15 @@ end
 local function DisableAuraContainer(row, config, clearBinding)
     local container = row.container
     if container then
-        pcall(function()
-            if container.SetAuraSlotEnabled then
-                container:SetAuraSlotEnabled(config.slotKey, false)
-            end
-            if container.SetEnabled then
-                container:SetEnabled(false)
-            end
-            container:Hide()
-        end)
+        if container.SetAuraSlotEnabled then
+            pcall(container.SetAuraSlotEnabled, container, config.slotKey, false)
+        end
+        if container.SetEnabled then
+            pcall(container.SetEnabled, container, false)
+        end
+        if container.Hide then
+            pcall(container.Hide, container)
+        end
     end
     if clearBinding ~= false then
         row.boundUnit = nil
@@ -272,9 +272,9 @@ local function BindAuraUnit(row, unit, config, enable, relayout)
         return
     end
     if row.boundUnit ~= unit then
-        pcall(function()
-            container:SetUnit(unit)
-        end)
+        if container.SetUnit then
+            pcall(container.SetUnit, container, unit)
+        end
         row.boundUnit = unit
     end
     if enable == false then
@@ -285,13 +285,15 @@ local function BindAuraUnit(row, unit, config, enable, relayout)
         Row.ShowLiveStack(row)
         return
     end
-    pcall(function()
-        if container.SetAuraSlotEnabled then
-            container:SetAuraSlotEnabled(config.slotKey, true)
-        end
-        container:SetEnabled(true)
-        container:Show()
-    end)
+    if container.SetAuraSlotEnabled then
+        pcall(container.SetAuraSlotEnabled, container, config.slotKey, true)
+    end
+    if container.SetEnabled then
+        pcall(container.SetEnabled, container, true)
+    end
+    if container.Show then
+        pcall(container.Show, container)
+    end
     Row.RaiseTextLayer(row, GetMinTextLevel(row))
     Row.ShowLiveStack(row)
 end

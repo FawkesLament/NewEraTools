@@ -3,6 +3,7 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("TwinFangs")
 local L = ns.L
 local Combat = ns.Api.Combat
+local Timer = ns.Api.Timer
 
 local TwinFangs = ns.Modules.Get("TwinFangs")
 local Schema = Internals.Schema
@@ -24,6 +25,7 @@ local layoutRegistered = false
 local layoutEditing = false
 local slashPreviewing = false
 local rosterListening = false
+local rosterUpdatePending = false
 local zoneListening = false
 local ApplyPreview, ShowRoot, ClearBoundRoster
 
@@ -161,16 +163,30 @@ local function FlushPendingAuras()
     end
 end
 
+local function RunPendingRosterUpdate()
+    rosterUpdatePending = false
+    if helper:IsActive() and not layoutEditing and not slashPreviewing then
+        VenomRosterUI.Update()
+    end
+end
+
+local function ScheduleRosterUpdate()
+    if rosterUpdatePending then
+        return
+    end
+    if not helper:IsActive() or layoutEditing or slashPreviewing then
+        return
+    end
+    rosterUpdatePending = true
+    Timer.After(0, RunPendingRosterUpdate)
+end
+
 local function ListenForLiveRoster()
     if rosterListening then
         return
     end
     rosterListening = true
-    ns.Api.Group.OnRosterChanged(function()
-        if helper:IsActive() and not layoutEditing and not slashPreviewing then
-            VenomRosterUI.Update()
-        end
-    end)
+    ns.Api.Group.OnRosterChanged(ScheduleRosterUpdate)
     Combat.OnLeave(FlushPendingAuras)
 end
 
