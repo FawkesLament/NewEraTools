@@ -33,11 +33,17 @@ local AURA_BUTTON_DEFAULT_REGIONS = {
     "Symbol",
 }
 
+---@class PooledAuraContainerEntry
+---@field host Frame
+---@field container Frame
+---@field unit string
+
 ---@class RaidFrameHighlightAuraUnitEntry
 ---@field rule RaidFrameHighlightAuraRule
 ---@field unit string
 ---@field host Frame
 ---@field container Frame
+---@field pooledEntry PooledAuraContainerEntry
 ---@field auraButton Frame|nil
 ---@field handle FrameHighlightHandle|nil
 ---@field anchorFrame Frame|nil
@@ -60,8 +66,11 @@ local auraRules = {}
 ---@type table<Frame, table<RaidFrameHighlightAuraUnitEntry, boolean>>
 local auraHandlesByFrame = setmetatable({}, { __mode = "k" })
 -- Deferred container disables queued when UnbindAuraRule runs during combat lockdown.
----@type { container: Frame, slotKey: string }[]
+---@type { container: Frame, slotKey: string, pooledEntry: PooledAuraContainerEntry|nil }[]
 local pendingContainerCleanups = {}
+-- Reusable host + AuraContainer pool indexed by unit so rebinding never leaks frames.
+---@type table<string, PooledAuraContainerEntry[]>
+local containerPoolByUnit = {}
 
 local AuraRuleManager = {}
 
@@ -202,6 +211,61 @@ local function DisableAuraContainer(container, slotKey)
     end)
 end
 
+---@param entry PooledAuraContainerEntry|nil
+local function ReturnPooledContainer(entry)
+    if not entry then
+        return
+    end
+    local pool = containerPoolByUnit[entry.unit]
+    if not pool then
+        pool = {}
+        containerPoolByUnit[entry.unit] = pool
+    end
+    pool[#pool + 1] = entry
+end
+
+---@param unit string
+---@return PooledAuraContainerEntry|nil
+local function AcquirePooledContainer(unit)
+    local pool = containerPoolByUnit[unit]
+    if pool and #pool > 0 then
+        local entry = pool[#pool]
+        pool[#pool] = nil
+        return entry
+    end
+    local host = CreateFrame("Frame", nil, UIParent)
+    if not host then
+        return nil
+    end
+    if host.EnableMouse then
+        host:EnableMouse(false)
+    end
+    if host.SetSize then
+        host:SetSize(1, 1)
+    end
+    if host.SetPoint and UIParent then
+        host:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+    end
+
+    local ok, container = pcall(CreateFrame, "AuraContainer", nil, host, AURA_CONTAINER_TEMPLATE)
+    if not ok or not container then
+        SetFrameShown(host, false)
+        return nil
+    end
+    if container.EnableMouse then
+        pcall(container.EnableMouse, container, false)
+    end
+    if container.SetAllPoints then
+        pcall(container.SetAllPoints, container, host)
+    end
+
+    return {
+        host = host,
+        container = container,
+        unit = unit,
+    }
+end
+
 local function DrainPendingContainerCleanups()
     if IsCombatLockedDown() or #pendingContainerCleanups == 0 then
         return
@@ -209,7 +273,9 @@ local function DrainPendingContainerCleanups()
     local items = pendingContainerCleanups
     pendingContainerCleanups = {}
     for i = 1, #items do
-        DisableAuraContainer(items[i].container, items[i].slotKey)
+        local item = items[i]
+        DisableAuraContainer(item.container, item.slotKey)
+        ReturnPooledContainer(item.pooledEntry)
     end
 end
 
@@ -512,85 +578,68 @@ function AuraRuleManager.BindAuraRule(ruleKey, slotConfig, options)
 
     for i = 1, #unitList do
         local unit = unitList[i]
-        local host = CreateFrame("Frame", nil, UIParent)
-        if host then
-            if host.EnableMouse then
-                host:EnableMouse(false)
-            end
-            if host.SetSize then
-                host:SetSize(1, 1)
-            end
-            if host.SetPoint and UIParent then
-                host:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
-            end
+        local pooledEntry = AcquirePooledContainer(unit)
+        if pooledEntry then
+            local host = pooledEntry.host
+            local container = pooledEntry.container
 
-            local ok, container = pcall(CreateFrame, "AuraContainer", nil, host, AURA_CONTAINER_TEMPLATE)
-            if ok and container then
-                if container.EnableMouse then
-                    pcall(container.EnableMouse, container, false)
-                end
-                if container.SetAllPoints then
-                    pcall(container.SetAllPoints, container, host)
-                end
+            ---@type RaidFrameHighlightAuraUnitEntry
+            local unitEntry = {
+                rule = rule,
+                unit = unit,
+                host = host,
+                container = container,
+                pooledEntry = pooledEntry,
+                auraButton = nil,
+                handle = nil,
+                anchorFrame = nil,
+                released = false,
+            }
+            rule.units[unit] = unitEntry
 
-                ---@type RaidFrameHighlightAuraUnitEntry
-                local unitEntry = {
-                    rule = rule,
-                    unit = unit,
-                    host = host,
-                    container = container,
-                    auraButton = nil,
-                    handle = nil,
-                    anchorFrame = nil,
-                    released = false,
-                }
-                rule.units[unit] = unitEntry
+            local unitSlotConfig = BuildUnitSlotConfig(slotConfig, filterString, function(auraButton)
+                AttachToAuraButton(rule, unitEntry, auraButton)
+            end)
 
-                local unitSlotConfig = BuildUnitSlotConfig(slotConfig, filterString, function(auraButton)
+            local auraButton = nil
+            local configured = pcall(function()
+                auraButton = container:AddAuraSlot(ruleKey, filterString, unitSlotConfig)
+            end)
+
+            if configured then
+                if auraButton and not unitEntry.handle then
                     AttachToAuraButton(rule, unitEntry, auraButton)
-                end)
-
-                local auraButton = nil
-                local configured = pcall(function()
-                    auraButton = container:AddAuraSlot(ruleKey, filterString, unitSlotConfig)
-                end)
-
-                if configured then
-                    if auraButton and not unitEntry.handle then
-                        AttachToAuraButton(rule, unitEntry, auraButton)
-                    end
-                    pcall(function()
-                        if container.SetUnit then
-                            container:SetUnit(unit)
-                        end
-                        if container.SetAuraSlotEnabled then
-                            container:SetAuraSlotEnabled(ruleKey, true)
-                        end
-                        if container.SetEnabled then
-                            container:SetEnabled(true)
-                        end
-                        if container.Show then
-                            container:Show()
-                        end
-                        if container.UpdateAllAuras then
-                            container:UpdateAllAuras()
-                        end
-                    end)
-                    SyncAuraUnitActivation(rule, unitEntry, inRaid)
-                    createdCount = createdCount + 1
-                else
-                    rule.units[unit] = nil
-                    unitEntry.released = true
-                    if unitEntry.handle then
-                        UntrackAuraEntryAnchor(unitEntry)
-                        unitEntry.handle:Release()
-                        unitEntry.handle = nil
-                    end
-                    DisableAuraContainer(container, ruleKey)
-                    SetFrameShown(host, false)
                 end
+                pcall(function()
+                    if container.SetUnit then
+                        container:SetUnit(unit)
+                    end
+                    if container.SetAuraSlotEnabled then
+                        container:SetAuraSlotEnabled(ruleKey, true)
+                    end
+                    if container.SetEnabled then
+                        container:SetEnabled(true)
+                    end
+                    if container.Show then
+                        container:Show()
+                    end
+                    if container.UpdateAllAuras then
+                        container:UpdateAllAuras()
+                    end
+                end)
+                SyncAuraUnitActivation(rule, unitEntry, inRaid)
+                createdCount = createdCount + 1
             else
+                rule.units[unit] = nil
+                unitEntry.released = true
+                if unitEntry.handle then
+                    UntrackAuraEntryAnchor(unitEntry)
+                    unitEntry.handle:Release()
+                    unitEntry.handle = nil
+                end
+                DisableAuraContainer(container, ruleKey)
                 SetFrameShown(host, false)
+                ReturnPooledContainer(pooledEntry)
             end
         end
     end
@@ -629,9 +678,11 @@ function AuraRuleManager.UnbindAuraRule(ruleKey)
                 pendingContainerCleanups[#pendingContainerCleanups + 1] = {
                     container = unitEntry.container,
                     slotKey = ruleKey,
+                    pooledEntry = unitEntry.pooledEntry,
                 }
             else
                 DisableAuraContainer(unitEntry.container, ruleKey)
+                ReturnPooledContainer(unitEntry.pooledEntry)
             end
         end
     end

@@ -338,6 +338,7 @@ describe("RaidFrameHighlight", function()
             LGF.framesByUnit.raid1 = frameB
             LGF.framesByUnit.raid2 = frameA
             LGF.Fire("FRAME_UNIT_UPDATE", frameA, "raid2", "raid1")
+            ns.Api.Timer.Advance(0)
 
             assert.same({ r = 0, g = 1, b = 1 }, Renderer.active[frameA].color)
             assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameB].color)
@@ -351,6 +352,7 @@ describe("RaidFrameHighlight", function()
             LGF.framesByUnit.raid1 = nil
             LGF.framesByUnit.player = nil
             LGF.Fire("FRAME_UNIT_REMOVED", frameA, "raid1")
+            ns.Api.Timer.Advance(0)
 
             assert.is_nil(Renderer.active[frameA])
             assert.equals(1, RaidHighlight.GetActiveCount())
@@ -358,6 +360,7 @@ describe("RaidFrameHighlight", function()
             -- New frame appears for raid1.
             LGF.framesByUnit.raid1 = frameC
             LGF.Fire("FRAME_UNIT_ADDED", frameC, "raid1")
+            ns.Api.Timer.Advance(0)
 
             assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameC].color)
         end)
@@ -369,8 +372,30 @@ describe("RaidFrameHighlight", function()
 
             local targetFrame = {}
             LGF.Fire("FRAME_UNIT_UPDATE", targetFrame, "target", nil)
+            ns.Api.Timer.Advance(0)
 
             assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameA].color)
+        end)
+
+        it("serves cached raid frames without calling LibGetFrame repeatedly and ignores raw callback frames", function()
+            RaidHighlight.HighlightUnit("raid1", "MARK", { 1, 0.84, 0 })
+            local callsBefore = LGF.getUnitFrameCalls
+            assert.equals(frameA, RaidHighlight.GetUnitFrame("raid1"))
+            assert.equals(callsBefore, LGF.getUnitFrameCalls)
+
+            -- Multiple FRAME_UNIT_* events in the same frame coalesce into one deferred batch.
+            -- Raw callback frames (e.g. ignored secondary buttons) only invalidate cache and never override LGF priority.
+            local secondaryButton = MakeUnitFrame(true)
+            LGF.framesByUnit.raid1 = frameC
+            LGF.Fire("FRAME_UNIT_ADDED", secondaryButton, "raid1")
+            LGF.Fire("FRAME_UNIT_UPDATE", frameB, "raid2", "raid3")
+            assert.equals(1, #ns.Api.Timer.pending)
+
+            ns.Api.Timer.Advance(0)
+            local callsAfterFlush = LGF.getUnitFrameCalls
+            assert.equals(frameC, RaidHighlight.GetUnitFrame("raid1"))
+            assert.equals(callsAfterFlush, LGF.getUnitFrameCalls)
+            assert.same({ r = 1, g = 0.84, b = 0 }, Renderer.active[frameC].color)
         end)
     end)
 
@@ -805,16 +830,17 @@ describe("RaidFrameHighlight", function()
             assert.equals(20, raid1Handle.style.frameLevelOffset)
             assert.same({ r = 0, g = 1, b = 1 }, raid1Handle.style.color)
 
-            -- Rebinding with includeParty = false replaces old rule cleanly and creates only 40 containers.
+            -- Rebinding with includeParty = false reuses the 40 pooled raid containers without creating new frames.
             createdContainers = {}
             containersByUnit = {}
             assert.is_true(RaidHighlight.BindAuraRule("RULE_ALL", { filter = "HARMFUL" }, {
                 includeParty = false,
             }))
-            assert.equals(40, #createdContainers)
+            assert.equals(0, #createdContainers)
             assert.equals(40, CountActiveHandles())
             assert.is_nil(containersByUnit.player)
             assert.is_true(containersByUnit.raid1 ~= nil)
+            assert.equals(raid1Container, containersByUnit.raid1)
         end)
 
         it("cleans auraButton default visuals, wraps user initializeFrame, and supports lazy creation", function()
@@ -877,9 +903,12 @@ describe("RaidFrameHighlight", function()
             assert.is_false(playerContainer.parent.shown)
             assert.is_nil(playerHandle:GetAnchor())
 
-            -- Switch to solo/party mode -> raid1 detaches & hides, player activates & anchors to frameA.
+            -- Switch to solo/party mode -> coalesced roster sync detaches & hides raid1, activates player.
             ns.Api.Group.inRaid = false
             ns.Api.Group.FireRosterChanged()
+            ns.Api.Group.FireRosterChanged()
+            assert.equals(1, #ns.Api.Timer.pending)
+            ns.Api.Timer.Advance(0)
 
             assert.is_false(raid1Container.parent.shown)
             assert.is_nil(raid1Handle:GetAnchor())
@@ -889,6 +918,7 @@ describe("RaidFrameHighlight", function()
             -- Switch back to raid mode via PLAYER_ENTERING_WORLD -> raid1 re-anchors, player detaches.
             ns.Api.Group.inRaid = true
             ns.Api.Instance.FireEnteringWorld()
+            ns.Api.Timer.Advance(0)
 
             assert.is_true(raid1Container.parent.shown)
             assert.equals(frameA, raid1Handle:GetAnchor())
@@ -910,29 +940,34 @@ describe("RaidFrameHighlight", function()
             LGF.framesByUnit.raid1 = frameB
             LGF.framesByUnit.raid2 = frameA
             LGF.Fire("FRAME_UNIT_UPDATE", frameA, "raid2", "raid1")
+            ns.Api.Timer.Advance(0)
 
             assert.equals(frameB, raid1Handle:GetAnchor())
             assert.equals(frameA, raid2Handle:GetAnchor())
 
             -- Non-raid frame update for target does not disturb raid anchors.
             LGF.Fire("FRAME_UNIT_UPDATE", {}, "target", nil)
+            ns.Api.Timer.Advance(0)
             assert.equals(frameB, raid1Handle:GetAnchor())
             assert.equals(frameA, raid2Handle:GetAnchor())
 
-            -- Remove frameB without replacement -> raid1 detaches immediately.
+            -- Remove frameB without replacement -> raid1 detaches immediately on batch flush.
             LGF.framesByUnit.raid1 = nil
             LGF.Fire("FRAME_UNIT_REMOVED", frameB, "raid1")
+            ns.Api.Timer.Advance(0)
             assert.is_nil(raid1Handle:GetAnchor())
 
             -- New frameC appears for raid1 -> raid1 re-anchors seamlessly.
             LGF.framesByUnit.raid1 = frameC
             LGF.Fire("FRAME_UNIT_ADDED", frameC, "raid1")
+            ns.Api.Timer.Advance(0)
             assert.equals(frameC, raid1Handle:GetAnchor())
             assert.is_nil(next(frameC))
 
             -- Remove frameC while a replacement frameB is already registered -> migrates immediately.
             LGF.framesByUnit.raid1 = frameB
             LGF.Fire("FRAME_UNIT_REMOVED", frameC, "raid1")
+            ns.Api.Timer.Advance(0)
             assert.equals(frameB, raid1Handle:GetAnchor())
         end)
 
@@ -991,11 +1026,15 @@ describe("RaidFrameHighlight", function()
             assert.is_false(raid1Container.parent.shown)
             assert.is_true(raid1Container.enabled)
 
-            -- Leaving combat drains deferred container disable.
+            -- Leaving combat drains deferred container disable and returns containers to the pool.
             ns.Api.Combat.FireLeave()
             assert.is_false(raid1Container.enabled)
             assert.is_false(raid1Container.slotEnabled.COMBAT_RULE)
             assert.is_false(raid1Container.shown)
+
+            createdContainers = {}
+            assert.is_true(RaidHighlight.BindAuraRule("COMBAT_RULE_REBOUND", { filter = "HARMFUL" }))
+            assert.equals(0, #createdContainers)
 
             -- Imperative highlight remains intact.
             assert.equals(1, RaidHighlight.GetActiveCount())

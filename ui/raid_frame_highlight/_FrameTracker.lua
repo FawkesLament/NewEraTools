@@ -6,6 +6,7 @@ local Group = ns.Api.Group
 local Instance = ns.Api.Instance
 local Timer = ns.Api.Timer
 local Unit = ns.Api.Unit
+local Util = ns.Util
 local L = ns.L
 local FrameHighlight = ns.FrameHighlight
 
@@ -67,6 +68,11 @@ local guidToFrame = {}
 -- Weak-keyed reverse map; never writes custom fields onto host frames.
 ---@type table<Frame, string>
 local frameToGuid = setmetatable({}, { __mode = "k" })
+-- Incremental unit -> frame cache maintained by LibGetFrame callbacks; weak values avoid pinning frames.
+---@type table<string, Frame>
+local unitFrameCache = setmetatable({}, { __mode = "v" })
+---@type table<Frame, string>
+local frameToCachedUnit = setmetatable({}, { __mode = "k" })
 
 local nextSeq = 0
 local baseStyle = nil
@@ -75,6 +81,7 @@ local initialized = false
 local lgfRegistered = false
 local warmedUp = false
 local reconcilePending = false
+local frameBatchPending = false
 local previewing = false
 ---@type any
 local previewOwner = nil
@@ -83,6 +90,18 @@ local previewStateListener = nil
 ---@type (fun(isPreviewing: boolean))[]
 local previewStateListeners = {}
 local callbackOwner = {}
+
+-- Reusable scratch tables for roster reconciliation and deferred FRAME_UNIT_* batching.
+---@type table<string, string>
+local rosterGuidMapScratch = {}
+---@type string[]
+local staleGuidsScratch = {}
+---@type table<string, boolean>
+local dirtyAddedUnits = {}
+---@type table<Frame, { unit: string|nil, oldUnit: string|nil }>
+local dirtyUpdatedFrames = {}
+---@type table<Frame, string|false>
+local dirtyRemovedFrames = {}
 
 -- Internal subscriber lists for decoupled listeners within ui/raid_frame_highlight/.
 ---@type (fun(unit: string|nil))[]
@@ -282,13 +301,55 @@ local function GetWinningEntry(guid)
     return best
 end
 
+---@param unit string
+---@param frame Frame
+local function SetCachedUnitFrame(unit, frame)
+    local previousUnit = frameToCachedUnit[frame]
+    if previousUnit and previousUnit ~= unit and unitFrameCache[previousUnit] == frame then
+        unitFrameCache[previousUnit] = nil
+    end
+    local previousFrame = unitFrameCache[unit]
+    if previousFrame and previousFrame ~= frame and frameToCachedUnit[previousFrame] == unit then
+        frameToCachedUnit[previousFrame] = nil
+    end
+    unitFrameCache[unit] = frame
+    frameToCachedUnit[frame] = unit
+end
+
+---@param frame Frame|nil
+---@param unit string|nil
+local function ClearCachedFrame(frame, unit)
+    if frame then
+        local cachedUnit = frameToCachedUnit[frame]
+        if cachedUnit then
+            frameToCachedUnit[frame] = nil
+            if unitFrameCache[cachedUnit] == frame then
+                unitFrameCache[cachedUnit] = nil
+            end
+        end
+    end
+    if unit and (not frame or unitFrameCache[unit] == frame) then
+        local previousFrame = unitFrameCache[unit]
+        unitFrameCache[unit] = nil
+        if previousFrame and frameToCachedUnit[previousFrame] == unit then
+            frameToCachedUnit[previousFrame] = nil
+        end
+    end
+end
+
+local function ClearUnitFrameCache()
+    Util.Wipe(unitFrameCache)
+    Util.Wipe(frameToCachedUnit)
+end
+
 ---@return table<string, string>
 local function BuildRosterGuidMap()
-    local map = {}
+    local map = rosterGuidMapScratch
+    Util.Wipe(map)
     if Group.IsInRaid() then
         local count = Group.GetNumMembers()
         for index = 1, count do
-            local unit = "raid" .. index
+            local unit = RAID_UNITS[index] or ("raid" .. index)
             local guid = Unit.GetGUID(unit)
             if guid then
                 map[guid] = unit
@@ -304,7 +365,7 @@ local function BuildRosterGuidMap()
             map[playerGuid] = "player"
         end
         for index = 1, 4 do
-            local unit = "party" .. index
+            local unit = PARTY_UNITS[index + 1]
             local guid = Unit.GetGUID(unit)
             if guid then
                 map[guid] = unit
@@ -341,7 +402,8 @@ end
 ---@param guid string
 ---@param unit string|nil
 ---@param excludedFrame Frame|nil
-local function SyncGuid(guid, unit, excludedFrame)
+---@param rosterMap table<string, string>|nil
+local function SyncGuid(guid, unit, excludedFrame, rosterMap)
     local winner = GetWinningEntry(guid)
     if not winner then
         RemoveGuid(guid)
@@ -356,8 +418,8 @@ local function SyncGuid(guid, unit, excludedFrame)
         end
     end
     if not newFrame then
-        local rosterMap = BuildRosterGuidMap()
-        local rosterUnit = rosterMap[guid]
+        local map = rosterMap or BuildRosterGuidMap()
+        local rosterUnit = map[guid]
         if rosterUnit and rosterUnit ~= unit then
             newFrame = FrameTracker.GetUnitFrame(rosterUnit)
             if excludedFrame and newFrame == excludedFrame then
@@ -389,31 +451,38 @@ end
 
 local function ReconcileRoster()
     reconcilePending = false
+    NotifyListeners(rosterSyncListeners)
     if next(activeByGuid) == nil then
         return
     end
     local rosterMap = BuildRosterGuidMap()
-    local staleGuids = {}
+    local staleCount = 0
     for guid in pairs(activeByGuid) do
         if not rosterMap[guid] then
-            staleGuids[#staleGuids + 1] = guid
+            staleCount = staleCount + 1
+            staleGuidsScratch[staleCount] = guid
         end
     end
-    for i = 1, #staleGuids do
-        RemoveGuid(staleGuids[i])
+    for i = 1, staleCount do
+        local staleGuid = staleGuidsScratch[i]
+        staleGuidsScratch[i] = nil
+        RemoveGuid(staleGuid)
     end
     for guid in pairs(activeByGuid) do
         local unit = rosterMap[guid]
         local newFrame = unit and FrameTracker.GetUnitFrame(unit) or nil
         local oldFrame = guidToFrame[guid]
         if newFrame ~= oldFrame then
-            SyncGuid(guid, unit)
+            SyncGuid(guid, unit, nil, rosterMap)
         end
     end
 end
 
 local function ScheduleRosterReconcile()
-    if reconcilePending or next(activeByGuid) == nil then
+    if reconcilePending then
+        return
+    end
+    if next(activeByGuid) == nil and #rosterSyncListeners == 0 then
         return
     end
     reconcilePending = true
@@ -424,12 +493,11 @@ local function OnRosterChanged()
     if previewing and not Group.IsInRaid() then
         FrameTracker.StopPreview()
     end
-    NotifyListeners(rosterSyncListeners)
     ScheduleRosterReconcile()
 end
 
 local function OnEnteringWorld()
-    NotifyListeners(rosterSyncListeners)
+    ClearUnitFrameCache()
     ScheduleRosterReconcile()
 end
 
@@ -443,25 +511,24 @@ local function OnCombatLeave()
     NotifyListeners(combatLeaveListeners)
 end
 
----@param _ string
----@param _frame Frame
 ---@param unit string|nil
-local function OnFrameUnitAdded(_, _frame, unit)
+---@param rosterMap table<string, string>|nil
+local function ProcessFrameUnitAdded(unit, rosterMap)
     NotifyListeners(frameUnitAddedListeners, unit)
     if next(activeByGuid) == nil or not unit then
         return
     end
     local newGuid = Unit.GetGUID(unit)
     if newGuid and activeByGuid[newGuid] then
-        SyncGuid(newGuid, unit)
+        SyncGuid(newGuid, unit, nil, rosterMap)
     end
 end
 
----@param _ string
 ---@param frame Frame
 ---@param unit string|nil
 ---@param oldUnit string|nil
-local function OnFrameUnitUpdate(_, frame, unit, oldUnit)
+---@param rosterMap table<string, string>|nil
+local function ProcessFrameUnitUpdate(frame, unit, oldUnit, rosterMap)
     NotifyListeners(frameUnitUpdateListeners, frame, unit, oldUnit)
 
     local oldGuid = frame and frameToGuid[frame] or nil
@@ -477,19 +544,19 @@ local function OnFrameUnitUpdate(_, frame, unit, oldUnit)
         end
         FrameHighlight.Clear(frame)
         if activeByGuid[oldGuid] then
-            SyncGuid(oldGuid, nil)
+            SyncGuid(oldGuid, nil, nil, rosterMap)
         end
     end
 
     if newGuid and activeByGuid[newGuid] then
-        SyncGuid(newGuid, unit)
+        SyncGuid(newGuid, unit, nil, rosterMap)
     end
 end
 
----@param _ string
 ---@param frame Frame
 ---@param unit string|nil
-local function OnFrameUnitRemoved(_, frame, unit)
+---@param rosterMap table<string, string>|nil
+local function ProcessFrameUnitRemoved(frame, unit, rosterMap)
     NotifyListeners(frameUnitRemovedListeners, frame, unit)
 
     local oldGuid = frame and frameToGuid[frame] or nil
@@ -500,7 +567,7 @@ local function OnFrameUnitRemoved(_, frame, unit)
         end
         FrameHighlight.Clear(frame)
         if activeByGuid[oldGuid] then
-            SyncGuid(oldGuid, nil, frame)
+            SyncGuid(oldGuid, nil, frame, rosterMap)
         end
         return
     end
@@ -508,8 +575,88 @@ local function OnFrameUnitRemoved(_, frame, unit)
     if unit and next(activeByGuid) ~= nil then
         local unitGuid = Unit.GetGUID(unit)
         if unitGuid and activeByGuid[unitGuid] then
-            SyncGuid(unitGuid, unit, frame)
+            SyncGuid(unitGuid, unit, frame, rosterMap)
         end
+    end
+end
+
+local function FlushFrameBatch()
+    frameBatchPending = false
+    local rosterMap = nil
+    if next(activeByGuid) ~= nil then
+        rosterMap = BuildRosterGuidMap()
+    end
+
+    for frame, unitOrFalse in pairs(dirtyRemovedFrames) do
+        dirtyRemovedFrames[frame] = nil
+        local unit = unitOrFalse ~= false and unitOrFalse or nil
+        ProcessFrameUnitRemoved(frame, unit, rosterMap)
+    end
+
+    for frame, rec in pairs(dirtyUpdatedFrames) do
+        dirtyUpdatedFrames[frame] = nil
+        ProcessFrameUnitUpdate(frame, rec.unit, rec.oldUnit, rosterMap)
+    end
+
+    for unit in pairs(dirtyAddedUnits) do
+        dirtyAddedUnits[unit] = nil
+        ProcessFrameUnitAdded(unit, rosterMap)
+    end
+end
+
+local function ScheduleFrameBatch()
+    if frameBatchPending then
+        return
+    end
+    frameBatchPending = true
+    Timer.After(0, FlushFrameBatch)
+end
+
+---@param _ string
+---@param frame Frame
+---@param unit string|nil
+local function OnFrameUnitAdded(_, frame, unit)
+    -- Invalidate only; FRAME_UNIT_* skips LibGetFrame's priority, ignoreFrames, and Cell/ElvUI rules.
+    ClearCachedFrame(frame, unit)
+    if frame then
+        dirtyRemovedFrames[frame] = nil
+    end
+    if unit then
+        dirtyAddedUnits[unit] = true
+        ScheduleFrameBatch()
+    end
+end
+
+---@param _ string
+---@param frame Frame
+---@param unit string|nil
+---@param oldUnit string|nil
+local function OnFrameUnitUpdate(_, frame, unit, oldUnit)
+    ClearCachedFrame(frame, oldUnit)
+    if unit and unit ~= oldUnit then
+        ClearCachedFrame(nil, unit)
+    end
+    if frame then
+        dirtyRemovedFrames[frame] = nil
+        local existing = dirtyUpdatedFrames[frame]
+        if existing then
+            existing.unit = unit
+        else
+            dirtyUpdatedFrames[frame] = { unit = unit, oldUnit = oldUnit }
+        end
+        ScheduleFrameBatch()
+    end
+end
+
+---@param _ string
+---@param frame Frame
+---@param unit string|nil
+local function OnFrameUnitRemoved(_, frame, unit)
+    ClearCachedFrame(frame, unit)
+    if frame then
+        dirtyUpdatedFrames[frame] = nil
+        dirtyRemovedFrames[frame] = unit or false
+        ScheduleFrameBatch()
     end
 end
 
@@ -560,18 +707,29 @@ function FrameTracker.WarmUp()
     end
 end
 
----Returns the visible raid/party frame matching `unit` via LibGetFrame-1.0, or nil if unavailable.
+---Returns the visible raid/party frame matching `unit` via the incremental cache or LibGetFrame-1.0.
 ---@param unit string|nil
 ---@return Frame|nil
 function FrameTracker.GetUnitFrame(unit)
     if type(unit) ~= "string" or unit == "" then
         return nil
     end
+    local cached = unitFrameCache[unit]
+    if cached then
+        if not cached.IsVisible or cached:IsVisible() then
+            return cached
+        end
+        ClearCachedFrame(cached, unit)
+    end
     local lgf = GetLibGetFrame()
     if not lgf or type(lgf.GetUnitFrame) ~= "function" then
         return nil
     end
-    return lgf.GetUnitFrame(unit, LGF_OPTIONS)
+    local frame = lgf.GetUnitFrame(unit, LGF_OPTIONS)
+    if frame then
+        SetCachedUnitFrame(unit, frame)
+    end
+    return frame
 end
 
 ---Highlights `unit` under source `key` with optional color/priority/styleOverride options.
