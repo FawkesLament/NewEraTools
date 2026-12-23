@@ -617,7 +617,10 @@ end
 ---@param unit string|nil
 local function OnFrameUnitAdded(_, frame, unit)
     -- Invalidate only; FRAME_UNIT_* skips LibGetFrame's priority, ignoreFrames, and Cell/ElvUI rules.
-    ClearCachedFrame(frame, unit)
+    ClearCachedFrame(frame, nil)
+    if unit then
+        ClearCachedFrame(nil, unit)
+    end
     if frame then
         dirtyRemovedFrames[frame] = nil
     end

@@ -434,7 +434,7 @@ describe("BossAlert UI raid frame highlight", function()
 
         local activeCount = Manager.GetActiveCount()
         assert.is_true(activeCount >= 3 and activeCount <= 5)
-        assert.equals(ns.L.BOSS_ALERT_RAID_FRAME_HIGHLIGHT_STOP_PREVIEW, previewBtn:GetText())
+        assert.equals(ns.L.COMMON_END_PREVIEW, previewBtn:GetText())
         assert.is_nil(Renderer.active[units[7].frame])
         assert.is_nil(Renderer.active[units[8].frame])
 
