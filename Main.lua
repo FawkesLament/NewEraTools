@@ -12,7 +12,6 @@ ns.Api.Client.OnAddonLoaded(function()
         if bossAlert.SetRaidFrameHighlightHandler then
             bossAlert:SetRaidFrameHighlightHandler(ns.RaidFrameHighlight.CreateSettingsHandler())
         end
-        ns.RaidFrameHighlight.WarmUp()
         ns.RaidFrameHighlight.RefreshAllStyles()
     end
 
