@@ -47,6 +47,7 @@ local bound = false
 local boundKey
 local boundMacro
 local listening = false
+local unitFrameHooksRegistered = false
 ---@type table<Frame, { typeKey: string, macroKey: string }>
 local applied = {}
 ---@type table<Frame, boolean>
@@ -758,6 +759,15 @@ local function Build(container)
     return height
 end
 
+local function EnsureUnitFrameHooks()
+    if unitFrameHooksRegistered then
+        return
+    end
+    unitFrameHooksRegistered = true
+    UnitFrame.OnCreated(ApplyFrame)
+    UnitFrame.OnAttributeSet(OnUnitFrameAttributeSet)
+end
+
 function InterruptClaim:OnEnable()
     ns.MainPanel:RegisterSection({
         title = L.INTERRUPT_CLAIM_TITLE,
@@ -775,8 +785,9 @@ function InterruptClaim:OnEnable()
         GameEvents.Listen("PLAYER_ENTERING_WORLD", QueueUnitFrameRescan)
         Group.OnRosterChanged(QueueUnitFrameRescan)
         Encounter.OnEnd(OnEncounterEnd)
-        UnitFrame.OnCreated(ApplyFrame)
-        UnitFrame.OnAttributeSet(OnUnitFrameAttributeSet)
+    end
+    if InterruptClaim:IsEnabled() then
+        EnsureUnitFrameHooks()
     end
     SyncButton()
     SyncUnitFrames()
@@ -784,6 +795,9 @@ end
 
 function InterruptClaim:OnEnabledChanged()
     desired = nil
+    if InterruptClaim:IsEnabled() then
+        EnsureUnitFrameHooks()
+    end
     SyncButton()
     SyncUnitFrames()
 end

@@ -99,9 +99,10 @@ describe("InterruptClaim UI", function()
         assert.equals("function", type(section.build))
     end)
 
-    it("does not create a click button while disabled", function()
+    it("does not create a click button or hook unit frame creation while disabled", function()
         assert.equals(0, createCount)
         assert.is_nil(next(Binding.overrides))
+        assert.equals(0, #UnitFrame.created)
     end)
 
     it("binds Shift+left-click to a hidden secure focus macro when enabled", function()

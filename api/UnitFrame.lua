@@ -37,6 +37,16 @@ for group = 1, 8 do
     end
 end
 
+local PARTY_MEMBER_KEYS = {}
+for index = 1, 5 do
+    PARTY_MEMBER_KEYS[index] = "MemberFrame" .. index
+end
+
+local BOSS_FRAME_KEYS = {}
+for index = 1, 8 do
+    BOSS_FRAME_KEYS[index] = "Boss" .. index
+end
+
 local compactHooked = false
 ---@type fun(frame: Frame)[]
 local createdListeners = {}
@@ -127,13 +137,17 @@ local function Emit(handler, frame)
     end
 end
 
+local function DispatchCreated(frame)
+    for i = 1, #createdListeners do
+        createdListeners[i](frame)
+    end
+end
+
 local function NotifyCreated(frame)
     if not UnitFrame.IsConfigurable(frame) then
         return
     end
-    for i = 1, #createdListeners do
-        createdListeners[i](frame)
-    end
+    DispatchCreated(frame)
 end
 
 local function WatchClickCastFrames()
@@ -186,10 +200,11 @@ local function HookCompactUnitFrames()
     end
     compactHooked = true
     hooksecurefunc("CompactUnitFrame_SetUpFrame", function(frame)
-        if UnitFrame.IsConfigurable(frame) then
-            compactFrames[frame] = true
+        if not UnitFrame.IsConfigurable(frame) then
+            return
         end
-        NotifyCreated(frame)
+        compactFrames[frame] = true
+        DispatchCreated(frame)
     end)
 end
 
@@ -218,15 +233,15 @@ function UnitFrame.ForEach(handler)
                 end
             end
         end
-        for index = 1, 5 do
-            Emit(handler, party["MemberFrame" .. index])
+        for index = 1, #PARTY_MEMBER_KEYS do
+            Emit(handler, party[PARTY_MEMBER_KEYS[index]])
         end
     end
 
     local bosses = _G.BossTargetFrameContainer
     if type(bosses) == "table" then
-        for index = 1, 8 do
-            Emit(handler, bosses["Boss" .. index])
+        for index = 1, #BOSS_FRAME_KEYS do
+            Emit(handler, bosses[BOSS_FRAME_KEYS[index]])
         end
     end
 
