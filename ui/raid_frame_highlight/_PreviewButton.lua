@@ -96,6 +96,9 @@ function PreviewButton.Create(parent, options)
             first:HookScript("OnShow", function()
                 FrameTracker.WarmUp()
             end)
+            if first.IsShown and first:IsShown() then
+                FrameTracker.WarmUp()
+            end
         end
         for i = 1, #options.stopOnHide do
             local frame = options.stopOnHide[i]

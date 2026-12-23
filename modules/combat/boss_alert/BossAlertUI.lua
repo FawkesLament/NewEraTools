@@ -638,11 +638,15 @@ local function BuildContent(content)
     raidFrameHighlight:SetHeaderAction(highlightHeaderActions)
     SyncHighlightPreviewButton()
 
-    content:HookScript("OnShow", function()
+    local function WarmUpRaidFrameHighlight()
         if raidFrameHighlightHandler and raidFrameHighlightHandler.WarmUp then
             raidFrameHighlightHandler.WarmUp()
         end
-    end)
+    end
+    content:HookScript("OnShow", WarmUpRaidFrameHighlight)
+    if content.IsShown and content:IsShown() then
+        WarmUpRaidFrameHighlight()
+    end
     content:HookScript("OnHide", StopRaidFrameHighlightPreview)
     raidFrameHighlight:HookScript("OnHide", StopRaidFrameHighlightPreview)
 
