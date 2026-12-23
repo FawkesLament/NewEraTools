@@ -63,6 +63,45 @@ function Group.GetRaidMembers()
     return members
 end
 
+local PARTY_UNITS = { "player", "party1", "party2", "party3", "party4" }
+
+---@return RaidMember[]  Current raid or party members; empty when not in a group.
+function Group.GetGroupMembers()
+    if IsInRaid() then
+        return Group.GetRaidMembers()
+    end
+    local members = {}
+    if not IsInGroup() then
+        return members
+    end
+    local index = 0
+    for _, unit in ipairs(PARTY_UNITS) do
+        if Unit.Exists(unit) then
+            local name, realm = UnitName(unit)
+            if type(name) == "string" and name ~= "" and not (issecretvalue and issecretvalue(name)) then
+                index = index + 1
+                local fullName
+                if type(realm) == "string" and realm ~= "" and not (issecretvalue and issecretvalue(realm)) then
+                    fullName = name .. "-" .. realm
+                else
+                    fullName = Unit.GetFullName(name)
+                end
+                table.insert(members, {
+                    name = name,
+                    fullName = fullName,
+                    guid = Unit.GetGUID(unit),
+                    index = index,
+                    subgroup = 1,
+                    classFile = Unit.GetClassFile(unit),
+                    role = UnitGroupRolesAssigned(unit),
+                    unit = unit,
+                })
+            end
+        end
+    end
+    return members
+end
+
 ---Whether every current raid roster slot resolved a name. False when not in a raid.
 ---@return boolean
 function Group.HasCompleteRaidRoster()

@@ -3,6 +3,7 @@ local _, ns = ...
 local L = ns.L
 local Assets = ns.Assets
 local Theme = ns.Theme
+local Group = ns.Api.Group
 local Timer = ns.Api.Timer
 local Checkbox = ns.Checkbox
 local Dropdown = ns.Dropdown
@@ -761,6 +762,12 @@ local function Build(container)
         SyncViewportHeight()
     end
 
+    container:HookScript("OnShow", function()
+        if editorBox and not isRenderingHighlight and not IsEditorComposing() then
+            ScheduleHighlight(0)
+        end
+    end)
+
     container:HookScript("OnHide", function()
         DetachHighlightUpdate()
         if activeEditLine then
@@ -777,6 +784,14 @@ local function Build(container)
 end
 
 function TacticalNote:OnEnable()
+    Syntax.SetPlayerColorResolver(TacticalNote.ResolveRosterPlayerColor)
+    Group.OnRosterChanged(function()
+        TacticalNote.InvalidateRosterColorCache()
+        Syntax.ClearCache()
+        if editorBox and editorBox:IsVisible() and not isRenderingHighlight and not IsEditorComposing() then
+            ScheduleHighlight(0)
+        end
+    end)
     ns.MainPanel:RegisterSection({
         title = L.TACTICAL_NOTE_TITLE,
         group = ns.PanelGroups.COMBAT,

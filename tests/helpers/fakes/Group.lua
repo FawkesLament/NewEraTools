@@ -45,6 +45,20 @@ return function()
         return copy
     end
 
+    function Group.GetGroupMembers()
+        if Group.inRaid then
+            return Group.GetRaidMembers()
+        end
+        if not Group.inGroup then
+            return {}
+        end
+        local copy = {}
+        for index, member in ipairs(Group.members) do
+            copy[index] = member
+        end
+        return copy
+    end
+
     function Group.GetRaidChatType()
         return Group.raidChatType
     end

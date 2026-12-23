@@ -8,28 +8,30 @@ Internals.Syntax = Syntax
 local CHINESE_COMMA = "\239\188\140"
 local MAX_CACHE_ENTRIES = 1000
 
--- Hex RGB color palette (RRGGBB) for tactical note tokens.
+-- Hex RGB color palette (RRGGBB) for tactical note tokens (low-saturation balanced palette).
 local COLORS = {
-    COMMENT = "6e7681",
-    PUNCTUATION = "7d8590",
-    TIME_VALUE = "f5c04c",
-    PHASE_1 = "58c4dd",
-    PHASE_2 = "f2994a",
-    PHASE_3_PLUS = "c084fc",
-    LEAD = "7ee787",
-    EXCLUDE = "ff6b6b",
-    TANK = "60a5fa",
-    HEALER = "4ade80",
-    DPS = "fb923c",
-    DISTANCE = "c084fc",
-    GROUP = "8be9fd",
-    PLAYER = "fde047",
-    BODY = "e6edf3",
+    COMMENT = "5c6370",
+    PUNCTUATION = "6e7681",
+    TIME_VALUE = "e0b450",
+    PHASE_1 = "688fa0",
+    PHASE_2 = "b0825c",
+    PHASE_3_PLUS = "8d78a1",
+    PHASE_INTERMISSION = "a87b82",
+    LEAD = "7d9384",
+    ALL = "7d8590",
+    EXCLUDE = "cc6666",
+    TANK = "6c9bc9",
+    HEALER = "6faf84",
+    DPS = "c98a63",
+    DISTANCE = "9d8bbf",
+    GROUP = "76a3ad",
+    PLAYER = "c9bd8c",
+    BODY = "dce1e7",
 }
 Syntax.COLORS = COLORS
 
--- RGB tuple for EditBox default text color (#e6edf3), matching BODY so plain text needs no escape wrapper.
-Syntax.BODY_RGB = { 0xe6 / 255, 0xed / 255, 0xf3 / 255 }
+-- RGB tuple for EditBox default text color (#dce1e7), matching BODY so plain text needs no escape wrapper.
+Syntax.BODY_RGB = { 0xdc / 255, 0xe1 / 255, 0xe7 / 255 }
 
 local AUDIENCE_COLORS = {
     ["@tank"] = COLORS.TANK,
@@ -42,17 +44,30 @@ local AUDIENCE_COLORS = {
     ["@m"] = COLORS.DISTANCE,
     ["@ranged"] = COLORS.DISTANCE,
     ["@r"] = COLORS.DISTANCE,
-    ["@all"] = COLORS.GROUP,
+    ["@all"] = COLORS.ALL,
 }
+
+---@alias TacticalNotePlayerColorResolver fun(playerName: string): string|nil
 
 ---@type table<string, string>
 local lineColorCache = {}
 local lineColorCacheSize = 0
+---@type TacticalNotePlayerColorResolver|nil
+local defaultPlayerColorResolver = nil
 
 ---Clears the per-line colored output cache.
 function Syntax.ClearCache()
     lineColorCache = {}
     lineColorCacheSize = 0
+end
+
+---Sets the default callback used to resolve `@player` names to 6-char RGB hex strings.
+---Clears the line color cache so subsequent renders reflect the new resolver.
+---@param resolver TacticalNotePlayerColorResolver|nil
+function Syntax.SetPlayerColorResolver(resolver)
+    assert(resolver == nil or type(resolver) == "function", "Bad playerColorResolver")
+    defaultPlayerColorResolver = resolver
+    Syntax.ClearCache()
 end
 
 ---Escapes user-typed vertical bars so decorative `|c...|r` codes remain distinguishable.
@@ -196,17 +211,35 @@ local function IsTimeValue(text)
     return false
 end
 
+---Normalizes a phase tag (`p<N>` / `i<N>`, case-insensitive, N >= 1) to a lowercase phase key (`"p1"`, `"i1"`, ...).
 ---@param text string
 ---@return string|nil
-local function MatchPhaseColor(text)
-    local digits = text:lower():match("^p(%d+)$")
-    if not digits then
+function Syntax.NormalizePhaseKey(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local prefix, digits = text:match("^([pPiI])(%d+)$")
+    if not prefix then
         return nil
     end
     local phase = tonumber(digits)
     if not phase or phase < 1 then
         return nil
     end
+    return prefix:lower() .. digits
+end
+
+---@param text string
+---@return string|nil
+local function MatchPhaseColor(text)
+    local phaseKey = Syntax.NormalizePhaseKey(text)
+    if not phaseKey then
+        return nil
+    end
+    if phaseKey:sub(1, 1) == "i" then
+        return COLORS.PHASE_INTERMISSION
+    end
+    local phase = tonumber(phaseKey:sub(2))
     if phase == 1 then
         return COLORS.PHASE_1
     end
@@ -274,9 +307,29 @@ local function ColorTimeInner(inner)
     return table.concat(parts)
 end
 
----@param token string
+---@param hex any
 ---@return string|nil
-local function MatchAudienceColor(token)
+local function NormalizeHexColor(hex)
+    if type(hex) ~= "string" then
+        return nil
+    end
+    local stripped = hex:gsub("^#", "")
+    if stripped:match("^%x%x%x%x%x%x$") then
+        return stripped:lower()
+    end
+    return nil
+end
+
+---@param rawLine string
+---@return boolean
+local function IsCommentLine(rawLine)
+    return rawLine:match("^%s*%-%-") ~= nil or rawLine:match("^%s*#") ~= nil
+end
+
+---@param token string
+---@param resolvePlayerColor TacticalNotePlayerColorResolver|nil
+---@return string|nil
+local function MatchAudienceColor(token, resolvePlayerColor)
     if token:sub(1, 2) == "!@" then
         if #token > 2 then
             return COLORS.EXCLUDE
@@ -294,6 +347,12 @@ local function MatchAudienceColor(token)
         end
         if lower:match("^@g[1-8]$") then
             return COLORS.GROUP
+        end
+        if resolvePlayerColor then
+            local resolved = NormalizeHexColor(resolvePlayerColor(token:sub(2)))
+            if resolved then
+                return resolved
+            end
         end
         return COLORS.PLAYER
     end
@@ -315,20 +374,26 @@ local function MatchLeadingTimeBlock(rawLine)
     return leadingSpace, openTag, rawLine:sub(innerStart, closePos - 1), closePos
 end
 
----Computes the syntax-colored display string for a single raw line (cached by exact line content).
+---Computes the syntax-colored display string for a single raw line.
+---Uses the per-line cache when `resolvePlayerColor` is omitted; an explicit callback bypasses the cache.
 ---@param rawLine string
+---@param resolvePlayerColor TacticalNotePlayerColorResolver|nil
 ---@return string
-function Syntax.ColorLine(rawLine)
+function Syntax.ColorLine(rawLine, resolvePlayerColor)
     if type(rawLine) ~= "string" or rawLine == "" then
         return ""
     end
-    local cached = lineColorCache[rawLine]
-    if cached ~= nil then
-        return cached
+    local useCache = resolvePlayerColor == nil
+    if useCache then
+        local cached = lineColorCache[rawLine]
+        if cached ~= nil then
+            return cached
+        end
     end
 
+    local resolver = resolvePlayerColor or defaultPlayerColorResolver
     local colored
-    if rawLine:match("^%s*%-%-") then
+    if IsCommentLine(rawLine) then
         colored = Wrap(COLORS.COMMENT, rawLine)
     else
         local leadingSpace, openTag, inner, closePos = MatchLeadingTimeBlock(rawLine)
@@ -349,14 +414,12 @@ function Syntax.ColorLine(rawLine)
                 local tokenEnd = rawLine:match("^[^ \t]+()", tokenStart)
                 if not tokenEnd then
                     parts[#parts + 1] = Syntax.Encode(rawLine:sub(pos))
-                    pos = len + 1
                     break
                 end
                 local token = rawLine:sub(tokenStart, tokenEnd - 1)
-                local tagColor = MatchAudienceColor(token)
+                local tagColor = MatchAudienceColor(token, resolver)
                 if not tagColor then
                     parts[#parts + 1] = Syntax.Encode(rawLine:sub(pos))
-                    pos = len + 1
                     break
                 end
                 if tokenStart > pos then
@@ -369,26 +432,29 @@ function Syntax.ColorLine(rawLine)
         end
     end
 
-    if lineColorCacheSize >= MAX_CACHE_ENTRIES then
-        lineColorCache = {}
-        lineColorCacheSize = 0
+    if useCache then
+        if lineColorCacheSize >= MAX_CACHE_ENTRIES then
+            lineColorCache = {}
+            lineColorCacheSize = 0
+        end
+        lineColorCache[rawLine] = colored
+        lineColorCacheSize = lineColorCacheSize + 1
     end
-    lineColorCache[rawLine] = colored
-    lineColorCacheSize = lineColorCacheSize + 1
     return colored
 end
 
 ---Renders full raw text with syntax coloring; `exemptLine` (1-based, optional) stays plain text.
 ---@param rawText string
 ---@param exemptLine integer|nil
+---@param resolvePlayerColor TacticalNotePlayerColorResolver|nil
 ---@return string
-function Syntax.RenderText(rawText, exemptLine)
+function Syntax.RenderText(rawText, exemptLine, resolvePlayerColor)
     local lines = Syntax.SplitLines(rawText)
     for index, line in ipairs(lines) do
         if index == exemptLine then
             lines[index] = Syntax.Encode(line)
         else
-            lines[index] = Syntax.ColorLine(line)
+            lines[index] = Syntax.ColorLine(line, resolvePlayerColor)
         end
     end
     return table.concat(lines, "\n")
@@ -401,18 +467,22 @@ local function NormalizeTimeParam(param)
     if core == "" then
         return param
     end
-    if MatchPhaseColor(core) or IsLeadParam(core) then
+    local phaseKey = Syntax.NormalizePhaseKey(core)
+    if phaseKey then
+        return leadSpaces .. phaseKey .. trailSpaces
+    end
+    if IsLeadParam(core) then
         return leadSpaces .. core:lower() .. trailSpaces
     end
     return param
 end
 
----Normalizes a leading `{time:...}` block on a line (lowercase `time:`/`pN`/`lead:`/`l:`, `，` -> `,`).
+---Normalizes a leading `{time:...}` block on a line (lowercase `time:`/`pN`/`iN`/`lead:`/`l:`, `，` -> `,`).
 ---Returns the normalized line and whether any change was made.
 ---@param rawLine string
 ---@return string normalized, boolean changed
 function Syntax.NormalizeLine(rawLine)
-    if type(rawLine) ~= "string" or rawLine == "" or rawLine:match("^%s*%-%-") then
+    if type(rawLine) ~= "string" or rawLine == "" or IsCommentLine(rawLine) then
         return rawLine or "", false
     end
     local leadingSpace, openTag, inner, closePos = MatchLeadingTimeBlock(rawLine)

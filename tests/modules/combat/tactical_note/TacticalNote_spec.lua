@@ -143,4 +143,44 @@ describe("TacticalNote", function()
             assert.is_false(lastError)
         end)
     end)
+
+    describe("roster player class color resolution", function()
+        it("resolves raid and party members to WoW native class colors and returns nil when solo or missing", function()
+            local classColors = {
+                MAGE = { r = 0.25, g = 0.78, b = 0.92 },
+                PRIEST = { r = 1.0, g = 1.0, b = 1.0 },
+                WARRIOR = { r = 0.78, g = 0.61, b = 0.43 },
+            }
+            ns.Api.Unit.GetClassColor = function(classFile)
+                return classColors[classFile]
+            end
+
+            -- Solo: no roster members match.
+            assert.is_nil(TacticalNote.ResolveRosterPlayerColor("张三"))
+
+            -- Party roster: matches short name, full name, and case-insensitive ASCII.
+            ns.Api.Group.inGroup = true
+            ns.Api.Group.members = {
+                { name = "张三", fullName = "张三-白银之手", classFile = "MAGE" },
+                { name = "Alice-Stormrage", fullName = "Alice-Stormrage", classFile = "PRIEST" },
+            }
+            TacticalNote.InvalidateRosterColorCache()
+
+            assert.equals("40c7eb", TacticalNote.ResolveRosterPlayerColor("张三"))
+            assert.equals("40c7eb", TacticalNote.ResolveRosterPlayerColor("张三-白银之手"))
+            assert.equals("ffffff", TacticalNote.ResolveRosterPlayerColor("alice"))
+            assert.equals("ffffff", TacticalNote.ResolveRosterPlayerColor("ALICE-STORMRAGE"))
+            assert.is_nil(TacticalNote.ResolveRosterPlayerColor("未进组"))
+
+            -- Raid roster update after cache invalidation reflects new members.
+            ns.Api.Group.inRaid = true
+            ns.Api.Group.members = {
+                { name = "李四", fullName = "李四-安苏", classFile = "WARRIOR" },
+            }
+            TacticalNote.InvalidateRosterColorCache()
+
+            assert.is_nil(TacticalNote.ResolveRosterPlayerColor("张三"))
+            assert.equals("c79c6e", TacticalNote.ResolveRosterPlayerColor("李四"))
+        end)
+    end)
 end)

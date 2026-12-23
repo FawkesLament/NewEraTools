@@ -1,6 +1,8 @@
 -- Tactical Note module: per-encounter note persistence, settings validation, and status/save hooks.
 local _, ns = ...
 local L = ns.L
+local Group = ns.Api.Group
+local Unit = ns.Api.Unit
 
 local DEFAULT_LEAD_TIME = 5
 local LEAD_TIME_MIN = 0
@@ -60,6 +62,68 @@ TacticalNote.DEBOUNCE_SECONDS = DEBOUNCE_SECONDS
 
 ---@type fun(encounterID: integer, rawText: string)|nil
 local noteSavedHandler = nil
+---@type { byExact: table<string, string>, byShort: table<string, string> }|nil
+local rosterColorCache = nil
+
+---@param color { r: number, g: number, b: number }
+---@return string
+local function FormatRgbHex(color)
+    return string.format(
+        "%02x%02x%02x",
+        math.floor(math.min(math.max(color.r, 0), 1) * 255 + 0.5),
+        math.floor(math.min(math.max(color.g, 0), 1) * 255 + 0.5),
+        math.floor(math.min(math.max(color.b, 0), 1) * 255 + 0.5)
+    )
+end
+
+---@return { byExact: table<string, string>, byShort: table<string, string> }
+local function EnsureRosterColorCache()
+    if rosterColorCache then
+        return rosterColorCache
+    end
+    local byExact = {}
+    local byShort = {}
+    for _, member in ipairs(Group.GetGroupMembers()) do
+        local color = Unit.GetClassColor(member.classFile)
+        if color then
+            local hex = FormatRgbHex(color)
+            if type(member.fullName) == "string" and member.fullName ~= "" then
+                byExact[member.fullName:lower()] = hex
+            end
+            if type(member.name) == "string" and member.name ~= "" then
+                local lowerName = member.name:lower()
+                byExact[lowerName] = hex
+                local shortName = lowerName:match("^([^%-]+)")
+                if shortName and byShort[shortName] == nil then
+                    byShort[shortName] = hex
+                end
+            end
+        end
+    end
+    rosterColorCache = {
+        byExact = byExact,
+        byShort = byShort,
+    }
+    return rosterColorCache
+end
+
+---Clears the cached raid/party player class-color lookup table.
+function TacticalNote.InvalidateRosterColorCache()
+    rosterColorCache = nil
+end
+
+---Resolves a `@player` name against the current raid/party roster to a 6-char WoW native class color hex.
+---Returns nil when solo or when no matching member is found.
+---@param playerName string
+---@return string|nil
+function TacticalNote.ResolveRosterPlayerColor(playerName)
+    if type(playerName) ~= "string" or playerName == "" then
+        return nil
+    end
+    local cache = EnsureRosterColorCache()
+    local key = playerName:lower()
+    return cache.byExact[key] or cache.byShort[key]
+end
 
 ---@param value any
 ---@return boolean
