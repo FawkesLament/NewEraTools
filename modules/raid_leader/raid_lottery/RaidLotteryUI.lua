@@ -8,6 +8,7 @@ local Layout = ns.Layout
 local NumberStepper = ns.NumberStepper
 local Checkbox = ns.Checkbox
 local Widgets = ns.Widgets
+local Timer = ns.Api.Timer
 local Unit = ns.Api.Unit
 
 local Colors = Theme.Colors
@@ -26,6 +27,35 @@ local ELLIPSIS = "…"
 
 local ui
 local Refresh
+local groupSyncPending = false
+
+local function SyncGroupChange()
+    groupSyncPending = false
+    local visible = ui ~= nil and ui.container:IsVisible()
+    local hasExcluded = RaidLottery.db and RaidLottery.db.excluded and next(RaidLottery.db.excluded) ~= nil
+    if not visible and not hasExcluded then
+        return
+    end
+    if hasExcluded then
+        RaidLottery:PruneExcluded(RaidLottery:GetMembers())
+    end
+    if visible then
+        Refresh()
+    end
+end
+
+local function ScheduleGroupSync()
+    if groupSyncPending then
+        return
+    end
+    local visible = ui ~= nil and ui.container:IsVisible()
+    local hasExcluded = RaidLottery.db and RaidLottery.db.excluded and next(RaidLottery.db.excluded) ~= nil
+    if not visible and not hasExcluded then
+        return
+    end
+    groupSyncPending = true
+    Timer.After(0, SyncGroupChange)
+end
 
 ---Next byte after the UTF-8 sequence that starts at `index`.
 ---@param text string
@@ -312,12 +342,7 @@ function RaidLottery:OnEnable()
         group = ns.PanelGroups.RAID_LEADER,
         build = Build,
     })
-    ns.Api.Group.OnChanged(function()
-        RaidLottery:PruneExcluded(RaidLottery:GetMembers())
-        if ui and ui.container:IsVisible() then
-            Refresh()
-        end
-    end)
+    ns.Api.Group.OnChanged(ScheduleGroupSync)
 end
 
 function RaidLottery:OnSendingChanged()

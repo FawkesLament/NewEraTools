@@ -626,7 +626,7 @@ function Editor.Mount(host, onHeightChanged)
     end
 
     Group.OnRosterChanged(function()
-        if ui then
+        if ui and ui.panel:IsShown() then
             Refresh()
         end
     end)
