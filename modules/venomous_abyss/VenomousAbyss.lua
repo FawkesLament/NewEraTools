@@ -3,4 +3,4 @@ local _, ns = ...
 
 local VenomousAbyss = ns.PanelGroups.VENOMOUS_ABYSS
 -- Venomous Abyss. GetInstanceInfo instanceID.
-VenomousAbyss.instanceID = 3004
+VenomousAbyss.instanceID = ns.EncounterCatalog.RAIDS.VENOMOUS_ABYSS.instanceID

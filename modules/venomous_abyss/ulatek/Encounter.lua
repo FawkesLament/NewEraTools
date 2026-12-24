@@ -4,6 +4,7 @@ local L = ns.L
 local Assets = ns.Assets
 local BossEncounter = ns.BossEncounter
 local CalloutManager = ns.CalloutManager
+local EncounterCatalog = ns.EncounterCatalog
 local Chat = ns.Api.Chat
 local Instance = ns.Api.Instance
 local Player = ns.Api.Player
@@ -15,8 +16,8 @@ local Timeline = Internals.Timeline
 local WretchAoe = Internals.WretchAoe
 
 -- Ulatek in The Venomous Abyss.
-local ENCOUNTER_ID = 3492
-local INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
+local BOSS = EncounterCatalog.Require(EncounterCatalog.ID.ULATEK)
+local ENCOUNTER_ID = BOSS.encounterID
 local CALLOUT_SOURCE = "Ulatek"
 -- Inline |T size next to 56pt callout text; source TGA is 128x128.
 local DIRECTION_ICON_SIZE = 28
@@ -29,11 +30,7 @@ local MECHANIC_VOICE_COUNTDOWN = {
 
 Ulatek.ENCOUNTER_ID = ENCOUNTER_ID
 
-Internals.Encounter = BossEncounter.New({
-    encounterID = ENCOUNTER_ID,
-    instanceID = INSTANCE_ID,
-    subzones = { "The Tomb of Ula'tek", "乌拉特克之墓" },
-})
+Internals.Encounter = BossEncounter.New(BOSS)
 
 ---@type { SetCalloutGroupActive: fun(group: UlatekPadGroupId, active: boolean), ResetCalloutGroups: fun() }
 local padCallouts = {

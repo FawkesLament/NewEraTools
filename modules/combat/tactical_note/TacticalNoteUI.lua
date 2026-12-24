@@ -608,12 +608,64 @@ local function Build(container)
     clearButton = Widgets.CreateButton(encounterRow, L.TACTICAL_NOTE_CLEAR, PromptClearCurrentNote, "secondary")
     clearButton:SetPoint("RIGHT", encounterRow, "RIGHT")
 
+    ---@param color { r: number, g: number, b: number }
+    ---@return string
+    local function ColorHex(color)
+        return string.format(
+            "%02x%02x%02x",
+            math.floor(color.r * 255 + 0.5),
+            math.floor(color.g * 255 + 0.5),
+            math.floor(color.b * 255 + 0.5)
+        )
+    end
+
+    local bodyHex = ColorHex(Colors.Text.BODY)
+    local mutedHex = ColorHex(Colors.Text.MUTED)
+    local headingHex = ColorHex(Colors.Text.HEADING)
+    local primaryHex = ColorHex(Colors.Text.PRIMARY)
+
     local dropdownItems = {}
+    local lastInstanceName = nil
     for _, encounter in ipairs(TacticalNote:GetEncounters()) do
-        dropdownItems[#dropdownItems + 1] = {
-            value = encounter.id,
-            text = encounter.name,
-        }
+        local instanceName = encounter.instanceName
+        local bossName = encounter.bossName or encounter.name
+        local order = encounter.order
+        if type(instanceName) == "string" and instanceName ~= "" then
+            if instanceName ~= lastInstanceName then
+                lastInstanceName = instanceName
+                dropdownItems[#dropdownItems + 1] = {
+                    isHeader = true,
+                    text = instanceName,
+                }
+            end
+            local triggerText
+            local menuText
+            if type(order) == "number" and order > 0 then
+                triggerText = string.format(
+                    "|cff%s%s #%d · |r|cff%s%s|r",
+                    bodyHex,
+                    instanceName,
+                    order,
+                    primaryHex,
+                    bossName
+                )
+                menuText = string.format("|cff%s#%d|r  |cff%s%s|r", mutedHex, order, headingHex, bossName)
+            else
+                triggerText = string.format("|cff%s%s · |r|cff%s%s|r", bodyHex, instanceName, primaryHex, bossName)
+                menuText = string.format("|cff%s%s|r", headingHex, bossName)
+            end
+            dropdownItems[#dropdownItems + 1] = {
+                value = encounter.id,
+                text = triggerText,
+                menuText = menuText,
+                indent = Spacing.SMALL,
+            }
+        else
+            dropdownItems[#dropdownItems + 1] = {
+                value = encounter.id,
+                text = encounter.name,
+            }
+        end
     end
 
     local encounterDropdown
@@ -632,6 +684,7 @@ local function Build(container)
     end)
     encounterDropdown:SetAutoWidth(false)
     encounterDropdown:SetJustifyH("LEFT")
+    encounterDropdown:SetMaxVisibleRows(14)
     encounterDropdown:SetPoint("LEFT", encounterLabel, "RIGHT", Spacing.MEDIUM, 0)
     encounterDropdown:SetPoint("RIGHT", clearButton, "LEFT", -Spacing.MEDIUM, 0)
     encounterDropdown:SetSelected(currentEncounterID)

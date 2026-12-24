@@ -21,9 +21,20 @@ Instance.DIFFICULTY_MYTHIC_RAID = DIFFICULTY_MYTHIC_RAID
 ---@field difficultyID number
 ---@field instanceID number
 
+---@class RaidEncounterInfo
+---@field encounterID integer  dungeonEncounterID (matches ENCOUNTER_START).
+---@field journalEncounterID integer|nil
+---@field name string  Localized boss name from the Encounter Journal.
+---@field instanceID integer  Map ID (matches GetInstanceInfo().instanceID).
+---@field instanceName string  Localized raid name from the Encounter Journal.
+---@field order integer  1-based encounter index within the raid.
+
 -- Instance map IDs for the current Encounter Journal tier (current expansion).
 local currentRaidIds = nil
 local currentDungeonIds = nil
+-- Ordered raid encounters for the current Encounter Journal tier.
+---@type RaidEncounterInfo[]|nil
+local currentRaidEncounters = nil
 -- Seasonal Mythic+ rotation: instance IDs and localized names from C_ChallengeMode + EJ.
 local seasonalMythicIds = nil
 local seasonalMythicNames = nil
@@ -31,6 +42,7 @@ local seasonalMythicNames = nil
 local function ClearContentCache()
     currentRaidIds = nil
     currentDungeonIds = nil
+    currentRaidEncounters = nil
 end
 
 local function ClearSeasonalCache()
@@ -90,6 +102,78 @@ local function EnsureContentCache()
     currentDungeonIds = {}
     CollectCurrentTierMapIds(true, currentRaidIds)
     CollectCurrentTierMapIds(false, currentDungeonIds)
+end
+
+---@return RaidEncounterInfo[]
+local function CollectCurrentTierRaidEncounters()
+    local list = {}
+    if
+        type(EJ_GetNumTiers) ~= "function"
+        or type(EJ_SelectTier) ~= "function"
+        or type(EJ_GetInstanceByIndex) ~= "function"
+        or type(EJ_SelectInstance) ~= "function"
+        or type(EJ_GetEncounterInfoByIndex) ~= "function"
+    then
+        return list
+    end
+
+    local numTiers = EJ_GetNumTiers()
+    if type(numTiers) ~= "number" or numTiers < 1 then
+        return list
+    end
+
+    local previousTier = type(EJ_GetCurrentTier) == "function" and EJ_GetCurrentTier() or nil
+    EJ_SelectTier(numTiers)
+
+    local raidIndex = 1
+    while raidIndex < 100 do
+        local journalInstanceID, instanceName, _, _, _, _, _, _, _, shouldDisplayDifficulty, mapID =
+            EJ_GetInstanceByIndex(raidIndex, true)
+        if not journalInstanceID then
+            break
+        end
+        -- World boss pages have shouldDisplayDifficulty == false; include only instanced raids.
+        if shouldDisplayDifficulty == true and type(mapID) == "number" and mapID > 0 then
+            EJ_SelectInstance(journalInstanceID)
+            local bossIndex = 1
+            while bossIndex < 100 do
+                local bossName, _, journalEncounterID, _, _, _, dungeonEncounterID =
+                    EJ_GetEncounterInfoByIndex(bossIndex, journalInstanceID)
+                if not bossName then
+                    break
+                end
+                if type(dungeonEncounterID) == "number" and dungeonEncounterID > 0 then
+                    list[#list + 1] = {
+                        encounterID = dungeonEncounterID,
+                        journalEncounterID = type(journalEncounterID) == "number" and journalEncounterID or nil,
+                        name = bossName,
+                        instanceID = mapID,
+                        instanceName = type(instanceName) == "string" and instanceName or "",
+                        order = bossIndex,
+                    }
+                end
+                bossIndex = bossIndex + 1
+            end
+        end
+        raidIndex = raidIndex + 1
+    end
+
+    if previousTier then
+        EJ_SelectTier(previousTier)
+    end
+    return list
+end
+
+local function EnsureRaidEncountersCache()
+    if currentRaidEncounters ~= nil then
+        return currentRaidEncounters
+    end
+    local collected = CollectCurrentTierRaidEncounters()
+    -- Only cache non-empty results so early login calls before EJ data loads can retry later.
+    if #collected > 0 then
+        currentRaidEncounters = collected
+    end
+    return collected
 end
 
 ---Resolves seasonal challenge-map names to instance IDs via the Encounter Journal.
@@ -196,6 +280,25 @@ end
 function Instance.IsCurrentExpansionRaid(instanceID)
     EnsureContentCache()
     return currentRaidIds[instanceID] == true
+end
+
+---Ordered raid encounters in the current Encounter Journal tier.
+---@return RaidEncounterInfo[]
+function Instance.ListCurrentTierRaidEncounters()
+    local cached = EnsureRaidEncountersCache()
+    local copy = {}
+    for index = 1, #cached do
+        local entry = cached[index]
+        copy[index] = {
+            encounterID = entry.encounterID,
+            journalEncounterID = entry.journalEncounterID,
+            name = entry.name,
+            instanceID = entry.instanceID,
+            instanceName = entry.instanceName,
+            order = entry.order,
+        }
+    end
+    return copy
 end
 
 ---Whether `instanceID` is a current-expansion dungeon (Encounter Journal current tier).

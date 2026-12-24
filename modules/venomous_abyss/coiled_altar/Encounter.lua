@@ -1,20 +1,17 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
 local BossEncounter = ns.BossEncounter
+local EncounterCatalog = ns.EncounterCatalog
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 
 -- The Coiled Altar in The Venomous Abyss.
-local ENCOUNTER_ID = 3429
-local INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
+local BOSS = EncounterCatalog.Require(EncounterCatalog.ID.COILED_ALTAR)
+local ENCOUNTER_ID = BOSS.encounterID
 
 CoiledAltar.ENCOUNTER_ID = ENCOUNTER_ID
 
-Internals.Encounter = BossEncounter.New({
-    encounterID = ENCOUNTER_ID,
-    instanceID = INSTANCE_ID,
-    subzones = { "The Coiled Altar", "盘卷祭坛" },
-})
+Internals.Encounter = BossEncounter.New(BOSS)
 
 ---Refreshes interrupt presentation: Callout, nameplate indicators, then encounter HUD consumers.
 function Internals.NotifyEncounterState()

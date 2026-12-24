@@ -21,19 +21,25 @@ local CARET_THICKNESS = 2
 local TEXT_PADDING = 28
 -- Visible rows before the popup scrolls on its own (keeps LSM lists usable).
 local MAX_VISIBLE_ROWS = 8
+local HEADER_ROW_HEIGHT = 22
+local SELECTED_BAR_WIDTH = 2
 -- Above MainPanel (HIGH) and layout-edit chrome (FULLSCREEN_DIALOG) so popups are never covered.
 local DROPDOWN_MENU_STRATA = "TOOLTIP"
 
 ---@class DropdownItem
 ---@field value any
 ---@field text string
+---@field menuText string|nil  Optional alternate label shown inside the popup list.
+---@field isHeader boolean|nil  When true, renders a non-selectable section header row.
+---@field indent number|nil  Optional extra left text inset inside the popup list.
 ---@field color { r: number, g: number, b: number, a: number|nil }|nil
 
 ---@class Dropdown: Frame
 ---@field SetSelected fun(self: Dropdown, value: any)  Updates the trigger label for `value`.
 ---@field SetItems fun(self: Dropdown, items: DropdownItem[])  Replaces the choice list; recreates the popup on next open.
 ---@field SetAutoWidth fun(self: Dropdown, enabled: boolean)  When false, width comes from anchors/SetWidth; popup still matches.
----@field SetJustifyH fun(self: Dropdown, justifyH: string)  Horizontal alignment of the selected-value label. Defaults to CENTER.
+---@field SetJustifyH fun(self: Dropdown, justifyH: string)  Horizontal alignment of trigger and popup labels. Defaults to CENTER.
+---@field SetMaxVisibleRows fun(self: Dropdown, rows: integer)  Maximum visible rows before the popup scrolls.
 ---@field SetEnabled fun(self: Dropdown, enabled: boolean)
 ---@field IsEnabled fun(self: Dropdown): boolean
 ---@field Close fun(self: Dropdown)  Hides the popup and its outside-click catcher.
@@ -51,9 +57,13 @@ function Dropdown.Create(parent, items, onSelect)
     local colorByValue = {}
     local selectedValue
     local autoWidth = true
+    local justifyH = "CENTER"
+    local maxVisibleRows = MAX_VISIBLE_ROWS
     local menu
     local catcher
     local label
+    ---@type { value: any, refresh: fun(selected: boolean) }[]
+    local optionEntries = {}
     Widgets.EnsureFonts()
     local measure = dropdown:CreateFontString(nil, "OVERLAY", Fonts.SUBTITLE)
     measure:SetFontObject(Fonts.SUBTITLE)
@@ -80,8 +90,17 @@ function Dropdown.Create(parent, items, onSelect)
         end
     end
 
+    local function RefreshOptionSelection()
+        for _, entry in ipairs(optionEntries) do
+            entry.refresh(entry.value == selectedValue)
+        end
+    end
+
     local function DiscardMenu()
         CloseMenu()
+        for key in pairs(optionEntries) do
+            optionEntries[key] = nil
+        end
         if menu then
             menu:SetParent(nil)
             menu = nil
@@ -111,8 +130,10 @@ function Dropdown.Create(parent, items, onSelect)
         end
         local maxTextWidth = 0
         for _, item in ipairs(currentItems) do
-            textByValue[item.value] = item.text
-            colorByValue[item.value] = item.color
+            if not item.isHeader then
+                textByValue[item.value] = item.text
+                colorByValue[item.value] = item.color
+            end
             measure:SetText(item.text)
             maxTextWidth = math.max(maxTextWidth, measure:GetStringWidth())
         end
@@ -146,11 +167,18 @@ function Dropdown.Create(parent, items, onSelect)
         end
 
         local optionHeight = Sizes.CONTROL_HEIGHT
-        local contentHeight = math.max(#currentItems, 1) * optionHeight
-        local viewHeight = math.min(contentHeight, MAX_VISIBLE_ROWS * optionHeight)
+        local contentHeight = 0
+        for _, item in ipairs(currentItems) do
+            contentHeight = contentHeight + (item.isHeader and HEADER_ROW_HEIGHT or optionHeight)
+        end
+        contentHeight = math.max(contentHeight, optionHeight)
+        local viewHeight = math.min(contentHeight, maxVisibleRows * optionHeight)
         local needsScroll = contentHeight > viewHeight
         local scrollGutter = needsScroll and (Sizes.SCROLL_BAR_WIDTH + Spacing.SMALL) or 0
-        local options = {}
+        local rows = {}
+        for key in pairs(optionEntries) do
+            optionEntries[key] = nil
+        end
 
         -- Height only: width is locked to the trigger via TOPLEFT+TOPRIGHT in ToggleMenu.
         menu = Widgets.CreateSurface(UIParent, Colors.Surface.RAISED, Colors.Border.DEFAULT)
@@ -196,24 +224,119 @@ function Dropdown.Create(parent, items, onSelect)
             ScrollUtil.InitScrollFrameWithScrollBar(scrollFrame, scrollBar)
         end
 
+        local selectedBg = Theme.WithAlpha(Colors.Accent.MENU, 0.14)
+        local selectedHoverBg = Theme.WithAlpha(Colors.Accent.MENU, 0.22)
+        local defaultOptionColor = (Theme.FontStyles[Fonts.SUBTITLE] and Theme.FontStyles[Fonts.SUBTITLE].color)
+            or Colors.Text.HEADING
+
+        local yOffset = 0
         for index, item in ipairs(currentItems) do
-            local option = Widgets.CreateFlatButton(content, "secondary", function()
-                CloseMenu()
-                onSelect(item.value)
-            end)
-            option:SetText(item.text)
-            if item.color then
-                local optionLabel = option.GetFontString and option:GetFontString()
-                if optionLabel then
-                    optionLabel:SetTextColor(Widgets.UnpackColor(item.color))
+            if item.isHeader then
+                local header = CreateFrame("Frame", nil, content)
+                header:SetHeight(HEADER_ROW_HEIGHT)
+                header:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -yOffset)
+                header:EnableMouse(true)
+                header:EnableMouseWheel(true)
+                header:SetScript("OnMouseWheel", OnMenuMouseWheel)
+
+                local headerBg = header:CreateTexture(nil, "BACKGROUND")
+                headerBg:SetAllPoints()
+                headerBg:SetColorTexture(Widgets.UnpackColor(Colors.Surface.WELL))
+
+                if index > 1 then
+                    local divider = header:CreateTexture(nil, "BORDER")
+                    divider:SetHeight(1)
+                    divider:SetPoint("TOPLEFT", header, "TOPLEFT", 0, 0)
+                    divider:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, 0)
+                    divider:SetColorTexture(Widgets.UnpackColor(Colors.Border.HAIRLINE))
                 end
+
+                local headerLabel = Widgets.CreateLabel(header, Fonts.BODY, item.text)
+                headerLabel:SetJustifyH("LEFT")
+                headerLabel:SetWordWrap(false)
+                headerLabel:SetTextColor(Widgets.UnpackColor(item.color or Colors.Text.ACCENT_MUTED_HOVER))
+                headerLabel:SetPoint("LEFT", header, "LEFT", Spacing.MEDIUM, 0)
+                headerLabel:SetPoint("RIGHT", header, "RIGHT", -Spacing.MEDIUM, 0)
+
+                rows[#rows + 1] = header
+                yOffset = yOffset + HEADER_ROW_HEIGHT
+            else
+                local option = CreateFrame("Button", nil, content)
+                option:SetHeight(optionHeight)
+                option:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -yOffset)
+                option:EnableMouseWheel(true)
+                option:SetScript("OnMouseWheel", OnMenuMouseWheel)
+
+                local bg = option:CreateTexture(nil, "BACKGROUND")
+                bg:SetAllPoints()
+                bg:Hide()
+
+                local accentBar = option:CreateTexture(nil, "ARTWORK")
+                accentBar:SetWidth(SELECTED_BAR_WIDTH)
+                accentBar:SetPoint("TOPLEFT", option, "TOPLEFT", 0, -2)
+                accentBar:SetPoint("BOTTOMLEFT", option, "BOTTOMLEFT", 0, 2)
+                accentBar:SetColorTexture(Widgets.UnpackColor(Colors.Accent.MENU))
+                accentBar:Hide()
+
+                local optionLabel = Widgets.CreateLabel(option, Fonts.SUBTITLE, item.menuText or item.text)
+                optionLabel:SetJustifyH(justifyH)
+                optionLabel:SetWordWrap(false)
+                local leftPad = Spacing.MEDIUM + (item.indent or 0)
+                optionLabel:SetPoint("LEFT", option, "LEFT", leftPad, 0)
+                optionLabel:SetPoint("RIGHT", option, "RIGHT", -Spacing.MEDIUM, 0)
+                optionLabel:SetTextColor(Widgets.UnpackColor(item.color or defaultOptionColor))
+
+                local isSelected = false
+                local isHovered = false
+
+                local function UpdateVisual()
+                    if isSelected then
+                        accentBar:Show()
+                        bg:SetColorTexture(Widgets.UnpackColor(isHovered and selectedHoverBg or selectedBg))
+                        bg:Show()
+                        if not item.color then
+                            optionLabel:SetTextColor(Widgets.UnpackColor(Colors.Text.PRIMARY))
+                        end
+                    elseif isHovered then
+                        accentBar:Hide()
+                        bg:SetColorTexture(Widgets.UnpackColor(Colors.Surface.HOVER))
+                        bg:Show()
+                        if not item.color then
+                            optionLabel:SetTextColor(Widgets.UnpackColor(Colors.Text.PRIMARY))
+                        end
+                    else
+                        accentBar:Hide()
+                        bg:Hide()
+                        optionLabel:SetTextColor(Widgets.UnpackColor(item.color or defaultOptionColor))
+                    end
+                end
+
+                option:SetScript("OnEnter", function()
+                    isHovered = true
+                    UpdateVisual()
+                end)
+                option:SetScript("OnLeave", function()
+                    isHovered = false
+                    UpdateVisual()
+                end)
+                option:SetScript("OnClick", function()
+                    CloseMenu()
+                    onSelect(item.value)
+                end)
+
+                optionEntries[#optionEntries + 1] = {
+                    value = item.value,
+                    refresh = function(selected)
+                        isSelected = selected
+                        UpdateVisual()
+                    end,
+                }
+                rows[#rows + 1] = option
+                yOffset = yOffset + optionHeight
             end
-            option:SetHeight(optionHeight)
-            option:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -((index - 1) * optionHeight))
-            option:EnableMouseWheel(true)
-            option:SetScript("OnMouseWheel", OnMenuMouseWheel)
-            options[index] = option
         end
+
+        RefreshOptionSelection()
 
         -- Runs after TOPLEFT+TOPRIGHT pin the menu to the trigger's real laid-out width.
         menu:HookScript("OnSizeChanged", function(self, menuWidth)
@@ -222,8 +345,8 @@ function Dropdown.Create(parent, items, onSelect)
             end
             local innerWidth = math.max(menuWidth - 2 * Sizes.BORDER - scrollGutter, 1)
             content:SetWidth(innerWidth)
-            for _, option in ipairs(options) do
-                option:SetWidth(innerWidth)
+            for _, row in ipairs(rows) do
+                row:SetWidth(innerWidth)
             end
         end)
     end
@@ -285,6 +408,7 @@ function Dropdown.Create(parent, items, onSelect)
     function dropdown:SetSelected(value)
         selectedValue = value
         ApplySelectedLabel()
+        RefreshOptionSelection()
     end
 
     function dropdown:SetItems(nextItems)
@@ -298,9 +422,18 @@ function Dropdown.Create(parent, items, onSelect)
         ApplyItems(currentItems)
     end
 
-    ---@param justifyH string  "LEFT", "CENTER", or "RIGHT".
-    function dropdown:SetJustifyH(justifyH)
-        label:SetJustifyH(justifyH)
+    ---@param nextJustifyH string  "LEFT", "CENTER", or "RIGHT".
+    function dropdown:SetJustifyH(nextJustifyH)
+        justifyH = nextJustifyH
+        label:SetJustifyH(nextJustifyH)
+        DiscardMenu()
+    end
+
+    ---@param rows integer
+    function dropdown:SetMaxVisibleRows(rows)
+        assert(type(rows) == "number" and rows >= 1, "Bad maxVisibleRows")
+        maxVisibleRows = math.floor(rows)
+        DiscardMenu()
     end
 
     function dropdown:SetEnabled(enabled)

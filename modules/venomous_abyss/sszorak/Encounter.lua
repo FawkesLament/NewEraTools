@@ -1,13 +1,14 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("Sszorak")
 local BossEncounter = ns.BossEncounter
+local EncounterCatalog = ns.EncounterCatalog
 
 local Sszorak = ns.Modules.Get("Sszorak")
 local Timeline = Internals.Timeline
 
 -- Mythic Sszorak in The Venomous Abyss; matches DBM/WCL encounter ID 3420.
-local ENCOUNTER_ID = 3420
-local INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
+local BOSS = EncounterCatalog.Require(EncounterCatalog.ID.SSZORAK)
+local ENCOUNTER_ID = BOSS.encounterID
 -- The boss is tanked on the entrance-exit centerline, near the entrance edge at x = 1.
 local BOSS_X = 0.7
 -- How far each group stands above or below the boss.
@@ -37,11 +38,7 @@ Sszorak.STATION_HOME = STATION_HOME
 Sszorak.STATION_CENTER = STATION_CENTER
 Sszorak.STATION_FAR = STATION_FAR
 
-Internals.Encounter = BossEncounter.New({
-    encounterID = ENCOUNTER_ID,
-    instanceID = INSTANCE_ID,
-    subzones = { "Altar of the Six Winds", "六风祭坛" },
-})
+Internals.Encounter = BossEncounter.New(BOSS)
 
 ---@type SszorakGroup[]
 Sszorak.GROUPS = { "A", "B" }

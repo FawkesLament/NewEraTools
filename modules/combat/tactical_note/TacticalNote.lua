@@ -1,6 +1,7 @@
 -- Tactical Note module: per-encounter note persistence, settings validation, and status/save hooks.
 local _, ns = ...
 local L = ns.L
+local EncounterCatalog = ns.EncounterCatalog
 local Group = ns.Api.Group
 local Unit = ns.Api.Unit
 
@@ -10,26 +11,6 @@ local LEAD_TIME_MAX = 30
 local DEFAULT_ENCOUNTER_ID = 0
 local DEFAULT_PREVIEW_MAX_LINES = 6
 local DEBOUNCE_SECONDS = 0.3
-
----@class TacticalNoteEncounterDef
----@field id integer
----@field nameKey string
-
--- Static encounter catalog: general/test placeholder followed by current raid encounters.
----@type TacticalNoteEncounterDef[]
-local ENCOUNTERS = {
-    { id = DEFAULT_ENCOUNTER_ID, nameKey = "TACTICAL_NOTE_ENCOUNTER_GENERAL" },
-    { id = 3497, nameKey = "THE_LOST_EXPLORERS_TITLE" },
-    { id = 3420, nameKey = "SSZORAK_TITLE" },
-    { id = 3421, nameKey = "TWIN_FANGS_TITLE" },
-    { id = 3429, nameKey = "COILED_ALTAR_TITLE" },
-    { id = 3492, nameKey = "ULATEK_TITLE" },
-}
-
-local ENCOUNTER_BY_ID = {}
-for _, entry in ipairs(ENCOUNTERS) do
-    ENCOUNTER_BY_ID[entry.id] = entry
-end
 
 ---@class TacticalNote: Module
 ---@field RenderStatusBar fun(summaryText: string, isError: boolean|nil)|nil  Bound by TacticalNoteUI.
@@ -150,14 +131,41 @@ function TacticalNote.CountLines(text)
     return lines
 end
 
----Returns the ordered encounter choices with localized display names.
----@return { id: integer, name: string }[]
+---@param entry EncounterMetadata
+---@return string
+local function FormatEncounterLabel(entry)
+    local hasInstance = type(entry.instanceName) == "string" and entry.instanceName ~= ""
+    local hasOrder = type(entry.order) == "number" and entry.order > 0
+    if hasInstance and hasOrder then
+        return string.format("[%s #%d] %s", entry.instanceName, entry.order, entry.name)
+    end
+    if hasInstance then
+        return string.format("[%s] %s", entry.instanceName, entry.name)
+    end
+    if hasOrder then
+        return string.format("#%d %s", entry.order, entry.name)
+    end
+    return entry.name
+end
+
+---Returns the ordered encounter choices with localized display names:
+---general/test placeholder followed by all encounters from `EncounterCatalog`.
+---@return { id: integer, name: string, bossName: string|nil, instanceID: integer|nil, instanceName: string|nil, order: integer|nil }[]
 function TacticalNote:GetEncounters()
-    local list = {}
-    for index, entry in ipairs(ENCOUNTERS) do
-        list[index] = {
-            id = entry.id,
-            name = L[entry.nameKey],
+    local list = {
+        {
+            id = DEFAULT_ENCOUNTER_ID,
+            name = L.TACTICAL_NOTE_ENCOUNTER_GENERAL,
+        },
+    }
+    for _, entry in ipairs(EncounterCatalog.List()) do
+        list[#list + 1] = {
+            id = entry.encounterID,
+            name = FormatEncounterLabel(entry),
+            bossName = entry.name,
+            instanceID = entry.instanceID,
+            instanceName = entry.instanceName,
+            order = entry.order,
         }
     end
     return list
@@ -166,15 +174,21 @@ end
 ---@param encounterID any
 ---@return boolean
 function TacticalNote:IsKnownEncounter(encounterID)
-    return type(encounterID) == "number" and ENCOUNTER_BY_ID[encounterID] ~= nil
+    if encounterID == DEFAULT_ENCOUNTER_ID then
+        return true
+    end
+    return EncounterCatalog.IsKnown(encounterID)
 end
 
 ---@param encounterID integer
 ---@return string
 function TacticalNote:GetEncounterName(encounterID)
-    local entry = ENCOUNTER_BY_ID[encounterID]
+    if encounterID == DEFAULT_ENCOUNTER_ID then
+        return L.TACTICAL_NOTE_ENCOUNTER_GENERAL
+    end
+    local entry = EncounterCatalog.Get(encounterID)
     if entry then
-        return L[entry.nameKey]
+        return FormatEncounterLabel(entry)
     end
     return tostring(encounterID)
 end

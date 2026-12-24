@@ -3,6 +3,7 @@ local Internals = ns.Modules.Internals("TwinFangs")
 local L = ns.L
 local BossEncounter = ns.BossEncounter
 local CalloutManager = ns.CalloutManager
+local EncounterCatalog = ns.EncounterCatalog
 local EncounterTimeline = ns.Api.EncounterTimeline
 local Instance = ns.Api.Instance
 local Timer = ns.Api.Timer
@@ -12,8 +13,8 @@ local CALLOUT_SOURCE = "TwinFangs"
 local TwinFangs = ns.Modules.Get("TwinFangs")
 
 -- Mythic Twin Fangs in The Venomous Abyss.
-local ENCOUNTER_ID = 3421
-local INSTANCE_ID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
+local BOSS = EncounterCatalog.Require(EncounterCatalog.ID.TWIN_FANGS)
+local ENCOUNTER_ID = BOSS.encounterID
 -- Timeline bar lengths that round to these values mark Ravenous Feast's begin cast.
 local FEAST_DURATION = 57
 local CYCLE_DURATION = 61
@@ -44,11 +45,7 @@ TwinFangs.HIT3_GAP = HIT3_GAP
 TwinFangs.HIT1_LEAD = HIT1_LEAD
 TwinFangs.PREPARE_LEAD = PREPARE_LEAD
 
-Internals.Encounter = BossEncounter.New({
-    encounterID = ENCOUNTER_ID,
-    instanceID = INSTANCE_ID,
-    subzones = { "Pit of Fangs", "毒牙深渊" },
-})
+Internals.Encounter = BossEncounter.New(BOSS)
 
 -- The active Mythic pull's scope; owns its listeners and scheduled reminders.
 ---@type ResourceScope|nil

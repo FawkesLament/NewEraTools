@@ -1,13 +1,14 @@
 local _, ns = ...
 local L = ns.L
 local CalloutManager = ns.CalloutManager
+local EncounterCatalog = ns.EncounterCatalog
 local Encounter = ns.Api.Encounter
 local EncounterTimeline = ns.Api.EncounterTimeline
 local Spell = ns.Api.Spell
 
 local CALLOUT_SOURCE = "TheLostExplorers"
 
-local ENCOUNTER_ID = 3497 -- The Lost Explorers
+local ENCOUNTER_ID = EncounterCatalog.ID.THE_LOST_EXPLORERS -- The Lost Explorers
 local BOSS_UNIT = "boss2" -- Mor'zahi
 -- Timeline bars that round to 60s are Mor'zahi's Command or Final Ascension (no stable spell ID filter).
 local TIMELINE_DURATION = 60

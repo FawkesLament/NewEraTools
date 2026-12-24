@@ -7,6 +7,7 @@
     <Script file="AddonCheckCodec.lua"/>
     <Script file="AddonCheck.lua"/>
     <Script file="AddonCheckSession.lua"/>
+    <Script file="EncounterCatalog.lua"/>
     <Script file="BossEncounter.lua"/>
     <Script file="PhaseMachine.lua"/>
 </Ui>

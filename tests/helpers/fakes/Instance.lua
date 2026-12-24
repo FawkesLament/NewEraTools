@@ -14,6 +14,7 @@ return function()
         inInstance = false,
         currentRaidIds = {},
         currentDungeonIds = {},
+        currentTierRaidEncounters = {},
         seasonalMythicIds = {},
         seasonalMythicNames = {},
         enteringWorldCallbacks = {},
@@ -49,6 +50,21 @@ return function()
 
     function Instance.IsCurrentExpansionRaid(instanceID)
         return Instance.currentRaidIds[instanceID] == true
+    end
+
+    function Instance.ListCurrentTierRaidEncounters()
+        local copy = {}
+        for index, entry in ipairs(Instance.currentTierRaidEncounters) do
+            copy[index] = {
+                encounterID = entry.encounterID,
+                journalEncounterID = entry.journalEncounterID,
+                name = entry.name,
+                instanceID = entry.instanceID,
+                instanceName = entry.instanceName,
+                order = entry.order,
+            }
+        end
+        return copy
     end
 
     function Instance.IsCurrentExpansionDungeon(instanceID)

@@ -14,8 +14,10 @@ end
 describe("Instance production", function()
     local saved = {}
     local tier
+    local selectedInstance
     local queries
     local raidMap
+    local raidBosses
 
     local function SaveGlobals()
         saved.GetInstanceInfo = GetInstanceInfo
@@ -24,13 +26,25 @@ describe("Instance production", function()
         saved.EJ_GetCurrentTier = EJ_GetCurrentTier
         saved.EJ_SelectTier = EJ_SelectTier
         saved.EJ_GetInstanceByIndex = EJ_GetInstanceByIndex
+        saved.EJ_SelectInstance = EJ_SelectInstance
+        saved.EJ_GetEncounterInfoByIndex = EJ_GetEncounterInfoByIndex
         saved.C_ChallengeMode = C_ChallengeMode
     end
 
     local function InstallJournal()
         tier = 1
+        selectedInstance = nil
         queries = 0
         raidMap = CURRENT_RAID
+        raidBosses = {
+            [9] = {
+                { name = "World Boss", journalID = 199, encounterID = 3999 },
+            },
+            [10] = {
+                { name = "Boss One", journalID = 201, encounterID = 4001 },
+                { name = "Boss Two", journalID = 202, encounterID = 4002 },
+            },
+        }
         GetInstanceInfo = function()
             return nil
         end
@@ -48,19 +62,39 @@ describe("Instance production", function()
         end
         EJ_GetInstanceByIndex = function(index, isRaid)
             queries = queries + 1
+            if tier == 2 and isRaid then
+                if index == 1 then
+                    -- World bosses entry: shouldDisplayDifficulty is false.
+                    return 9, "World Bosses", nil, nil, nil, nil, nil, nil, nil, false, 2601
+                end
+                if index == 2 then
+                    return 10, "Current Raid", nil, nil, nil, nil, nil, nil, nil, true, raidMap
+                end
+                return nil
+            end
             if index ~= 1 then
                 return nil
             end
-            if tier == 2 and isRaid then
-                return 10, "Current Raid", nil, nil, nil, nil, nil, nil, nil, nil, raidMap
-            end
             if tier == 2 and not isRaid then
-                return 11, "Current Dungeon", nil, nil, nil, nil, nil, nil, nil, nil, CURRENT_DUNGEON
+                return 11, "Current Dungeon", nil, nil, nil, nil, nil, nil, nil, true, CURRENT_DUNGEON
             end
             if tier == 1 and not isRaid then
-                return 12, "Seasonal Name", nil, nil, nil, nil, nil, nil, nil, nil, SEASONAL_DUNGEON
+                return 12, "Seasonal Name", nil, nil, nil, nil, nil, nil, nil, true, SEASONAL_DUNGEON
             end
             return nil
+        end
+        EJ_SelectInstance = function(journalInstanceID)
+            selectedInstance = journalInstanceID
+        end
+        EJ_GetEncounterInfoByIndex = function(index, journalInstanceID)
+            queries = queries + 1
+            local id = journalInstanceID or selectedInstance
+            local bosses = raidBosses[id]
+            local boss = bosses and bosses[index]
+            if not boss then
+                return nil
+            end
+            return boss.name, "", boss.journalID, 0, "", id, boss.encounterID, raidMap
         end
         C_ChallengeMode = {
             GetMapTable = function()
@@ -87,6 +121,8 @@ describe("Instance production", function()
         EJ_GetCurrentTier = saved.EJ_GetCurrentTier
         EJ_SelectTier = saved.EJ_SelectTier
         EJ_GetInstanceByIndex = saved.EJ_GetInstanceByIndex
+        EJ_SelectInstance = saved.EJ_SelectInstance
+        EJ_GetEncounterInfoByIndex = saved.EJ_GetEncounterInfoByIndex
         C_ChallengeMode = saved.C_ChallengeMode
     end)
 
@@ -160,17 +196,73 @@ describe("Instance production", function()
         assert.is_false(Instance.IsMythicDungeonDifficulty(Instance.DIFFICULTY_MYTHIC_RAID))
     end)
 
+    it("lists current-tier raid encounters from the Encounter Journal and caches non-empty results", function()
+        local Instance = Load()
+        local encounters = Instance.ListCurrentTierRaidEncounters()
+        assert.same({
+            {
+                encounterID = 4001,
+                journalEncounterID = 201,
+                name = "Boss One",
+                instanceID = CURRENT_RAID,
+                instanceName = "Current Raid",
+                order = 1,
+            },
+            {
+                encounterID = 4002,
+                journalEncounterID = 202,
+                name = "Boss Two",
+                instanceID = CURRENT_RAID,
+                instanceName = "Current Raid",
+                order = 2,
+            },
+        }, encounters)
+        assert.equals(1, tier)
+
+        -- Mutating the returned copy does not corrupt the cache, and subsequent calls reuse the cache.
+        local afterFirst = queries
+        encounters[1].name = "Mutated"
+        local second = Instance.ListCurrentTierRaidEncounters()
+        assert.equals(afterFirst, queries)
+        assert.equals("Boss One", second[1].name)
+
+        -- RefreshCaches invalidates the encounter cache.
+        raidBosses[10] = {
+            { name = "Boss Three", journalID = 203, encounterID = 4003 },
+        }
+        Instance.RefreshCaches()
+        local refreshed = Instance.ListCurrentTierRaidEncounters()
+        assert.equals(1, #refreshed)
+        assert.equals(4003, refreshed[1].encounterID)
+    end)
+
+    it("retries Encounter Journal raid encounter queries when an earlier call returned empty", function()
+        raidBosses[10] = {}
+        local Instance = Load()
+        assert.same({}, Instance.ListCurrentTierRaidEncounters())
+
+        raidBosses[10] = {
+            { name = "Delayed Boss", journalID = 204, encounterID = 4004 },
+        }
+        local loaded = Instance.ListCurrentTierRaidEncounters()
+        assert.equals(1, #loaded)
+        assert.equals(4004, loaded[1].encounterID)
+    end)
+
     it("fails closed when the journal and challenge-mode APIs are missing", function()
         EJ_GetNumTiers = nil
         EJ_GetCurrentTier = nil
         EJ_SelectTier = nil
         EJ_GetInstanceByIndex = nil
+        EJ_SelectInstance = nil
+        EJ_GetEncounterInfoByIndex = nil
         C_ChallengeMode = nil
         local Instance = Load()
         assert.is_false(Instance.IsCurrentExpansionRaid(CURRENT_RAID))
         assert.is_false(Instance.IsCurrentExpansionDungeon(CURRENT_DUNGEON))
         assert.is_false(Instance.IsSeasonalMythicDungeon(SEASONAL_DUNGEON, "Seasonal Name"))
         assert.is_false(Instance.IsChallengeModeActive())
+        assert.same({}, Instance.ListCurrentTierRaidEncounters())
         Instance.RefreshCaches()
         assert.is_false(Instance.IsCurrentExpansionRaid(CURRENT_RAID))
     end)

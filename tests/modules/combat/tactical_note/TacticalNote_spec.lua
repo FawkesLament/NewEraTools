@@ -54,6 +54,39 @@ describe("TacticalNote", function()
         assert.equals(TacticalNote.DEFAULT_ENCOUNTER_ID, TacticalNote:GetSelectedEncounterID())
     end)
 
+    it("exposes Encounter Journal raid bosses beyond modules with dedicated boss helpers", function()
+        ns.Api.Instance.currentTierRaidEncounters = {
+            {
+                encounterID = 3401,
+                journalEncounterID = 101,
+                name = "一号首领",
+                instanceID = 3004,
+                instanceName = "烈毒之渊",
+                order = 1,
+            },
+            {
+                encounterID = 3420,
+                journalEncounterID = 105,
+                name = "斯索拉克",
+                instanceID = 3004,
+                instanceName = "烈毒之渊",
+                order = 5,
+            },
+        }
+
+        assert.is_true(TacticalNote:IsKnownEncounter(3401))
+        assert.equals("[烈毒之渊 #1] 一号首领", TacticalNote:GetEncounterName(3401))
+        TacticalNote:SetSelectedEncounterID(3401)
+        assert.equals(3401, TacticalNote:GetSelectedEncounterID())
+
+        local encounters = TacticalNote:GetEncounters()
+        assert.equals(TacticalNote.DEFAULT_ENCOUNTER_ID, encounters[1].id)
+        assert.equals(3401, encounters[2].id)
+        assert.equals("[烈毒之渊 #1] 一号首领", encounters[2].name)
+        assert.equals(3420, encounters[3].id)
+        assert.equals("[烈毒之渊 #5] 斯索拉克", encounters[3].name)
+    end)
+
     describe("lead time validation", function()
         it("accepts valid non-negative numbers within 0..30", function()
             local ok, value = TacticalNote:SetDefaultLeadTime("0")
