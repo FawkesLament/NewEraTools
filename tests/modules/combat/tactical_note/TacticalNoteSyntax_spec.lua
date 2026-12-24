@@ -87,10 +87,31 @@ describe("TacticalNote Syntax", function()
             assert.is_true(rendered:find("|cffcc6666!@tank|r", 1, true) ~= nil)
             assert.is_true(rendered:find("|cffcc6666!@小王|r", 1, true) ~= nil)
             assert.is_true(rendered:find("|cffc9bd8c@张三|r", 1, true) ~= nil)
-            -- @李四 inside body text stays plain body color (not wrapped in player color).
-            assert.is_nil(rendered:find("|cffc9bd8c@李四|r", 1, true))
-            assert.is_true(rendered:find(" 找 @李四 集合", 1, true) ~= nil)
+            assert.is_true(rendered:find("|cffc9bd8c@李四|r", 1, true) ~= nil)
             assert.equals(raw, Syntax.Decode(rendered))
+        end)
+
+        it("colors multiple audience groups on the same line without coloring embedded @", function()
+            local raw = "{time:1:30,p1} @张三 信息1|A @李四 !@小王 信息2 @healer 抬血 foo@bar"
+            local resolvedCalls = {}
+            local rendered = Syntax.ColorLine(raw, function(name)
+                resolvedCalls[#resolvedCalls + 1] = name
+                if name == "张三" then
+                    return "#3FC7EB"
+                end
+                if name == "李四" then
+                    return "#C79C6E"
+                end
+                return nil
+            end)
+            assert.is_true(rendered:find("|cff3fc7eb@张三|r 信息1||A ", 1, true) ~= nil)
+            assert.is_true(rendered:find("|cffc79c6e@李四|r |cffcc6666!@小王|r 信息2 ", 1, true) ~= nil)
+            assert.is_true(rendered:find("|cff6faf84@healer|r 抬血 foo@bar", 1, true) ~= nil)
+            assert.same({ "张三", "李四" }, resolvedCalls)
+            assert.equals(raw, Syntax.Decode(rendered))
+            for rawPos = 0, #raw do
+                assert.equals(rawPos, Syntax.DisplayToSource(rendered, Syntax.SourceToDisplay(rendered, rawPos)))
+            end
         end)
 
         it("uses resolvePlayerColor for @player, keeps !@player excluded, and falls back to #C9BD8C", function()
@@ -129,10 +150,10 @@ describe("TacticalNote Syntax", function()
             assert.is_true(cleared:find("|cffc9bd8c@张三|r", 1, true) ~= nil)
         end)
 
-        it("does not color isolated @ or !@ tokens and stops audience scanning there", function()
-            local raw = "{time:0:30} @ @tank 集合"
+        it("does not color isolated @ or !@ tokens while still coloring subsequent audience tags", function()
+            local raw = "{time:0:30} @ !@ @tank 集合"
             local rendered = Syntax.ColorLine(raw)
-            assert.is_nil(rendered:find("|cff6c9bc9@tank|r", 1, true))
+            assert.is_true(rendered:find(" @ !@ |cff6c9bc9@tank|r 集合", 1, true) ~= nil)
             assert.equals(raw, Syntax.Decode(rendered))
         end)
 

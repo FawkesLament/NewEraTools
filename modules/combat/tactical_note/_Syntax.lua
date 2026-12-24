@@ -407,26 +407,28 @@ function Syntax.ColorLine(rawLine, resolvePlayerColor)
                 Wrap(COLORS.PUNCTUATION, "}"),
             }
             local pos = closePos + 1
+            local plainStart = pos
             local len = #rawLine
             while pos <= len do
                 local wsEnd = rawLine:match("^[ \t]*()", pos)
                 local tokenStart = wsEnd or pos
                 local tokenEnd = rawLine:match("^[^ \t]+()", tokenStart)
                 if not tokenEnd then
-                    parts[#parts + 1] = Syntax.Encode(rawLine:sub(pos))
                     break
                 end
                 local token = rawLine:sub(tokenStart, tokenEnd - 1)
                 local tagColor = MatchAudienceColor(token, resolver)
-                if not tagColor then
-                    parts[#parts + 1] = Syntax.Encode(rawLine:sub(pos))
-                    break
+                if tagColor then
+                    if tokenStart > plainStart then
+                        parts[#parts + 1] = Syntax.Encode(rawLine:sub(plainStart, tokenStart - 1))
+                    end
+                    parts[#parts + 1] = Wrap(tagColor, token)
+                    plainStart = tokenEnd
                 end
-                if tokenStart > pos then
-                    parts[#parts + 1] = Syntax.Encode(rawLine:sub(pos, tokenStart - 1))
-                end
-                parts[#parts + 1] = Wrap(tagColor, token)
                 pos = tokenEnd
+            end
+            if plainStart <= len then
+                parts[#parts + 1] = Syntax.Encode(rawLine:sub(plainStart))
             end
             colored = table.concat(parts)
         end

@@ -17,7 +17,10 @@ local Sizes = Theme.Sizes
 local Spacing = Theme.Spacing
 
 local TacticalNote = ns.Modules.Get("TacticalNote")
-local Syntax = ns.Modules.Internals("TacticalNote").Syntax
+local Internals = ns.Modules.Internals("TacticalNote")
+local Syntax = Internals.Syntax
+local Autocomplete = Internals.Autocomplete
+local AutocompletePopup = Internals.AutocompletePopup
 
 local MIN_EDITOR_HEIGHT = 240
 local STATUS_BAR_HEIGHT = 24
@@ -85,6 +88,21 @@ local statusLabel = nil
 local clearConfirmWindow = nil
 ---@type integer|nil
 local pendingClearEncounterID = nil
+
+---@type TacticalNoteAutocompletePopup|nil
+local autocompletePopup = nil
+---@type TacticalNoteAutocompleteContext|nil
+local autocompleteContext = nil
+---@type string|nil
+local dismissedTokenKey = nil
+---@type integer|nil
+local pendingArrowCaret = nil
+---@type number
+local lastCursorX = 0
+---@type number
+local lastCursorY = 0
+---@type number
+local lastCursorHeight = 16
 
 local function CancelDebounceTimer()
     if debounceTimer then
@@ -297,11 +315,96 @@ local function ShouldHighlightImmediately(rawText, rawCaret)
     return prevChar == "\n" or prevChar == "}" or prevChar == " " or prevChar == "\t"
 end
 
+local function DismissAutocomplete(rememberDismissed)
+    if rememberDismissed and autocompleteContext and editorBox then
+        local rawText = editorBox:GetText() or ""
+        local lineIdx = Syntax.GetLineIndexAtByte(rawText, autocompleteContext.replaceStart)
+        dismissedTokenKey = lineIdx .. ":" .. autocompleteContext.replaceStart
+    end
+    autocompleteContext = nil
+    pendingArrowCaret = nil
+    if autocompletePopup then
+        autocompletePopup:HidePopup()
+    end
+end
+
+---@param candidate TacticalNoteAutocompleteCandidate
+local function CommitAutocompleteCandidate(candidate)
+    if not editorBox or not autocompleteContext or not candidate then
+        return
+    end
+    local rawText = editorBox:GetText() or ""
+    local nextText, nextCaret = Autocomplete.ApplyCompletion(rawText, autocompleteContext, candidate.insertValue)
+    DismissAutocomplete(false)
+    dismissedTokenKey = nil
+
+    activeEditLine = Syntax.GetLineIndexAtByte(nextText, nextCaret)
+    local rendered = Syntax.RenderText(nextText, activeEditLine)
+    isRenderingHighlight = true
+    suppressCursorScroll = true
+    renderingRawText = nextText
+    nativeSetText(editorBox, rendered)
+    nativeSetCursor(editorBox, Syntax.SourceToDisplay(rendered, nextCaret))
+    renderingRawText = nil
+    suppressCursorScroll = false
+    isRenderingHighlight = false
+
+    editorBox:SetFocus()
+    SyncEditorGeometry()
+    UpdateClearButtonState()
+    ScheduleDebouncedSave()
+end
+
+local function RefreshAutocomplete()
+    if
+        not editorBox
+        or not editorScroll
+        or not editorBox:HasFocus()
+        or IsEditorComposing()
+        or isRenderingHighlight
+        or suppressTextChanged
+    then
+        DismissAutocomplete(false)
+        return
+    end
+    local rawText = editorBox:GetText() or ""
+    local rawCaret = editorBox:GetCursorPosition()
+    local context = Autocomplete.ExtractContext(rawText, rawCaret)
+    if not context then
+        dismissedTokenKey = nil
+        DismissAutocomplete(false)
+        return
+    end
+    local tokenKey = Syntax.GetLineIndexAtByte(rawText, context.replaceStart) .. ":" .. context.replaceStart
+    if dismissedTokenKey == tokenKey then
+        return
+    end
+    dismissedTokenKey = nil
+
+    local candidates = Autocomplete.GetCandidates(context.query, context.prefix)
+    if #candidates == 0 then
+        DismissAutocomplete(false)
+        return
+    end
+
+    autocompleteContext = context
+    if not autocompletePopup then
+        autocompletePopup = AutocompletePopup.Create(CommitAutocompleteCandidate)
+    end
+    local _, fontSize = editorBox:GetFont()
+    local lineHeight = math.max(lastCursorHeight or 0, (fontSize or 13) + 4, 18)
+    local visX = lastCursorX + TEXT_INSET
+    local visTopY = lastCursorY - TEXT_INSET + (editorScroll:GetVerticalScroll() or 0)
+    autocompletePopup:ShowCandidates(candidates, editorScroll, visX, visTopY, lineHeight)
+end
+
 ---@param encounterID integer
 local function LoadEncounterNote(encounterID)
     currentEncounterID = encounterID
     local rawText = TacticalNote:GetNote(encounterID)
     DetachHighlightUpdate()
+    DismissAutocomplete(false)
+    dismissedTokenKey = nil
     pendingNormalizeLine = nil
     if editorBox then
         suppressTextChanged = true
@@ -341,6 +444,8 @@ local function ConfirmPendingClear()
     end
     CancelDebounceTimer()
     DetachHighlightUpdate()
+    DismissAutocomplete(false)
+    dismissedTokenKey = nil
     pendingNormalizeLine = nil
     hasPendingChanges = false
     if targetID == currentEncounterID and editorBox then
@@ -630,7 +735,33 @@ local function Build(container)
         end
     end)
     editorBox:SetScript("OnEscapePressed", function(self)
+        if autocompletePopup and autocompletePopup:IsPopupShown() then
+            DismissAutocomplete(true)
+            return
+        end
         self:ClearFocus()
+    end)
+    editorBox:SetScript("OnTabPressed", function()
+        if autocompletePopup and autocompletePopup:IsPopupShown() then
+            local selected = autocompletePopup:GetSelectedCandidate()
+            if selected then
+                CommitAutocompleteCandidate(selected)
+            end
+        end
+    end)
+    editorBox:SetScript("OnKeyDown", function(self, key)
+        if not autocompletePopup or not autocompletePopup:IsPopupShown() or not autocompleteContext then
+            return
+        end
+        if key == "UP" then
+            pendingArrowCaret = autocompleteContext.replaceEnd
+            autocompletePopup:SelectOffset(-1)
+            self:SetCursorPosition(pendingArrowCaret)
+        elseif key == "DOWN" then
+            pendingArrowCaret = autocompleteContext.replaceEnd
+            autocompletePopup:SelectOffset(1)
+            self:SetCursorPosition(pendingArrowCaret)
+        end
     end)
     editorBox:SetScript("OnEditFocusGained", function(self)
         editorSurface:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
@@ -643,6 +774,8 @@ local function Build(container)
     editorBox:SetScript("OnEditFocusLost", function()
         editorSurface:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Border.DEFAULT))
         DetachHighlightUpdate()
+        DismissAutocomplete(false)
+        dismissedTokenKey = nil
         mouseDragStartCaret = nil
         mouseDragMoved = false
         local lineToNormalize = activeEditLine or pendingNormalizeLine
@@ -653,7 +786,18 @@ local function Build(container)
         end
         FlushPendingSave()
     end)
-    editorBox:SetScript("OnCursorChanged", function(self, _, y, _, height)
+    editorBox:SetScript("OnCursorChanged", function(self, x, y, _, height)
+        if pendingArrowCaret ~= nil then
+            local restoreCaret = pendingArrowCaret
+            pendingArrowCaret = nil
+            if self:GetCursorPosition() ~= restoreCaret then
+                self:SetCursorPosition(restoreCaret)
+            end
+            return
+        end
+        lastCursorX = x or 0
+        lastCursorY = y or 0
+        lastCursorHeight = height or 16
         if not suppressCursorScroll then
             local cursorTop = -y
             local cursorBottom = cursorTop + height
@@ -680,6 +824,7 @@ local function Build(container)
             elseif rawCaret ~= mouseDragStartCaret then
                 mouseDragMoved = true
                 DetachHighlightUpdate()
+                DismissAutocomplete(false)
             end
         else
             mouseDragStartCaret = nil
@@ -695,6 +840,9 @@ local function Build(container)
         elseif not activeEditLine then
             activeEditLine = nextLine
         end
+        if not mouseDragMoved then
+            RefreshAutocomplete()
+        end
     end)
     editorBox:SetScript("OnTextChanged", function(self, userInput)
         if isRenderingHighlight then
@@ -704,6 +852,8 @@ local function Build(container)
         if not userInput or suppressTextChanged then
             return
         end
+        pendingArrowCaret = nil
+        dismissedTokenKey = nil
         mouseDragStartCaret = nil
         mouseDragMoved = false
         UpdateClearButtonState()
@@ -721,6 +871,7 @@ local function Build(container)
             local delay = ShouldHighlightImmediately(rawText, rawCaret) and 0 or HIGHLIGHT_DEBOUNCE_SECONDS
             ScheduleHighlight(delay)
         end
+        RefreshAutocomplete()
     end)
 
     editorScroll:HookScript("OnSizeChanged", function()
@@ -770,6 +921,8 @@ local function Build(container)
 
     container:HookScript("OnHide", function()
         DetachHighlightUpdate()
+        DismissAutocomplete(false)
+        dismissedTokenKey = nil
         if activeEditLine then
             ApplySyntaxHighlight(nil, activeEditLine)
             activeEditLine = nil
@@ -790,6 +943,9 @@ function TacticalNote:OnEnable()
         Syntax.ClearCache()
         if editorBox and editorBox:IsVisible() and not isRenderingHighlight and not IsEditorComposing() then
             ScheduleHighlight(0)
+            if autocompletePopup and autocompletePopup:IsPopupShown() then
+                RefreshAutocomplete()
+            end
         end
     end)
     ns.MainPanel:RegisterSection({
