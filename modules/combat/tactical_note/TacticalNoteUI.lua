@@ -103,11 +103,20 @@ local lastCursorX = 0
 local lastCursorY = 0
 ---@type number
 local lastCursorHeight = 16
+---@type table|nil
+local focusLostTimer = nil
 
 local function CancelDebounceTimer()
     if debounceTimer then
         debounceTimer:Cancel()
         debounceTimer = nil
+    end
+end
+
+local function CancelFocusLostTimer()
+    if focusLostTimer then
+        focusLostTimer:Cancel()
+        focusLostTimer = nil
     end
 end
 
@@ -316,6 +325,7 @@ local function ShouldHighlightImmediately(rawText, rawCaret)
 end
 
 local function DismissAutocomplete(rememberDismissed)
+    CancelFocusLostTimer()
     if rememberDismissed and autocompleteContext and editorBox then
         local rawText = editorBox:GetText() or ""
         local lineIdx = Syntax.GetLineIndexAtByte(rawText, autocompleteContext.replaceStart)
@@ -816,15 +826,8 @@ local function Build(container)
             self:SetCursorPosition(pendingArrowCaret)
         end
     end)
-    editorBox:SetScript("OnEditFocusGained", function(self)
-        editorSurface:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
-        mouseDragStartCaret = nil
-        mouseDragMoved = false
-        local rawText = self:GetText() or ""
-        activeEditLine = Syntax.GetLineIndexAtByte(rawText, self:GetCursorPosition())
-        ScheduleHighlight(0)
-    end)
-    editorBox:SetScript("OnEditFocusLost", function()
+    local function FinishFocusLost()
+        CancelFocusLostTimer()
         editorSurface:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Border.DEFAULT))
         DetachHighlightUpdate()
         DismissAutocomplete(false)
@@ -838,6 +841,32 @@ local function Build(container)
             ApplySyntaxHighlight(nil, lineToNormalize)
         end
         FlushPendingSave()
+    end
+
+    editorBox:SetScript("OnEditFocusGained", function(self)
+        CancelFocusLostTimer()
+        editorSurface:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
+        mouseDragStartCaret = nil
+        mouseDragMoved = false
+        local rawText = self:GetText() or ""
+        activeEditLine = Syntax.GetLineIndexAtByte(rawText, self:GetCursorPosition())
+        ScheduleHighlight(0)
+    end)
+    editorBox:SetScript("OnEditFocusLost", function()
+        -- Clicking an autocomplete row blurs the EditBox before the row's OnMouseDown fires;
+        -- defer dismissal one frame so the click can commit and restore focus first.
+        if autocompletePopup and autocompletePopup:IsPopupShown() and autocompletePopup:IsMouseOver() then
+            CancelFocusLostTimer()
+            focusLostTimer = Timer.NewTimer(0, function()
+                focusLostTimer = nil
+                if editorBox and editorBox:HasFocus() then
+                    return
+                end
+                FinishFocusLost()
+            end)
+            return
+        end
+        FinishFocusLost()
     end)
     editorBox:SetScript("OnCursorChanged", function(self, x, y, _, height)
         if pendingArrowCaret ~= nil then
@@ -973,6 +1002,7 @@ local function Build(container)
     end)
 
     container:HookScript("OnHide", function()
+        CancelFocusLostTimer()
         DetachHighlightUpdate()
         DismissAutocomplete(false)
         dismissedTokenKey = nil
