@@ -646,7 +646,6 @@ local function Build(container)
     stack:Add(editorSurface, CFG.MIN_EDITOR_HEIGHT)
     ui.editor = Editor.Create(editorSurface, {
         debounceSeconds = TacticalNote.DEBOUNCE_SECONDS,
-        countLines = TacticalNote.CountLines,
         onDirty = function()
             TacticalNote:UpdateStatusBar(L.TACTICAL_NOTE_STATUS_UNSAVED, false)
         end,

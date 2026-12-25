@@ -28,7 +28,6 @@ local CFG = {
 
 ---@class TacticalNoteEditorCallbacks
 ---@field debounceSeconds number
----@field countLines fun(text: string): integer
 ---@field onDirty fun()
 ---@field onCommit fun(rawText: string)
 
@@ -68,6 +67,7 @@ function Editor.Create(editorSurface, opts)
         lastCursorX = 0,
         lastCursorY = 0,
         lastCursorHeight = 16,
+        lastScrollWidth = 0,
     }
 
     local editorScroll = CreateFrame("ScrollFrame", nil, editorSurface)
@@ -128,11 +128,6 @@ function Editor.Create(editorSurface, opts)
         nativeHighlight(self, startPos, endPos)
     end
 
-    local measureText = editorSurface:CreateFontString(nil, "ARTWORK", Fonts.SUBTITLE)
-    measureText:Hide()
-    measureText:SetWordWrap(true)
-    measureText:SetNonSpaceWrap(true)
-
     local autocompletePopup = nil
 
     local function CancelDebounceTimer()
@@ -176,24 +171,12 @@ function Editor.Create(editorSurface, opts)
         if scrollWidth < 1 then
             return
         end
-        local scrollHeight = math.max(editorScroll:GetHeight() or 0, 1)
-        editorBox:SetWidth(scrollWidth)
-
-        local text = editorBox:GetText() or ""
-        local innerWidth = math.max(scrollWidth - CFG.TEXT_INSET * 2, 1)
-        measureText:SetWidth(innerWidth)
-        local measured = Syntax.Encode(text)
-        if text:sub(-1) == "\n" then
-            measured = measured .. " "
+        -- Only update width when it actually changes; let the multi-line EditBox manage its own height
+        -- (forcing SetHeight > text height on a multi-line EditBox suppresses the caret until scrollRange > 0).
+        if math.abs(scrollWidth - state.lastScrollWidth) > 0.5 then
+            state.lastScrollWidth = scrollWidth
+            editorBox:SetWidth(scrollWidth)
         end
-        measureText:SetText(measured)
-
-        local textHeight = measureText:GetStringHeight() or 0
-        if textHeight < 1 and text ~= "" then
-            local _, fontSize = editorBox:GetFont()
-            textHeight = opts.countLines(text) * (fontSize or 13)
-        end
-        editorBox:SetHeight(math.max(textHeight + CFG.TEXT_INSET * 2, scrollHeight))
         if editorScroll.UpdateScrollChildRect then
             editorScroll:UpdateScrollChildRect()
         end
@@ -598,23 +581,24 @@ function Editor.Create(editorSurface, opts)
         state.dismissedTokenKey = nil
         state.pendingNormalizeLine = nil
 
-        state.suppressTextChanged = true
-        local rendered = Syntax.RenderText(rawText or "", nil)
-        state.isRenderingHighlight = true
-        state.suppressCursorScroll = true
-        state.renderingRawText = rawText or ""
-        nativeSetText(editorBox, rendered)
-        state.renderingRawText = nil
-        state.suppressCursorScroll = false
-        state.isRenderingHighlight = false
-        state.suppressTextChanged = false
-
         if state.enabled then
             editorBox:Enable()
         else
             editorBox:ClearFocus()
             editorBox:Disable()
         end
+
+        state.suppressTextChanged = true
+        local rendered = Syntax.RenderText(rawText or "", nil)
+        state.isRenderingHighlight = true
+        state.suppressCursorScroll = true
+        state.renderingRawText = rawText or ""
+        nativeSetText(editorBox, rendered)
+        nativeSetCursor(editorBox, 0)
+        state.renderingRawText = nil
+        state.suppressCursorScroll = false
+        state.isRenderingHighlight = false
+        state.suppressTextChanged = false
         state.activeEditLine = (state.enabled and editorBox:HasFocus()) and 1 or nil
         SyncGeometry()
         editorScroll:SetVerticalScroll(0)
