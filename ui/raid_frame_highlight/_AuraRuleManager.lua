@@ -65,14 +65,37 @@ local auraRules = {}
 -- Weak-keyed reverse map of hostFrame -> set of anchored declarative unit entries.
 ---@type table<Frame, table<RaidFrameHighlightAuraUnitEntry, boolean>>
 local auraHandlesByFrame = setmetatable({}, { __mode = "k" })
+---@class PendingAuraContainerCleanup
+---@field container Frame|nil
+---@field slotKey string
+---@field pooledEntry PooledAuraContainerEntry|nil
+---@field handle FrameHighlightHandle|nil
+
 -- Deferred container disables queued when UnbindAuraRule runs during combat lockdown.
----@type { container: Frame, slotKey: string, pooledEntry: PooledAuraContainerEntry|nil }[]
+---@type PendingAuraContainerCleanup[]
 local pendingContainerCleanups = {}
 -- Reusable host + AuraContainer pool indexed by unit so rebinding never leaks frames.
 ---@type table<string, PooledAuraContainerEntry[]>
 local containerPoolByUnit = {}
+-- Deferred anchor/style sync flags set when AuraContainer slots deny tainted access during secret auras.
+local pendingAuraSync = false
+local pendingStyleRefresh = false
 
 local AuraRuleManager = {}
+local SyncAllAuraRules
+local RefreshAllAuraRuleStyles
+
+---@param object table|nil
+---@return boolean
+local function CanAccessAuraObject(object)
+    if type(object) ~= "table" then
+        return false
+    end
+    if Aura and type(Aura.CanAccessObject) == "function" then
+        return Aura.CanAccessObject(object)
+    end
+    return true
+end
 
 ---@param value any
 ---@param seen table<table, table>|nil
@@ -162,8 +185,11 @@ local function SetAuraEntryAnchor(unitEntry, newFrame)
     if unitEntry.anchorFrame == newFrame then
         return
     end
+    if handle:SetAnchor(newFrame) == false then
+        pendingAuraSync = true
+        return
+    end
     UntrackAuraEntryAnchor(unitEntry)
-    handle:SetAnchor(newFrame)
     if newFrame then
         unitEntry.anchorFrame = newFrame
         local entries = auraHandlesByFrame[newFrame]
@@ -267,15 +293,28 @@ local function AcquirePooledContainer(unit)
 end
 
 local function DrainPendingContainerCleanups()
-    if IsCombatLockedDown() or #pendingContainerCleanups == 0 then
+    if IsCombatLockedDown() then
         return
     end
-    local items = pendingContainerCleanups
-    pendingContainerCleanups = {}
-    for i = 1, #items do
-        local item = items[i]
-        DisableAuraContainer(item.container, item.slotKey)
-        ReturnPooledContainer(item.pooledEntry)
+    if #pendingContainerCleanups > 0 then
+        local items = pendingContainerCleanups
+        pendingContainerCleanups = {}
+        for i = 1, #items do
+            local item = items[i]
+            if item.handle then
+                item.handle:Release()
+            end
+            DisableAuraContainer(item.container, item.slotKey)
+            ReturnPooledContainer(item.pooledEntry)
+        end
+    end
+    if pendingAuraSync then
+        pendingAuraSync = false
+        SyncAllAuraRules()
+    end
+    if pendingStyleRefresh then
+        pendingStyleRefresh = false
+        RefreshAllAuraRuleStyles()
     end
 end
 
@@ -305,7 +344,7 @@ local function AttachToAuraButton(rule, unitEntry, auraButton)
 
     local handle = FrameHighlight.Attach(auraButton, hostFrame, BuildAuraRuleStyle(rule))
     unitEntry.handle = handle
-    if handle and hostFrame then
+    if handle and hostFrame and handle:GetAnchor() == hostFrame then
         unitEntry.anchorFrame = hostFrame
         local entries = auraHandlesByFrame[hostFrame]
         if not entries then
@@ -339,7 +378,7 @@ local function SyncAuraUnitActivation(rule, unitEntry, inRaid)
     end
 end
 
-local function SyncAllAuraRules()
+SyncAllAuraRules = function()
     if next(auraRules) == nil then
         return
     end
@@ -440,12 +479,12 @@ local function ReanchorAuraRulesForFrameRemoved(frame, unit)
     end
 end
 
-local function RefreshAllAuraRuleStyles()
+RefreshAllAuraRuleStyles = function()
     for _, rule in pairs(auraRules) do
         local merged = BuildAuraRuleStyle(rule)
         for _, unitEntry in pairs(rule.units) do
-            if unitEntry.handle then
-                unitEntry.handle:UpdateStyle(merged)
+            if unitEntry.handle and unitEntry.handle:UpdateStyle(merged) == false then
+                pendingStyleRefresh = true
             end
         end
     end
@@ -667,23 +706,36 @@ function AuraRuleManager.UnbindAuraRule(ruleKey)
     local inCombat = IsCombatLockedDown()
     for _, unitEntry in pairs(rule.units) do
         unitEntry.released = true
+        local deferredHandle = nil
         if unitEntry.handle then
             UntrackAuraEntryAnchor(unitEntry)
-            unitEntry.handle:Release()
+            if unitEntry.auraButton and not CanAccessAuraObject(unitEntry.auraButton) then
+                deferredHandle = unitEntry.handle
+            else
+                unitEntry.handle:Release()
+            end
             unitEntry.handle = nil
         end
         SetFrameShown(unitEntry.host, false)
         if unitEntry.container then
-            if inCombat then
+            if inCombat or deferredHandle ~= nil then
                 pendingContainerCleanups[#pendingContainerCleanups + 1] = {
                     container = unitEntry.container,
                     slotKey = ruleKey,
                     pooledEntry = unitEntry.pooledEntry,
+                    handle = deferredHandle,
                 }
             else
                 DisableAuraContainer(unitEntry.container, ruleKey)
                 ReturnPooledContainer(unitEntry.pooledEntry)
             end
+        elseif deferredHandle then
+            pendingContainerCleanups[#pendingContainerCleanups + 1] = {
+                container = nil,
+                slotKey = ruleKey,
+                pooledEntry = nil,
+                handle = deferredHandle,
+            }
         end
     end
 end
@@ -742,8 +794,8 @@ function AuraRuleManager.SetAuraRuleColor(ruleKey, color)
     rule.color = CopyColor(color)
     local merged = BuildAuraRuleStyle(rule)
     for _, unitEntry in pairs(rule.units) do
-        if unitEntry.handle then
-            unitEntry.handle:UpdateStyle(merged)
+        if unitEntry.handle and unitEntry.handle:UpdateStyle(merged) == false then
+            pendingStyleRefresh = true
         end
     end
 end

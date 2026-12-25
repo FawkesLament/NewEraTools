@@ -1074,5 +1074,64 @@ describe("RaidFrameHighlight", function()
             RaidHighlight.SetAuraRuleVisible("VIS_RULE", false)
             assert.is_false(raid1Container.parent.shown)
         end)
+
+        it("defers reanchor, style refresh, and handle release when AuraContainer slot is forbidden", function()
+            assert.is_true(RaidHighlight.BindAuraRule("SECRET_RULE", { filter = "HARMFUL" }, {
+                color = { r = 1, g = 0, b = 0 },
+            }))
+
+            local raid1Container = containersByUnit.raid1
+            local raid1Handle = FindHandleForUnit("raid1")
+            local auraButton = raid1Handle.parent
+            assert.equals(frameA, raid1Handle:GetAnchor())
+
+            -- Simulate AuraContainer denying tainted access during combat/secret auras.
+            local accessDenied = true
+            auraButton.CanBeAccessedInContext = function()
+                return not accessDenied
+            end
+            local origSetAnchor = raid1Handle.SetAnchor
+            function raid1Handle:SetAnchor(newAnchor)
+                if accessDenied then
+                    return false
+                end
+                return origSetAnchor(self, newAnchor)
+            end
+            local origUpdateStyle = raid1Handle.UpdateStyle
+            function raid1Handle:UpdateStyle(newStyle)
+                if accessDenied then
+                    return false
+                end
+                return origUpdateStyle(self, newStyle)
+            end
+
+            -- Frame update and color update while forbidden defer cleanly without mutating tracked anchor.
+            ns.Api.Combat.inCombat = true
+            LGF.framesByUnit.raid1 = frameB
+            LGF.Fire("FRAME_UNIT_UPDATE", frameB, "raid1", nil)
+            ns.Api.Timer.Advance(0)
+            assert.equals(frameA, raid1Handle:GetAnchor())
+
+            RaidHighlight.SetAuraRuleColor("SECRET_RULE", { r = 0, g = 1, b = 0 })
+            assert.same({ r = 1, g = 0, b = 0 }, raid1Handle.style.color)
+
+            -- Leaving combat with access restored flushes deferred reanchor and style update.
+            accessDenied = false
+            ns.Api.Combat.FireLeave()
+            assert.equals(frameB, raid1Handle:GetAnchor())
+            assert.same({ r = 0, g = 1, b = 0 }, raid1Handle.style.color)
+
+            -- Unbinding while forbidden defers handle release until combat leave.
+            accessDenied = true
+            ns.Api.Combat.inCombat = true
+            RaidHighlight.UnbindAuraRule("SECRET_RULE")
+            assert.is_false(raid1Handle.released)
+            assert.is_false(raid1Container.parent.shown)
+
+            accessDenied = false
+            ns.Api.Combat.FireLeave()
+            assert.is_true(raid1Handle.released)
+            assert.is_false(raid1Container.enabled)
+        end)
     end)
 end)

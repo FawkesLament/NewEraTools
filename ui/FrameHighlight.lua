@@ -55,8 +55,8 @@ local DEFAULT_STYLE = {
 ---@field frameLevelOffset number
 
 ---@class FrameHighlightHandle
----@field SetAnchor fun(self: FrameHighlightHandle, newAnchorFrame: Frame|nil)
----@field UpdateStyle fun(self: FrameHighlightHandle, newStyleConfig: table|nil)
+---@field SetAnchor fun(self: FrameHighlightHandle, newAnchorFrame: Frame|nil): boolean
+---@field UpdateStyle fun(self: FrameHighlightHandle, newStyleConfig: table|nil): boolean
 ---@field GetAnchor fun(self: FrameHighlightHandle): Frame|nil
 ---@field Release fun(self: FrameHighlightHandle)
 
@@ -64,6 +64,19 @@ local DEFAULT_STYLE = {
 -- State tables never hold a strong reference back to targetFrame (Lua 5.1 weak-key safety).
 local activeOverlays = setmetatable({}, { __mode = "k" })
 local overlayPool = {}
+
+---@param object table|nil
+---@return boolean
+local function CanAccessObject(object)
+    if type(object) ~= "table" then
+        return false
+    end
+    local aura = ns.Api and ns.Api.Aura or nil
+    if aura and type(aura.CanAccessObject) == "function" then
+        return aura.CanAccessObject(object)
+    end
+    return true
+end
 
 ---@param texture Texture
 ---@param snap boolean
@@ -571,6 +584,9 @@ local function CreateOverlayState(parentFrame)
     }
 
     overlay:SetScript("OnSizeChanged", function(_, w, h)
+        if not CanAccessObject(overlay) then
+            return
+        end
         if type(w) == "number" and type(h) == "number" and w > 0 and h > 0 then
             UpdateGeometry(state, w, h)
         end
@@ -596,14 +612,19 @@ end
 
 ---@param state table
 local function ReleaseState(state)
-    for i = 1, 4 do
-        state.sheenAnimGroups[i]:Stop()
-    end
     state.animating = false
     state.activeDuration = nil
     state.style = nil
 
     local overlay = state.overlay
+    if not CanAccessObject(overlay) then
+        return
+    end
+
+    for i = 1, 4 do
+        state.sheenAnimGroups[i]:Stop()
+    end
+
     overlay:ClearAllPoints()
     overlay:Hide()
     if UIParent then
@@ -649,7 +670,7 @@ end
 ---@param targetFrame Frame
 ---@param styleConfig table|nil
 function FrameHighlight.Apply(targetFrame, styleConfig)
-    if not targetFrame then
+    if not targetFrame or not CanAccessObject(targetFrame) then
         return
     end
     if activeOverlays[targetFrame] then
@@ -672,11 +693,11 @@ end
 ---@param targetFrame Frame
 ---@param styleConfig table|nil
 function FrameHighlight.UpdateStyle(targetFrame, styleConfig)
-    if not targetFrame then
+    if not targetFrame or not CanAccessObject(targetFrame) then
         return
     end
     local state = activeOverlays[targetFrame]
-    if not state then
+    if not state or not CanAccessObject(state.overlay) then
         return
     end
 
@@ -741,7 +762,7 @@ end
 ---@param styleConfig table|nil
 ---@return FrameHighlightHandle|nil
 function FrameHighlight.Attach(parentFrame, anchorFrame, styleConfig)
-    if not parentFrame then
+    if not parentFrame or not CanAccessObject(parentFrame) then
         return nil
     end
 
@@ -753,30 +774,34 @@ function FrameHighlight.Attach(parentFrame, anchorFrame, styleConfig)
     local handle = {}
 
     function handle:SetAnchor(newAnchorFrame)
-        if not state then
-            return
+        if not state or not CanAccessObject(state.overlay) then
+            return false
+        end
+        if newAnchorFrame and not CanAccessObject(newAnchorFrame) then
+            return false
         end
         currentAnchor = newAnchorFrame
         if not newAnchorFrame then
             state.overlay:ClearAllPoints()
             state.overlay:Hide()
-            return
+            return true
         end
         SyncFrameLayering(state, newAnchorFrame)
         AnchorOverlay(state, newAnchorFrame)
         state.overlay:Show()
         local w, h = GetCurrentSize(state, newAnchorFrame)
         UpdateGeometry(state, w, h)
+        return true
     end
 
     function handle:UpdateStyle(newStyleConfig)
-        if not state then
-            return
+        if not state or not CanAccessObject(state.overlay) then
+            return false
         end
         local previousInset = state.style and state.style.inset
         state.style = ResolveStyle(newStyleConfig, state.style)
         UpdateAppearance(state)
-        if currentAnchor then
+        if currentAnchor and CanAccessObject(currentAnchor) then
             SyncFrameLayering(state, currentAnchor)
             if previousInset ~= state.style.inset then
                 AnchorOverlay(state, currentAnchor)
@@ -784,6 +809,7 @@ function FrameHighlight.Attach(parentFrame, anchorFrame, styleConfig)
             local w, h = GetCurrentSize(state, currentAnchor)
             UpdateGeometry(state, w, h)
         end
+        return true
     end
 
     function handle:GetAnchor()

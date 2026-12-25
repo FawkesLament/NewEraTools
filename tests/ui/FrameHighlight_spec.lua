@@ -660,5 +660,62 @@ describe("FrameHighlight", function()
             assert.is_true(overlay:IsShown())
             secondHandle:Release()
         end)
+
+        it("skips forbidden overlay access during SetAnchor, UpdateStyle, OnSizeChanged, and Release", function()
+            local parentFrame = MakeHostFrame(20, 20)
+            local anchorA = MakeHostFrame(120, 60, "LOW", 10)
+            local anchorB = MakeHostFrame(140, 70, "HIGH", 25)
+
+            local handle = Highlight.Attach(parentFrame, anchorA, {
+                color = { 1, 0, 0 },
+                thickness = 2,
+                inset = 0,
+            })
+            local overlay = createdFrames[1]
+            assert.equals(anchorA, handle:GetAnchor())
+
+            -- Simulate AuraContainer applying DenyTaintedAccessWhenAurasAreSecret to overlay.
+            local accessible = false
+            overlay.CanBeAccessedInContext = function()
+                return accessible
+            end
+            local origSetFrameStrata = overlay.SetFrameStrata
+            function overlay:SetFrameStrata(strata)
+                if not accessible then
+                    error("calling 'SetFrameStrata' on bad self (Attempt to access forbidden object)")
+                end
+                return origSetFrameStrata(self, strata)
+            end
+
+            -- SetAnchor and UpdateStyle return false without touching forbidden overlay.
+            assert.is_false(handle:SetAnchor(anchorB))
+            assert.equals(anchorA, handle:GetAnchor())
+            assert.equals("LOW", overlay:GetFrameStrata())
+
+            assert.is_false(handle:UpdateStyle({ thickness = 4, inset = 2 }))
+            assert.equals(2, overlay.textures[9].height)
+
+            -- OnSizeChanged is a safe no-op while forbidden.
+            overlay.scripts.OnSizeChanged(overlay, 160, 80)
+
+            -- Once access returns, SetAnchor and UpdateStyle succeed normally.
+            accessible = true
+            assert.is_true(handle:SetAnchor(anchorB))
+            assert.equals(anchorB, handle:GetAnchor())
+            assert.equals("HIGH", overlay:GetFrameStrata())
+            assert.is_true(handle:UpdateStyle({ thickness = 4, inset = 2 }))
+            assert.equals(4, overlay.textures[9].height)
+            assert.equals(2, overlay.points[1].x)
+
+            -- Releasing while forbidden does not error and does not poison the overlay pool.
+            accessible = false
+            handle:Release()
+            assert.is_nil(handle:GetAnchor())
+
+            -- Next Attach allocates a fresh overlay instead of reusing the forbidden one.
+            local freshHandle = Highlight.Attach(parentFrame, anchorA)
+            assert.equals(12, #createdFrames)
+            freshHandle:Release()
+        end)
     end)
 end)
