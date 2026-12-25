@@ -1,6 +1,7 @@
 -- Tactical Note syntax highlighter: bidirectional codec, cursor byte mapping, lexical coloring, and line normalization.
 local _, ns = ...
 local Internals = ns.Modules.Internals("TacticalNote")
+local Placeholders = Internals.Placeholders
 
 local Syntax = {}
 Internals.Syntax = Syntax
@@ -26,6 +27,7 @@ local COLORS = {
     DISTANCE = "9d8bbf",
     GROUP = "76a3ad",
     PLAYER = "c9bd8c",
+    WARNING = "ff5c8a",
     BODY = "dce1e7",
 }
 Syntax.COLORS = COLORS
@@ -326,10 +328,74 @@ local function IsCommentLine(rawLine)
     return rawLine:match("^%s*%-%-") ~= nil or rawLine:match("^%s*#") ~= nil
 end
 
+---@param players string[]
+---@param resolvePlayerColor TacticalNotePlayerColorResolver|nil
+---@return string
+local function ResolvePlaceholderColor(players, resolvePlayerColor)
+    if #players == 0 then
+        return COLORS.WARNING
+    end
+    if not resolvePlayerColor then
+        return COLORS.PLAYER
+    end
+    if #players == 1 then
+        local resolved = NormalizeHexColor(resolvePlayerColor(players[1]))
+        if resolved then
+            return resolved
+        end
+        return COLORS.WARNING
+    end
+    for _, playerName in ipairs(players) do
+        if NormalizeHexColor(resolvePlayerColor(playerName)) then
+            return COLORS.PLAYER
+        end
+    end
+    return COLORS.WARNING
+end
+
+---@param rawLine string
+---@param parsed TacticalNotePlaceholderLine
+---@param resolvePlayerColor TacticalNotePlayerColorResolver|nil
+---@return string
+local function ColorMappingLine(rawLine, parsed, resolvePlayerColor)
+    local parts = {
+        Syntax.Encode(parsed.leadSpace),
+        Wrap(ResolvePlaceholderColor(parsed.players, resolvePlayerColor), "@" .. parsed.name),
+        Syntax.Encode(parsed.preEqSpace),
+        Wrap(COLORS.PUNCTUATION, "="),
+    }
+
+    local pos = parsed.rhsStart
+    local len = #rawLine
+    while pos <= len do
+        local wsEnd = rawLine:match("^[ \t\r]*()", pos) or pos
+        if wsEnd > pos then
+            parts[#parts + 1] = Syntax.Encode(rawLine:sub(pos, wsEnd - 1))
+            pos = wsEnd
+        end
+        local tokenEnd = rawLine:match("^[^ \t\r]+()", pos)
+        if not tokenEnd then
+            break
+        end
+        local token = rawLine:sub(pos, tokenEnd - 1)
+        local color
+        if resolvePlayerColor then
+            color = NormalizeHexColor(resolvePlayerColor(token)) or COLORS.WARNING
+        else
+            color = COLORS.PLAYER
+        end
+        parts[#parts + 1] = Wrap(color, token)
+        pos = tokenEnd
+    end
+
+    return table.concat(parts)
+end
+
 ---@param token string
 ---@param resolvePlayerColor TacticalNotePlayerColorResolver|nil
+---@param placeholderMap TacticalNotePlaceholderMap|nil
 ---@return string|nil
-local function MatchAudienceColor(token, resolvePlayerColor)
+local function MatchAudienceColor(token, resolvePlayerColor, placeholderMap)
     if token:sub(1, 2) == "!@" then
         if #token > 2 then
             return COLORS.EXCLUDE
@@ -348,13 +414,18 @@ local function MatchAudienceColor(token, resolvePlayerColor)
         if lower:match("^@g[1-8]$") then
             return COLORS.GROUP
         end
+        local tagName = token:sub(2)
+        local placeholder = Placeholders.Resolve(placeholderMap, tagName)
+        if placeholder then
+            return ResolvePlaceholderColor(placeholder.players, resolvePlayerColor)
+        end
         if resolvePlayerColor then
-            local resolved = NormalizeHexColor(resolvePlayerColor(token:sub(2)))
+            local resolved = NormalizeHexColor(resolvePlayerColor(tagName))
             if resolved then
                 return resolved
             end
         end
-        return COLORS.PLAYER
+        return COLORS.WARNING
     end
     return nil
 end
@@ -375,15 +446,17 @@ local function MatchLeadingTimeBlock(rawLine)
 end
 
 ---Computes the syntax-colored display string for a single raw line.
----Uses the per-line cache when `resolvePlayerColor` is omitted; an explicit callback bypasses the cache.
+---Uses the per-line cache when `resolvePlayerColor` and `placeholderMap` are omitted; explicit args bypass the cache.
 ---@param rawLine string
 ---@param resolvePlayerColor TacticalNotePlayerColorResolver|nil
+---@param placeholderMap TacticalNotePlaceholderMap|nil
 ---@return string
-function Syntax.ColorLine(rawLine, resolvePlayerColor)
+function Syntax.ColorLine(rawLine, resolvePlayerColor, placeholderMap)
     if type(rawLine) ~= "string" or rawLine == "" then
         return ""
     end
-    local useCache = resolvePlayerColor == nil
+    local hasPlaceholders = type(placeholderMap) == "table" and next(placeholderMap.byKey or {}) ~= nil
+    local useCache = resolvePlayerColor == nil and not hasPlaceholders
     if useCache then
         local cached = lineColorCache[rawLine]
         if cached ~= nil then
@@ -396,41 +469,46 @@ function Syntax.ColorLine(rawLine, resolvePlayerColor)
     if IsCommentLine(rawLine) then
         colored = Wrap(COLORS.COMMENT, rawLine)
     else
-        local leadingSpace, openTag, inner, closePos = MatchLeadingTimeBlock(rawLine)
-        if not openTag then
-            colored = Syntax.Encode(rawLine)
+        local mapping = Placeholders.ParseMappingLine(rawLine)
+        if mapping then
+            colored = ColorMappingLine(rawLine, mapping, resolver)
         else
-            local parts = {
-                Syntax.Encode(leadingSpace),
-                Wrap(COLORS.PUNCTUATION, openTag),
-                ColorTimeInner(inner),
-                Wrap(COLORS.PUNCTUATION, "}"),
-            }
-            local pos = closePos + 1
-            local plainStart = pos
-            local len = #rawLine
-            while pos <= len do
-                local wsEnd = rawLine:match("^[ \t]*()", pos)
-                local tokenStart = wsEnd or pos
-                local tokenEnd = rawLine:match("^[^ \t]+()", tokenStart)
-                if not tokenEnd then
-                    break
-                end
-                local token = rawLine:sub(tokenStart, tokenEnd - 1)
-                local tagColor = MatchAudienceColor(token, resolver)
-                if tagColor then
-                    if tokenStart > plainStart then
-                        parts[#parts + 1] = Syntax.Encode(rawLine:sub(plainStart, tokenStart - 1))
+            local leadingSpace, openTag, inner, closePos = MatchLeadingTimeBlock(rawLine)
+            if not openTag then
+                colored = Syntax.Encode(rawLine)
+            else
+                local parts = {
+                    Syntax.Encode(leadingSpace),
+                    Wrap(COLORS.PUNCTUATION, openTag),
+                    ColorTimeInner(inner),
+                    Wrap(COLORS.PUNCTUATION, "}"),
+                }
+                local pos = closePos + 1
+                local plainStart = pos
+                local len = #rawLine
+                while pos <= len do
+                    local wsEnd = rawLine:match("^[ \t]*()", pos)
+                    local tokenStart = wsEnd or pos
+                    local tokenEnd = rawLine:match("^[^ \t]+()", tokenStart)
+                    if not tokenEnd then
+                        break
                     end
-                    parts[#parts + 1] = Wrap(tagColor, token)
-                    plainStart = tokenEnd
+                    local token = rawLine:sub(tokenStart, tokenEnd - 1)
+                    local tagColor = MatchAudienceColor(token, resolver, placeholderMap)
+                    if tagColor then
+                        if tokenStart > plainStart then
+                            parts[#parts + 1] = Syntax.Encode(rawLine:sub(plainStart, tokenStart - 1))
+                        end
+                        parts[#parts + 1] = Wrap(tagColor, token)
+                        plainStart = tokenEnd
+                    end
+                    pos = tokenEnd
                 end
-                pos = tokenEnd
+                if plainStart <= len then
+                    parts[#parts + 1] = Syntax.Encode(rawLine:sub(plainStart))
+                end
+                colored = table.concat(parts)
             end
-            if plainStart <= len then
-                parts[#parts + 1] = Syntax.Encode(rawLine:sub(plainStart))
-            end
-            colored = table.concat(parts)
         end
     end
 
@@ -451,12 +529,13 @@ end
 ---@param resolvePlayerColor TacticalNotePlayerColorResolver|nil
 ---@return string
 function Syntax.RenderText(rawText, exemptLine, resolvePlayerColor)
+    local placeholderMap = Placeholders.ParseNote(rawText)
     local lines = Syntax.SplitLines(rawText)
     for index, line in ipairs(lines) do
         if index == exemptLine then
             lines[index] = Syntax.Encode(line)
         else
-            lines[index] = Syntax.ColorLine(line, resolvePlayerColor)
+            lines[index] = Syntax.ColorLine(line, resolvePlayerColor, placeholderMap)
         end
     end
     return table.concat(lines, "\n")

@@ -200,6 +200,20 @@ function TacticalNote.ResolveRosterPlayerColor(playerName)
     return cache.byExact[key] or cache.byShort[key]
 end
 
+---Returns true when the player is currently in a party or raid with at least one cached roster member.
+---@return boolean
+function TacticalNote.HasRoster()
+    local cache = EnsureRosterColorCache()
+    return next(cache.byExact) ~= nil
+end
+
+---Returns true when `playerName` matches a member of the current party/raid roster.
+---@param playerName string
+---@return boolean
+function TacticalNote.IsRosterPlayerPresent(playerName)
+    return TacticalNote.ResolveRosterPlayerColor(playerName) ~= nil
+end
+
 ---@param value any
 ---@return boolean
 local function IsValidLeadTime(value)

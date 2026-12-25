@@ -48,6 +48,29 @@ describe("TacticalNote Autocomplete", function()
             assert.is_nil(Autocomplete.ExtractContext("{time:0:30} foo@bar", #"{time:0:30} foo@bar"))
             assert.is_nil(Autocomplete.ExtractContext("{time:0:30} @张三 集合", #"{time:0:30} @张"))
         end)
+
+        it("detects mapping-line RHS triggers after = and ignores LHS, bare =, or built-in mappings", function()
+            local line1 = "@orbCarrier1 = "
+            assert.same({
+                prefix = "",
+                query = "",
+                replaceStart = #line1,
+                replaceEnd = #line1,
+            }, Autocomplete.ExtractContext(line1, #line1))
+
+            local line2 = "@orbCarrier1 = Alice Bo"
+            assert.same({
+                prefix = "",
+                query = "Bo",
+                replaceStart = #"@orbCarrier1 = Alice ",
+                replaceEnd = #line2,
+            }, Autocomplete.ExtractContext(line2, #line2))
+
+            assert.is_nil(Autocomplete.ExtractContext("@orbCarrier1 =", #"@orbCarrier1 ="))
+            assert.is_nil(Autocomplete.ExtractContext("@orbCarrier1 = Alice", #"@orbCarrier1"))
+            assert.is_nil(Autocomplete.ExtractContext("@tank = Al", #"@tank = Al"))
+            assert.is_nil(Autocomplete.ExtractContext("-- @orbCarrier1 = Al", #"-- @orbCarrier1 = Al"))
+        end)
     end)
 
     describe("GetCandidates", function()
@@ -102,6 +125,35 @@ describe("TacticalNote Autocomplete", function()
             assert.is_true(#candidates >= 14)
             assert.equals("@tank", candidates[1].displayText)
         end)
+
+        it("ranks placeholders ahead of members on audience lines and returns members on mapping RHS", function()
+            local members = {
+                { name = "Alice", fullName = "Alice-Realm", classFile = "PRIEST", role = "HEALER", subgroup = 1 },
+                { name = "Bob", fullName = "Bob-Realm", classFile = "MAGE", role = "DAMAGER", subgroup = 2 },
+            }
+            local rawNote = "@orbCarrier1 = Alice\n@soakTeam =\n{time:0:30} @"
+
+            local audience = Autocomplete.GetCandidates("", "@", members, rawNote)
+            assert.equals("placeholder", audience[1].kind)
+            assert.equals("@orbCarrier1", audience[1].displayText)
+            assert.equals("Alice", audience[1].badge)
+            assert.equals("placeholder", audience[2].kind)
+            assert.equals("@soakTeam", audience[2].displayText)
+            assert.equals(ns.L.TACTICAL_NOTE_PLACEHOLDER_UNASSIGNED, audience[2].badge)
+            assert.equals("member", audience[3].kind)
+
+            -- Matches placeholder by mapped player name and preserves !@ prefix.
+            local byMappedPlayer = Autocomplete.GetCandidates("ali", "!@", members, rawNote)
+            assert.equals("!@orbCarrier1", byMappedPlayer[1].displayText)
+            assert.equals("!@Alice", byMappedPlayer[2].displayText)
+
+            -- Mapping-line RHS (prefix = "") returns roster members only without @ prefix.
+            local rhs = Autocomplete.GetCandidates("", "", members, rawNote)
+            assert.equals(2, #rhs)
+            assert.equals("Alice", rhs[1].displayText)
+            assert.equals("Alice", rhs[1].insertValue)
+            assert.equals("Bob", rhs[2].displayText)
+        end)
     end)
 
     describe("ApplyCompletion", function()
@@ -117,6 +169,12 @@ describe("TacticalNote Autocomplete", function()
             local nextText2, nextCaret2 = Autocomplete.ApplyCompletion(raw2, ctx2, "tank")
             assert.equals("{time:0:30} !@tank 减伤", nextText2)
             assert.equals(#"{time:0:30} !@tank", nextCaret2)
+
+            local raw3 = "@orbCarrier1 = Al"
+            local ctx3 = Autocomplete.ExtractContext(raw3, #raw3)
+            local nextText3, nextCaret3 = Autocomplete.ApplyCompletion(raw3, ctx3, "Alice")
+            assert.equals("@orbCarrier1 = Alice ", nextText3)
+            assert.equals(#nextText3, nextCaret3)
         end)
     end)
 end)

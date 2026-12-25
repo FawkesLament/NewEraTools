@@ -4,19 +4,20 @@ local L = ns.L
 local Group = ns.Api.Group
 local Unit = ns.Api.Unit
 local Internals = ns.Modules.Internals("TacticalNote")
+local Placeholders = Internals.Placeholders
 local Syntax = Internals.Syntax
 
 local Autocomplete = {}
 Internals.Autocomplete = Autocomplete
 
 ---@class TacticalNoteAutocompleteContext
----@field prefix "@"| "!@"
+---@field prefix "@"| "!@"| ""
 ---@field query string
----@field replaceStart integer  0-based byte offset of the `@` or `!@` token start.
+---@field replaceStart integer  0-based byte offset of the replaced token start.
 ---@field replaceEnd integer  0-based byte offset of the cursor (end of query).
 
 ---@class TacticalNoteAutocompleteCandidate
----@field kind "member"|"tag"
+---@field kind "member"|"placeholder"|"tag"
 ---@field insertValue string
 ---@field displayText string
 ---@field badge string
@@ -50,6 +51,7 @@ local COLOR_RGB = {
     ALL = HexToRgb(COLORS.ALL),
     GROUP = HexToRgb(COLORS.GROUP),
     PLAYER = HexToRgb(COLORS.PLAYER),
+    WARNING = HexToRgb(COLORS.WARNING),
 }
 
 local BUILTIN_TAGS = {
@@ -164,6 +166,34 @@ function Autocomplete.ExtractContext(rawText, rawCaret)
     if lineText:match("^%s*%-%-") or lineText:match("^%s*#") then
         return nil
     end
+    local caretInLine = caret - (lineStart - 1)
+
+    local mapping = Placeholders.ParseMappingLine(lineText)
+    if mapping then
+        if caretInLine < mapping.rhsStart then
+            return nil
+        end
+        local afterEq = lineText:sub(mapping.rhsStart, caretInLine)
+        if afterEq == "" then
+            return nil
+        end
+        local token = afterEq:match("([^ \t]+)$")
+        if token then
+            return {
+                prefix = "",
+                query = token,
+                replaceStart = caret - #token,
+                replaceEnd = caret,
+            }
+        end
+        return {
+            prefix = "",
+            query = "",
+            replaceStart = caret,
+            replaceEnd = caret,
+        }
+    end
+
     local innerStart = lineText:match("^%s*{[Tt][Ii][Mm][Ee]:()")
     if not innerStart then
         return nil
@@ -172,7 +202,6 @@ function Autocomplete.ExtractContext(rawText, rawCaret)
     if not closePos then
         return nil
     end
-    local caretInLine = caret - (lineStart - 1)
     if caretInLine <= closePos then
         return nil
     end
@@ -202,13 +231,15 @@ function Autocomplete.ExtractContext(rawText, rawCaret)
     }
 end
 
----Builds filtered and ranked `@` / `!@` autocomplete candidates from current group members and built-in tags.
+---Builds filtered and ranked autocomplete candidates from note placeholders, group members, and built-in tags.
+---When `prefix == ""` (mapping-line RHS), returns roster members only.
 ---@param query string|nil
----@param prefix "@"| "!@"|nil
+---@param prefix "@"| "!@"| ""|nil
 ---@param membersOverride table[]|nil  Optional roster list for testing; defaults to `Group.GetGroupMembers()`.
+---@param rawText string|nil  Optional raw note text for resolving note-defined placeholders.
 ---@return TacticalNoteAutocompleteCandidate[]
-function Autocomplete.GetCandidates(query, prefix, membersOverride)
-    local activePrefix = prefix == "!@" and "!@" or "@"
+function Autocomplete.GetCandidates(query, prefix, membersOverride, rawText)
+    local activePrefix = (prefix == "!@" or prefix == "") and prefix or "@"
     local queryLower = type(query) == "string" and query:lower() or ""
     local hasQuery = queryLower ~= ""
     local members = membersOverride or Group.GetGroupMembers()
@@ -222,6 +253,7 @@ function Autocomplete.GetCandidates(query, prefix, membersOverride)
         end
     end
 
+    local memberColorByKey = {}
     local memberEntries = {}
     for _, member in ipairs(members) do
         if type(member.name) == "string" and member.name ~= "" then
@@ -236,6 +268,16 @@ function Autocomplete.GetCandidates(query, prefix, membersOverride)
                 insertValue = shortName
             end
 
+            local color = Unit.GetClassColor(member.classFile) or COLOR_RGB.PLAYER
+            if type(member.fullName) == "string" and member.fullName ~= "" then
+                memberColorByKey[member.fullName:lower()] = color
+            end
+            memberColorByKey[member.name:lower()] = color
+            local shortKey = shortName:lower()
+            if memberColorByKey[shortKey] == nil then
+                memberColorByKey[shortKey] = color
+            end
+
             local tier = 1
             if hasQuery then
                 tier = MinTier(nil, MatchTier(insertValue, queryLower))
@@ -244,7 +286,6 @@ function Autocomplete.GetCandidates(query, prefix, membersOverride)
             end
 
             if tier then
-                local color = Unit.GetClassColor(member.classFile) or COLOR_RGB.PLAYER
                 memberEntries[#memberEntries + 1] = {
                     tier = tier,
                     roleOrder = ROLE_ORDER[member.role] or ROLE_ORDER.NONE,
@@ -281,6 +322,68 @@ function Autocomplete.GetCandidates(query, prefix, membersOverride)
         return a.sortName < b.sortName
     end)
 
+    if activePrefix == "" then
+        local results = {}
+        for targetTier = 1, 2 do
+            for _, entry in ipairs(memberEntries) do
+                if entry.tier == targetTier then
+                    results[#results + 1] = entry.candidate
+                end
+            end
+        end
+        return results
+    end
+
+    local placeholderEntries = {}
+    if type(rawText) == "string" and rawText ~= "" then
+        local placeholderMap = Placeholders.ParseNote(rawText)
+        local hasRoster = #members > 0
+        for _, def in ipairs(placeholderMap.ordered) do
+            local tier = 1
+            if hasQuery then
+                tier = MinTier(nil, MatchTier(def.name, queryLower))
+                for _, playerName in ipairs(def.players) do
+                    tier = MinTier(tier, MatchTier(playerName, queryLower))
+                end
+            end
+            if tier then
+                local color
+                local badge
+                if #def.players == 0 then
+                    color = COLOR_RGB.WARNING
+                    badge = L.TACTICAL_NOTE_PLACEHOLDER_UNASSIGNED
+                else
+                    badge = table.concat(def.players, " ")
+                    if not hasRoster then
+                        color = COLOR_RGB.PLAYER
+                    elseif #def.players == 1 then
+                        color = memberColorByKey[def.players[1]:lower()] or COLOR_RGB.WARNING
+                    else
+                        color = COLOR_RGB.WARNING
+                        for _, playerName in ipairs(def.players) do
+                            if memberColorByKey[playerName:lower()] then
+                                color = COLOR_RGB.PLAYER
+                                break
+                            end
+                        end
+                    end
+                end
+                placeholderEntries[#placeholderEntries + 1] = {
+                    tier = tier,
+                    candidate = {
+                        kind = "placeholder",
+                        insertValue = def.name,
+                        displayText = activePrefix .. def.name,
+                        badge = badge,
+                        r = color.r,
+                        g = color.g,
+                        b = color.b,
+                    },
+                }
+            end
+        end
+    end
+
     local tagEntries = {}
     for index, tag in ipairs(BUILTIN_TAGS) do
         local badge = tag.groupIndex and string.format(L.TACTICAL_NOTE_TAG_GROUP, tag.groupIndex) or L[tag.labelKey]
@@ -309,6 +412,11 @@ function Autocomplete.GetCandidates(query, prefix, membersOverride)
 
     local results = {}
     for targetTier = 1, 2 do
+        for _, entry in ipairs(placeholderEntries) do
+            if entry.tier == targetTier then
+                results[#results + 1] = entry.candidate
+            end
+        end
         for _, entry in ipairs(memberEntries) do
             if entry.tier == targetTier then
                 results[#results + 1] = entry.candidate

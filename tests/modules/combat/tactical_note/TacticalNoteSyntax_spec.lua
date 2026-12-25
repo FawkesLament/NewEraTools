@@ -66,7 +66,7 @@ describe("TacticalNote Syntax", function()
             assert.equals(raw, Syntax.ColorLine(raw))
         end)
 
-        it("colors audience tags by role, distance, group, player fallback, and exclusion priority", function()
+        it("colors audience tags by role, distance, group, unresolved warning, and exclusion priority", function()
             local raw = "{time:159}@Tank @t @healer @H @dps @d @melee @m @ranged @R"
                 .. " @all @g1 @G8 !@tank !@小王 @张三 找 @李四 集合"
             local rendered = Syntax.ColorLine(raw)
@@ -86,8 +86,8 @@ describe("TacticalNote Syntax", function()
             assert.is_true(rendered:find("|cff76a3ad@G8|r", 1, true) ~= nil)
             assert.is_true(rendered:find("|cffcc6666!@tank|r", 1, true) ~= nil)
             assert.is_true(rendered:find("|cffcc6666!@小王|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cffc9bd8c@张三|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cffc9bd8c@李四|r", 1, true) ~= nil)
+            assert.is_true(rendered:find("|cffff5c8a@张三|r", 1, true) ~= nil)
+            assert.is_true(rendered:find("|cffff5c8a@李四|r", 1, true) ~= nil)
             assert.equals(raw, Syntax.Decode(rendered))
         end)
 
@@ -114,12 +114,12 @@ describe("TacticalNote Syntax", function()
             end
         end)
 
-        it("uses resolvePlayerColor for @player, keeps !@player excluded, and falls back to #C9BD8C", function()
+        it("uses resolvePlayerColor for @player, keeps !@player excluded, and warns on unresolved tags", function()
             local raw = "{time:0:45} @张三 !@张三 @路人 集合"
             local noCallback = Syntax.ColorLine(raw)
-            assert.is_true(noCallback:find("|cffc9bd8c@张三|r", 1, true) ~= nil)
+            assert.is_true(noCallback:find("|cffff5c8a@张三|r", 1, true) ~= nil)
             assert.is_true(noCallback:find("|cffcc6666!@张三|r", 1, true) ~= nil)
-            assert.is_true(noCallback:find("|cffc9bd8c@路人|r", 1, true) ~= nil)
+            assert.is_true(noCallback:find("|cffff5c8a@路人|r", 1, true) ~= nil)
 
             local calls = {}
             local function resolvePlayerColor(name)
@@ -133,7 +133,7 @@ describe("TacticalNote Syntax", function()
             local withCallback = Syntax.ColorLine(raw, resolvePlayerColor)
             assert.is_true(withCallback:find("|cff3fc7eb@张三|r", 1, true) ~= nil)
             assert.is_true(withCallback:find("|cffcc6666!@张三|r", 1, true) ~= nil)
-            assert.is_true(withCallback:find("|cffc9bd8c@路人|r", 1, true) ~= nil)
+            assert.is_true(withCallback:find("|cffff5c8a@路人|r", 1, true) ~= nil)
             -- !@张三 must not query resolvePlayerColor.
             assert.same({ "张三", "路人" }, calls)
             assert.equals(raw, Syntax.Decode(withCallback))
@@ -143,11 +143,11 @@ describe("TacticalNote Syntax", function()
             local rendered = Syntax.RenderText(raw)
             assert.is_true(rendered:find("|cff3fc7eb@张三|r", 1, true) ~= nil)
             assert.is_true(rendered:find("|cffcc6666!@张三|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cffc9bd8c@路人|r", 1, true) ~= nil)
+            assert.is_true(rendered:find("|cffff5c8a@路人|r", 1, true) ~= nil)
 
             Syntax.SetPlayerColorResolver(nil)
             local cleared = Syntax.RenderText(raw)
-            assert.is_true(cleared:find("|cffc9bd8c@张三|r", 1, true) ~= nil)
+            assert.is_true(cleared:find("|cffff5c8a@张三|r", 1, true) ~= nil)
         end)
 
         it("does not color isolated @ or !@ tokens while still coloring subsequent audience tags", function()
@@ -165,6 +165,51 @@ describe("TacticalNote Syntax", function()
             assert.equals("{time:0:30} @tank 减伤", lines[2])
             assert.is_true(lines[3]:find("|cff6faf84@healer|r", 1, true) ~= nil)
             assert.equals(raw, Syntax.Decode(rendered))
+        end)
+
+        it("colors placeholder mapping lines and resolves placeholder tags on time lines", function()
+            local raw = table.concat({
+                "@orb1 = Alice",
+                "@soak = Alice Bob",
+                "@empty =",
+                "@offline = Ghost",
+                "@tank = Alice",
+                "{time:0:30} @ORB1 @soak @empty @offline !@orb1 @tank 集合",
+            }, "\n")
+
+            local rendered = Syntax.RenderText(raw, nil, function(name)
+                if name == "Alice" then
+                    return "#3FC7EB"
+                end
+                if name == "Bob" then
+                    return "#C79C6E"
+                end
+                return nil
+            end)
+
+            local lines = Syntax.SplitLines(rendered)
+            -- Single-player in-raid placeholder adopts that player's class color.
+            assert.equals("|cff3fc7eb@orb1|r |cff6e7681=|r |cff3fc7ebAlice|r", lines[1])
+            -- Multi-player placeholder with at least one roster member uses @-tag fallback color (#C9BD8C).
+            assert.equals("|cffc9bd8c@soak|r |cff6e7681=|r |cff3fc7ebAlice|r |cffc79c6eBob|r", lines[2])
+            -- Empty and out-of-raid placeholders (and unrecognized RHS names) share the warning color (#F1A444).
+            assert.equals("|cffff5c8a@empty|r |cff6e7681=|r", lines[3])
+            assert.equals("|cffff5c8a@offline|r |cff6e7681=|r |cffff5c8aGhost|r", lines[4])
+            -- Built-in tag redefinition is ignored and stays plain text.
+            assert.equals("@tank = Alice", lines[5])
+
+            -- Time line resolves placeholders case-insensitively and preserves exclusion & built-in colors.
+            assert.is_true(lines[6]:find("|cff3fc7eb@ORB1|r", 1, true) ~= nil)
+            assert.is_true(lines[6]:find("|cffc9bd8c@soak|r", 1, true) ~= nil)
+            assert.is_true(lines[6]:find("|cffff5c8a@empty|r", 1, true) ~= nil)
+            assert.is_true(lines[6]:find("|cffff5c8a@offline|r", 1, true) ~= nil)
+            assert.is_true(lines[6]:find("|cffcc6666!@orb1|r", 1, true) ~= nil)
+            assert.is_true(lines[6]:find("|cff6c9bc9@tank|r", 1, true) ~= nil)
+            assert.equals(raw, Syntax.Decode(rendered))
+            local rawLine2 = "@soak = Alice Bob"
+            for rawPos = 0, #rawLine2 do
+                assert.equals(rawPos, Syntax.DisplayToSource(lines[2], Syntax.SourceToDisplay(lines[2], rawPos)))
+            end
         end)
     end)
 

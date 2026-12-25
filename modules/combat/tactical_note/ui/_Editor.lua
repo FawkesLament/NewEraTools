@@ -39,6 +39,7 @@ local CFG = {
 ---@field OnShow fun(self: TacticalNoteEditor)
 ---@field OnHide fun(self: TacticalNoteEditor)
 ---@field OnRosterChanged fun(self: TacticalNoteEditor)
+---@field JumpToByte fun(self: TacticalNoteEditor, rawBytePos: integer)
 
 ---Creates the syntax-highlighted editor inside the given surface frame.
 ---@param editorSurface Frame
@@ -293,7 +294,7 @@ function Editor.Create(editorSurface, opts)
             return false
         end
         local prevChar = rawText:sub(rawCaret, rawCaret)
-        return prevChar == "\n" or prevChar == "}" or prevChar == " " or prevChar == "\t"
+        return prevChar == "\n" or prevChar == "}" or prevChar == " " or prevChar == "\t" or prevChar == "="
     end
 
     local function DismissAutocomplete(rememberDismissed)
@@ -360,7 +361,7 @@ function Editor.Create(editorSurface, opts)
         end
         state.dismissedTokenKey = nil
 
-        local candidates = Autocomplete.GetCandidates(context.query, context.prefix)
+        local candidates = Autocomplete.GetCandidates(context.query, context.prefix, nil, rawText)
         if #candidates == 0 then
             DismissAutocomplete(false)
             return
@@ -648,6 +649,15 @@ function Editor.Create(editorSurface, opts)
                 RefreshAutocomplete()
             end
         end
+    end
+
+    instance.JumpToByte = function(_, rawBytePos)
+        if not state.enabled then
+            return
+        end
+        DismissAutocomplete(false)
+        editorBox:SetFocus()
+        editorBox:SetCursorPosition(math.max(0, tonumber(rawBytePos) or 0))
     end
 
     return instance

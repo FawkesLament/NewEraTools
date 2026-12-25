@@ -19,6 +19,7 @@ local Spacing = Theme.Spacing
 
 local TacticalNote = ns.Modules.Get("TacticalNote")
 local Internals = ns.Modules.Internals("TacticalNote")
+local Diagnostics = Internals.Diagnostics
 local Syntax = Internals.Syntax
 local Editor = Internals.Editor
 local NameDialog = Internals.NameDialog
@@ -31,7 +32,10 @@ local TAB_SETTINGS = "settings"
 
 local CFG = {
     MIN_EDITOR_HEIGHT = 240,
-    NOTICE_BAR_HEIGHT = 22,
+    MESSAGE_ROW_HEIGHT = 20,
+    MESSAGE_PAD_Y = 2,
+    MAX_VISIBLE_MESSAGES = 3,
+    MAX_TOOLTIP_MESSAGES = 12,
     STATUS_BAR_HEIGHT = 24,
     DIFF_DROPDOWN_WIDTH = 82,
     SPEC_DROPDOWN_WIDTH = 104,
@@ -42,6 +46,8 @@ local CFG = {
 local ACTIVE_BUTTON_FILL = Theme.Mix(Colors.Surface.RAISED, Colors.Status.SUCCESS, 0.22)
 local NOTICE_BG = Theme.Mix(Colors.Surface.WELL, Colors.Status.WARNING, 0.12)
 local NOTICE_BORDER = Theme.WithAlpha(Colors.Status.WARNING, 0.45)
+local ERROR_BG = Theme.Mix(Colors.Surface.WELL, Colors.Status.ERROR, 0.14)
+local ERROR_BORDER = Theme.WithAlpha(Colors.Status.ERROR, 0.55)
 
 local state = {
     tab = TAB_RAID,
@@ -51,6 +57,8 @@ local state = {
     noteID = nil,
     pendingDeleteNoteID = nil,
     lastMatchSummary = "",
+    diagnostics = {},
+    messageBarHeight = 0,
 }
 
 local ui = {
@@ -72,7 +80,7 @@ local ui = {
     syncButton = nil,
     noticeSlot = nil,
     noticeBar = nil,
-    noticeLabel = nil,
+    messageRows = nil,
     editorSurface = nil,
     editor = nil,
     statusLabel = nil,
@@ -615,6 +623,119 @@ local function RefreshPlanRowLayout()
     ui.planDropdown:SetPoint("RIGHT", ui.newButton, "LEFT", -Spacing.SMALL, 0)
 end
 
+---@param severity TacticalNoteDiagnosticSeverity
+---@return table
+local function GetSeverityColor(severity)
+    if severity == "error" then
+        return Colors.Status.ERROR
+    end
+    return Colors.Status.WARNING
+end
+
+---@param selectedEntry TacticalNoteEntry|nil
+---@param rawTextOverride string|nil
+local function RefreshDiagnosticsBar(selectedEntry, rawTextOverride)
+    if not ui.noticeBar or not ui.messageRows then
+        return
+    end
+
+    local extraNotices = nil
+    local noticeText = ComputeNoticeText(selectedEntry)
+    if noticeText then
+        extraNotices = {
+            {
+                severity = "info",
+                code = "ENV_NOTICE",
+                message = noticeText,
+            },
+        }
+    end
+
+    local report
+    if selectedEntry then
+        local text = rawTextOverride ~= nil and rawTextOverride or selectedEntry.text
+        report = Diagnostics.Collect(text, {
+            encounterID = state.encounterID,
+            hasRoster = TacticalNote.HasRoster(),
+            isPlayerInRoster = TacticalNote.IsRosterPlayerPresent,
+            extraNotices = extraNotices,
+        })
+    else
+        local items = extraNotices or {}
+        report = {
+            items = items,
+            errorCount = 0,
+            warningCount = 0,
+            infoCount = #items,
+        }
+    end
+
+    local items = report.items
+    state.diagnostics = items
+    local total = #items
+    local prevHeight = state.messageBarHeight
+
+    if total == 0 then
+        state.messageBarHeight = 0
+        for _, row in ipairs(ui.messageRows) do
+            row.byteStart = nil
+            row:Hide()
+        end
+        ui.noticeBar:Hide()
+    else
+        local bg = report.errorCount > 0 and ERROR_BG or NOTICE_BG
+        local border = report.errorCount > 0 and ERROR_BORDER or NOTICE_BORDER
+        Widgets.ApplyBackdrop(ui.noticeBar, bg, border)
+
+        local visibleItems = math.min(total, CFG.MAX_VISIBLE_MESSAGES)
+        local overflow = total - visibleItems
+        local renderedRows = overflow > 0 and (visibleItems + 1) or visibleItems
+
+        for slot = 1, CFG.MAX_VISIBLE_MESSAGES + 1 do
+            local row = ui.messageRows[slot]
+            if slot <= visibleItems then
+                local item = items[slot]
+                row.byteStart = item.byteStart
+                row.label:SetText("● " .. item.message)
+                row.label:SetTextColor(Widgets.UnpackColor(GetSeverityColor(item.severity)))
+                row:Show()
+            elseif overflow > 0 and slot == visibleItems + 1 then
+                row.byteStart = nil
+                row.label:SetText(string.format(L.TACTICAL_NOTE_DIAG_MORE, overflow))
+                row.label:SetTextColor(Widgets.UnpackColor(Colors.Text.MUTED))
+                row:Show()
+            else
+                row.byteStart = nil
+                row:Hide()
+            end
+        end
+
+        state.messageBarHeight = renderedRows * CFG.MESSAGE_ROW_HEIGHT + CFG.MESSAGE_PAD_Y * 2
+        ui.noticeBar:Show()
+    end
+
+    if state.messageBarHeight ~= prevHeight and ui.refreshLayoutHeights then
+        ui.refreshLayoutHeights()
+    end
+end
+
+local function PopulateDiagnosticsTooltip(tooltip)
+    local items = state.diagnostics
+    if type(items) ~= "table" or #items == 0 then
+        return
+    end
+    local limit = math.min(#items, CFG.MAX_TOOLTIP_MESSAGES)
+    for index = 1, limit do
+        local item = items[index]
+        local color = GetSeverityColor(item.severity)
+        tooltip:AddLine("● " .. item.message, color.r, color.g, color.b, true)
+    end
+    if #items > limit then
+        local muted = Colors.Text.MUTED
+        tooltip:AddLine(string.format(L.TACTICAL_NOTE_DIAG_MORE, #items - limit), muted.r, muted.g, muted.b, true)
+    end
+end
+
 local function RefreshEditorHeaderAndNotice()
     RefreshLocationRowLayout()
     RefreshPlanRowLayout()
@@ -690,14 +811,7 @@ local function RefreshEditorHeaderAndNotice()
         ui.syncButton:SetEnabled(activeRaid ~= nil)
     end
 
-    local noticeText = ComputeNoticeText(selectedEntry)
-    if noticeText then
-        ui.noticeLabel:SetText(noticeText)
-        ui.noticeBar:Show()
-    else
-        ui.noticeLabel:SetText("")
-        ui.noticeBar:Hide()
-    end
+    RefreshDiagnosticsBar(selectedEntry)
 end
 
 local function AutoLocateOnOpen()
@@ -944,19 +1058,47 @@ local function Build(container)
     ui.planDropdown:SetAutoWidth(false)
     ui.planDropdown:SetJustifyH("LEFT")
 
-    -- Lightweight edit-state notice bar (0 height when hidden).
+    -- Unified stacked message bar (errors, warnings, and activation notices; 0 height when hidden).
     ui.noticeSlot = CreateFrame("Frame", nil, ui.editorView)
     editorStack:Add(ui.noticeSlot, 0, 0)
     ui.noticeBar = Widgets.CreateSurface(ui.noticeSlot, NOTICE_BG, NOTICE_BORDER)
     ui.noticeBar:SetAllPoints(ui.noticeSlot)
+    ui.noticeBar:EnableMouse(true)
+    Widgets.AttachTooltip(ui.noticeBar, "ANCHOR_TOP", PopulateDiagnosticsTooltip)
     ui.noticeBar:Hide()
 
-    ui.noticeLabel = Widgets.CreateLabel(ui.noticeBar, Fonts.SMALL_MUTED, "")
-    ui.noticeLabel:SetJustifyH("LEFT")
-    ui.noticeLabel:SetWordWrap(false)
-    ui.noticeLabel:SetTextColor(Widgets.UnpackColor(Colors.Status.WARNING))
-    ui.noticeLabel:SetPoint("LEFT", ui.noticeBar, "LEFT", Spacing.SMALL, 0)
-    ui.noticeLabel:SetPoint("RIGHT", ui.noticeBar, "RIGHT", -Spacing.SMALL, 0)
+    ui.messageRows = {}
+    for slot = 1, CFG.MAX_VISIBLE_MESSAGES + 1 do
+        local row = CreateFrame("Button", nil, ui.noticeBar)
+        row:SetHeight(CFG.MESSAGE_ROW_HEIGHT)
+        row:SetPoint(
+            "TOPLEFT",
+            ui.noticeBar,
+            "TOPLEFT",
+            Spacing.SMALL,
+            -(CFG.MESSAGE_PAD_Y + (slot - 1) * CFG.MESSAGE_ROW_HEIGHT)
+        )
+        row:SetPoint(
+            "TOPRIGHT",
+            ui.noticeBar,
+            "TOPRIGHT",
+            -Spacing.SMALL,
+            -(CFG.MESSAGE_PAD_Y + (slot - 1) * CFG.MESSAGE_ROW_HEIGHT)
+        )
+        local label = Widgets.CreateLabel(row, Fonts.SMALL_MUTED, "")
+        label:SetJustifyH("LEFT")
+        label:SetWordWrap(false)
+        label:SetAllPoints(row)
+        row.label = label
+        row:SetScript("OnClick", function(self)
+            if self.byteStart ~= nil and ui.editor then
+                ui.editor:JumpToByte(self.byteStart)
+            end
+        end)
+        Widgets.AttachTooltip(row, "ANCHOR_TOP", PopulateDiagnosticsTooltip)
+        row:Hide()
+        ui.messageRows[slot] = row
+    end
 
     -- Main full-width syntax-highlighted editor (unchanged core behavior).
     ui.editorSurface = Widgets.CreateSurface(ui.editorView, Colors.Surface.WELL, Colors.Border.DEFAULT)
@@ -970,6 +1112,7 @@ local function Build(container)
             if state.noteID then
                 TacticalNote:UpdateStatusBar(TacticalNote.FormatSavedStatus(rawText), false)
                 TacticalNote:SaveNoteText(state.encounterID, state.noteID, rawText)
+                RefreshDiagnosticsBar(GetCurrentSelectedNote(), rawText)
             end
         end,
     })
@@ -1009,7 +1152,7 @@ local function Build(container)
             local settingsHeight = ui.settingsTab and ui.settingsTab:GetHeight() or 0
             outerStack:SetEntryHeight(viewHost, settingsHeight)
         else
-            local noticeHeight = ui.noticeBar:IsShown() and CFG.NOTICE_BAR_HEIGHT or 0
+            local noticeHeight = ui.noticeBar:IsShown() and state.messageBarHeight or 0
             editorStack:SetEntryHeight(ui.noticeSlot, noticeHeight)
 
             local viewHeight = pageScroll and (pageScroll:GetHeight() or 0) or 0
@@ -1067,6 +1210,9 @@ function TacticalNote:OnEnable()
         Syntax.ClearCache()
         if ui.editor then
             ui.editor:OnRosterChanged()
+        end
+        if ui.container and ui.container:IsVisible() and state.tab ~= TAB_SETTINGS then
+            RefreshDiagnosticsBar(GetCurrentSelectedNote())
         end
     end)
     local function RefreshIfVisible()
