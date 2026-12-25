@@ -78,6 +78,8 @@ local VALID_ROLES = {
 ---@field RenderStatusBar fun(summaryText: string, isError: boolean|nil)|nil  Bound by TacticalNoteUI.
 local TacticalNote = ns.Modules.New("TacticalNote", {
     defaults = {
+        -- Master module toggle.
+        enabled = true,
         -- Mode 1: large callout alert toggle.
         enableCallout = true,
         -- Mode 2: scrolling preview window toggle.
@@ -120,6 +122,8 @@ TacticalNote.SCOPE_SPEC = SCOPE_SPEC
 
 ---@type fun(encounterID: integer, rawText: string, noteID: string|nil)|nil
 local noteSavedHandler = nil
+---@type fun(entry: TacticalNoteEntry): boolean, string|nil
+local syncHandler = nil
 ---@type { byExact: table<string, string>, byShort: table<string, string> }|nil
 local rosterColorCache = nil
 
@@ -418,6 +422,17 @@ function TacticalNote:SetSelectedNoteID(noteID)
 end
 
 ---@return boolean
+function TacticalNote:IsEnabled()
+    return self.db.enabled ~= false
+end
+
+---@param enabled boolean
+function TacticalNote:SetEnabled(enabled)
+    self.db.enabled = enabled == true
+    self:RefreshActiveContext()
+end
+
+---@return boolean
 function TacticalNote:IsCalloutEnabled()
     return self.db.enableCallout == true
 end
@@ -552,22 +567,92 @@ function TacticalNote:GetNoteByID(encounterID, noteID)
     return nil
 end
 
----Enforces same-difficulty mutual exclusion among enabled Raid notes for `encounterID`.
+---Returns notes for `encounterID` matching a concrete binding slot:
+---`(encounterID, difficulty)` for Raid or `(encounterID, difficulty, specID)` for Personal.
+---@param encounterID integer
+---@param kind "raid"|"personal"
+---@param difficulty integer
+---@param specID integer|nil
+---@return TacticalNoteEntry[]
+function TacticalNote:ListNotesForSlot(encounterID, kind, difficulty, specID)
+    assert(type(encounterID) == "number", "Bad encounterID")
+    local normalizedKind = NormalizeKind(kind)
+    local normalizedDiff = NormalizeDifficulty(difficulty)
+    local normalizedSpec = NormalizeSpecID(specID)
+    local bucket = self:GetEncounterNoteBucket(encounterID, false)
+    if not bucket then
+        return {}
+    end
+    local result = {}
+    for _, entry in ipairs(bucket) do
+        if entry.kind == normalizedKind and entry.difficulty == normalizedDiff then
+            if normalizedKind == KIND_RAID then
+                result[#result + 1] = entry
+            elseif entry.scopeType == SCOPE_SPEC and normalizedSpec ~= nil and entry.scopeSpecID == normalizedSpec then
+                result[#result + 1] = entry
+            end
+        end
+    end
+    return result
+end
+
+---Returns the currently enabled note for a binding slot, or nil if none is enabled.
+---@param encounterID integer
+---@param kind "raid"|"personal"
+---@param difficulty integer
+---@param specID integer|nil
+---@return TacticalNoteEntry|nil
+function TacticalNote:GetActiveNoteForSlot(encounterID, kind, difficulty, specID)
+    for _, entry in ipairs(self:ListNotesForSlot(encounterID, kind, difficulty, specID)) do
+        if entry.enabled then
+            return entry
+        end
+    end
+    return nil
+end
+
+---Enforces mutual exclusion among enabled notes sharing the same binding slot:
+---`(encounterID, difficulty)` for Raid and `(encounterID, difficulty, scopeSpecID)` for Personal.
 ---@param encounterID integer
 ---@param activeEntry TacticalNoteEntry
-function TacticalNote:EnforceRaidExclusivity(encounterID, activeEntry)
-    if activeEntry.kind ~= KIND_RAID or not activeEntry.enabled then
+function TacticalNote:EnforceSlotExclusivity(encounterID, activeEntry)
+    if not activeEntry.enabled then
         return
     end
     local bucket = self:GetEncounterNoteBucket(encounterID, false)
     if not bucket then
         return
     end
-    for _, entry in ipairs(bucket) do
-        if entry.id ~= activeEntry.id and entry.kind == KIND_RAID and entry.difficulty == activeEntry.difficulty then
-            entry.enabled = false
+    if activeEntry.kind == KIND_RAID then
+        for _, entry in ipairs(bucket) do
+            if
+                entry.id ~= activeEntry.id
+                and entry.kind == KIND_RAID
+                and entry.difficulty == activeEntry.difficulty
+            then
+                entry.enabled = false
+            end
+        end
+    elseif activeEntry.kind == KIND_PERSONAL and activeEntry.scopeType == SCOPE_SPEC and activeEntry.scopeSpecID then
+        for _, entry in ipairs(bucket) do
+            if
+                entry.id ~= activeEntry.id
+                and entry.kind == KIND_PERSONAL
+                and entry.difficulty == activeEntry.difficulty
+                and entry.scopeType == SCOPE_SPEC
+                and entry.scopeSpecID == activeEntry.scopeSpecID
+            then
+                entry.enabled = false
+            end
         end
     end
+end
+
+---Backwards-compatible alias for EnforceSlotExclusivity.
+---@param encounterID integer
+---@param activeEntry TacticalNoteEntry
+function TacticalNote:EnforceRaidExclusivity(encounterID, activeEntry)
+    self:EnforceSlotExclusivity(encounterID, activeEntry)
 end
 
 local function NotifyActiveContextChanged()
@@ -613,6 +698,21 @@ function TacticalNote:CreateNote(encounterID, options)
         )
     end
 
+    local scopeType = SCOPE_ALWAYS
+    local scopeSpecID = NormalizeSpecID(options.scopeSpecID) or ctx.specializationId
+    local scopeClassFile = NormalizeClassFile(options.scopeClassFile)
+    if kind == KIND_PERSONAL then
+        scopeType = options.scopeType ~= nil and NormalizeScopeType(options.scopeType) or SCOPE_SPEC
+        if not scopeClassFile and scopeSpecID then
+            scopeClassFile = Player.GetClassFileForSpecialization(scopeSpecID)
+        end
+        if not scopeClassFile then
+            scopeClassFile = ctx.classFile
+        end
+    elseif not scopeClassFile then
+        scopeClassFile = ctx.classFile
+    end
+
     local entry = {
         id = self:AllocateNoteID(),
         encounterID = encounterID,
@@ -620,16 +720,43 @@ function TacticalNote:CreateNote(encounterID, options)
         name = name,
         enabled = options.enabled ~= false,
         difficulty = NormalizeDifficulty(options.difficulty),
-        scopeType = kind == KIND_PERSONAL and NormalizeScopeType(options.scopeType) or SCOPE_ALWAYS,
+        scopeType = scopeType,
         scopeRole = NormalizeRole(options.scopeRole) or ctx.role or "DAMAGER",
-        scopeClassFile = NormalizeClassFile(options.scopeClassFile) or ctx.classFile,
-        scopeSpecID = NormalizeSpecID(options.scopeSpecID) or ctx.specializationId,
+        scopeClassFile = scopeClassFile,
+        scopeSpecID = scopeSpecID,
         text = type(options.text) == "string" and options.text or "",
     }
     bucket[#bucket + 1] = entry
-    self:EnforceRaidExclusivity(encounterID, entry)
+    self:EnforceSlotExclusivity(encounterID, entry)
     self:RefreshActiveContext()
     return entry
+end
+
+---Duplicates an existing note within the same binding slot as a standby (disabled) copy.
+---@param encounterID integer
+---@param noteID string
+---@param copyName string|nil
+---@return TacticalNoteEntry|nil
+function TacticalNote:DuplicateNote(encounterID, noteID, copyName)
+    local source = self:GetNoteByID(encounterID, noteID)
+    if not source then
+        return nil
+    end
+    local name = type(copyName) == "string" and copyName:match("^%s*(.-)%s*$") or ""
+    if name == "" then
+        name = string.format(L.TACTICAL_NOTE_COPY_NAME, source.name)
+    end
+    return self:CreateNote(encounterID, {
+        kind = source.kind,
+        name = name,
+        difficulty = source.difficulty,
+        enabled = false,
+        scopeType = source.scopeType,
+        scopeRole = source.scopeRole,
+        scopeClassFile = source.scopeClassFile,
+        scopeSpecID = source.scopeSpecID,
+        text = source.text,
+    })
 end
 
 ---@param encounterID integer
@@ -691,6 +818,9 @@ function TacticalNote:UpdateNote(encounterID, noteID, patch)
         end
         if patch.scopeSpecID ~= nil then
             entry.scopeSpecID = NormalizeSpecID(patch.scopeSpecID)
+            if patch.scopeClassFile == nil and entry.scopeSpecID then
+                entry.scopeClassFile = Player.GetClassFileForSpecialization(entry.scopeSpecID) or entry.scopeClassFile
+            end
         end
     else
         entry.scopeType = SCOPE_ALWAYS
@@ -702,8 +832,8 @@ function TacticalNote:UpdateNote(encounterID, noteID, patch)
         textChanged = true
     end
 
-    if entry.kind == KIND_RAID and entry.enabled then
-        self:EnforceRaidExclusivity(encounterID, entry)
+    if entry.enabled then
+        self:EnforceSlotExclusivity(encounterID, entry)
     end
 
     if textChanged then
@@ -736,33 +866,17 @@ function TacticalNote:ClearNoteText(encounterID, noteID)
 end
 
 ---@param entry TacticalNoteEntry
----@param difficultyID integer
----@return boolean
-local function MatchesDifficulty(entry, difficultyID)
-    return entry.difficulty == DIFF_ANY or entry.difficulty == difficultyID
-end
-
----@param entry TacticalNoteEntry
 ---@param ctx PlayerActivationContext|nil
 ---@return boolean
-local function MatchesPlayer(entry, ctx)
-    if entry.scopeType == SCOPE_ALWAYS then
-        return true
-    end
-    if not ctx then
+local function MatchesPersonalSpec(entry, ctx)
+    if entry.scopeType ~= SCOPE_SPEC or entry.scopeSpecID == nil then
         return false
     end
-    if entry.scopeType == SCOPE_SPEC then
-        return entry.scopeSpecID ~= nil and ctx.specializationId == entry.scopeSpecID
-    elseif entry.scopeType == SCOPE_CLASS then
-        return entry.scopeClassFile ~= nil and ctx.classFile == entry.scopeClassFile
-    elseif entry.scopeType == SCOPE_ROLE then
-        return entry.scopeRole ~= nil and ctx.role == entry.scopeRole
-    end
-    return false
+    return ctx ~= nil and ctx.specializationId == entry.scopeSpecID
 end
 
----Deterministically resolves the active Raid note (0 or 1) and Personal notes (0..N) for an encounter context.
+---Deterministically resolves the active Raid note (0 or 1) and active Personal note (0 or 1, as array)
+---for an encounter context. Legacy non-spec Personal notes are safely ignored.
 ---@param encounterID integer
 ---@param difficultyID integer|nil
 ---@param playerContext PlayerActivationContext|nil
@@ -773,7 +887,8 @@ function TacticalNote:ResolveActiveNotes(encounterID, difficultyID, playerContex
     local bucket = self:GetEncounterNoteBucket(encounterID, false)
     local exactRaid = nil
     local fallbackRaid = nil
-    local personal = {}
+    local exactPersonal = nil
+    local fallbackPersonal = nil
     local activeById = {}
 
     if bucket then
@@ -785,10 +900,11 @@ function TacticalNote:ResolveActiveNotes(encounterID, difficultyID, playerContex
                     elseif entry.difficulty == DIFF_ANY and not fallbackRaid then
                         fallbackRaid = entry
                     end
-                elseif entry.kind == KIND_PERSONAL then
-                    if MatchesDifficulty(entry, diff) and MatchesPlayer(entry, ctx) then
-                        personal[#personal + 1] = entry
-                        activeById[entry.id] = true
+                elseif entry.kind == KIND_PERSONAL and MatchesPersonalSpec(entry, ctx) then
+                    if entry.difficulty == diff and diff ~= DIFF_ANY and not exactPersonal then
+                        exactPersonal = entry
+                    elseif entry.difficulty == DIFF_ANY and not fallbackPersonal then
+                        fallbackPersonal = entry
                     end
                 end
             end
@@ -798,6 +914,12 @@ function TacticalNote:ResolveActiveNotes(encounterID, difficultyID, playerContex
     local activeRaid = exactRaid or fallbackRaid
     if activeRaid then
         activeById[activeRaid.id] = true
+    end
+    local activePersonal = exactPersonal or fallbackPersonal
+    local personal = {}
+    if activePersonal then
+        personal[1] = activePersonal
+        activeById[activePersonal.id] = true
     end
 
     return {
@@ -845,7 +967,7 @@ function TacticalNote:RefreshActiveContext()
     end
 
     local resolved
-    if targetEncounterID then
+    if targetEncounterID and self:IsEnabled() then
         resolved = self:ResolveActiveNotes(targetEncounterID, targetDifficultyID, Player.GetActivationContext())
     else
         resolved = { raid = nil, personal = {}, activeById = {} }
@@ -941,6 +1063,31 @@ function TacticalNote.FormatSavedStatus(rawText)
     return string.format(L.TACTICAL_NOTE_STATUS_SAVED, TacticalNote.CountLines(rawText))
 end
 
+---Registers an optional callback invoked when syncing the active Raid note to the raid (Phase 3).
+---@param handler (fun(entry: TacticalNoteEntry): boolean, string|nil)|nil
+function TacticalNote.SetSyncHandler(_, handler)
+    assert(handler == nil or type(handler) == "function", "Bad syncHandler")
+    syncHandler = handler
+end
+
+---Syncs the active Raid note for `(encounterID, difficulty)` to the raid via the registered handler.
+---@param encounterID integer
+---@param difficulty integer
+---@return boolean ok, string|nil message
+function TacticalNote:SyncActiveRaidNote(encounterID, difficulty)
+    local active = self:GetActiveNoteForSlot(encounterID, KIND_RAID, difficulty)
+    if not active then
+        return false, L.TACTICAL_NOTE_SYNC_NO_ACTIVE
+    end
+    if not Group.IsInRaid() then
+        return false, L.COMMON_NOT_IN_RAID
+    end
+    if not syncHandler then
+        return false, L.TACTICAL_NOTE_SYNC_NOT_READY
+    end
+    return syncHandler(active)
+end
+
 ---Registers an optional callback invoked after every persisted note save (reserved for Phase 2 parser).
 ---@param handler fun(encounterID: integer, rawText: string, noteID: string|nil)|nil
 function TacticalNote:SetNoteSavedHandler(handler)
@@ -993,6 +1140,7 @@ function TacticalNote:SanitizeNoteEntry(entry, encounterID)
 end
 
 function TacticalNote:OnInit()
+    self.db.enabled = self.db.enabled ~= false
     self.db.enableCallout = self.db.enableCallout == true
     self.db.enablePreview = self.db.enablePreview == true
     self.db.lockLocalNote = self.db.lockLocalNote == true
@@ -1013,9 +1161,30 @@ function TacticalNote:OnInit()
         for encounterID, bucket in pairs(self.db.notes) do
             if type(encounterID) == "number" and type(bucket) == "table" then
                 local list = {}
+                local seenRaidActive = {}
+                local seenPersonalActive = {}
                 for _, rawEntry in ipairs(bucket) do
                     if type(rawEntry) == "table" then
-                        list[#list + 1] = self:SanitizeNoteEntry(rawEntry, encounterID)
+                        local entry = self:SanitizeNoteEntry(rawEntry, encounterID)
+                        if entry.kind == KIND_PERSONAL then
+                            if entry.scopeType ~= SCOPE_SPEC or entry.scopeSpecID == nil then
+                                entry.enabled = false
+                            elseif entry.enabled then
+                                local slotKey = tostring(entry.difficulty) .. ":" .. tostring(entry.scopeSpecID)
+                                if seenPersonalActive[slotKey] then
+                                    entry.enabled = false
+                                else
+                                    seenPersonalActive[slotKey] = true
+                                end
+                            end
+                        elseif entry.enabled then
+                            if seenRaidActive[entry.difficulty] then
+                                entry.enabled = false
+                            else
+                                seenRaidActive[entry.difficulty] = true
+                            end
+                        end
+                        list[#list + 1] = entry
                     end
                 end
                 if #list > 0 then

@@ -1,11 +1,12 @@
--- Tactical Note settings UI: header options, Boss/Raid/Personal selector, collapsible rules, and syntax editor.
+-- Tactical Note settings UI: top-level Raid/Personal/Settings tabs, flat 2-row header, notice bar, and syntax editor.
 local _, ns = ...
 local L = ns.L
 local Theme = ns.Theme
+local Util = ns.Util
 local Group = ns.Api.Group
 local Instance = ns.Api.Instance
 local Player = ns.Api.Player
-local Checkbox = ns.Checkbox
+local Unit = ns.Api.Unit
 local Dropdown = ns.Dropdown
 local Layout = ns.Layout
 local WarningWindow = ns.WarningWindow
@@ -20,36 +21,65 @@ local TacticalNote = ns.Modules.Get("TacticalNote")
 local Internals = ns.Modules.Internals("TacticalNote")
 local Syntax = Internals.Syntax
 local Editor = Internals.Editor
-local ConditionCard = Internals.ConditionCard
+local NameDialog = Internals.NameDialog
+local ActionMenu = Internals.ActionMenu
+local SettingsTab = Internals.SettingsTab
+
+local TAB_RAID = TacticalNote.KIND_RAID
+local TAB_PERSONAL = TacticalNote.KIND_PERSONAL
+local TAB_SETTINGS = "settings"
 
 local CFG = {
     MIN_EDITOR_HEIGHT = 240,
+    NOTICE_BAR_HEIGHT = 22,
     STATUS_BAR_HEIGHT = 24,
-    LEAD_TIME_DIGITS = 4,
+    DIFF_DROPDOWN_WIDTH = 82,
+    SPEC_DROPDOWN_WIDTH = 104,
+    ICON_BUTTON_WIDTH = 26,
+    MORE_BUTTON_WIDTH = 28,
 }
 
+local ACTIVE_BUTTON_FILL = Theme.Mix(Colors.Surface.RAISED, Colors.Status.SUCCESS, 0.22)
+local NOTICE_BG = Theme.Mix(Colors.Surface.WELL, Colors.Status.WARNING, 0.12)
+local NOTICE_BORDER = Theme.WithAlpha(Colors.Status.WARNING, 0.45)
+
 local state = {
+    tab = TAB_RAID,
     encounterID = TacticalNote.DEFAULT_ENCOUNTER_ID,
-    kind = TacticalNote.KIND_RAID,
+    difficulty = TacticalNote.DIFF_MYTHIC,
+    specID = nil,
     noteID = nil,
-    conditionsExpanded = false,
     pendingDeleteNoteID = nil,
     lastMatchSummary = "",
-    lastMatchLines = {},
 }
 
 local ui = {
+    container = nil,
+    topTabs = nil,
+    editorView = nil,
+    settingsView = nil,
+    settingsTab = nil,
+    locationRow = nil,
+    encounterDropdown = nil,
+    diffDropdown = nil,
+    specDropdown = nil,
+    currentSpecButton = nil,
+    planRow = nil,
+    planDropdown = nil,
+    newButton = nil,
+    moreButton = nil,
+    activateButton = nil,
+    syncButton = nil,
+    noticeSlot = nil,
+    noticeBar = nil,
+    noticeLabel = nil,
+    editorSurface = nil,
     editor = nil,
-    conditionCard = nil,
     statusLabel = nil,
     matchSummaryLabel = nil,
+    nameDialog = nil,
+    actionMenu = nil,
     deleteConfirmWindow = nil,
-    kindTabs = nil,
-    noteEnabledBox = nil,
-    noteDropdown = nil,
-    condToggleButton = nil,
-    deleteButton = nil,
-    condSlot = nil,
     refreshLayoutHeights = nil,
 }
 
@@ -77,134 +107,57 @@ end
 
 TacticalNote.RenderStatusBar = RenderStatusBar
 
----@param entry TacticalNoteEntry|nil
-local function LoadNoteIntoEditor(entry)
-    state.noteID = entry and entry.id or nil
-    TacticalNote:SetSelectedNoteID(state.noteID)
-    local rawText = entry and entry.text or ""
-    if ui.editor then
-        ui.editor:LoadText(rawText, entry ~= nil)
-    end
-    TacticalNote:UpdateStatusBar(TacticalNote.FormatSavedStatus(rawText), false)
-end
-
-local RefreshAll
-
-local function HideDeleteConfirm()
-    state.pendingDeleteNoteID = nil
-    if ui.deleteConfirmWindow then
-        ui.deleteConfirmWindow:Hide()
-    end
-end
-
----@param targetID string
-local function ExecuteDeleteNote(targetID)
-    TacticalNote:DeleteNote(state.encounterID, targetID)
-    if state.noteID == targetID then
-        state.noteID = nil
-    end
-    RefreshAll(true)
-end
-
-local function ConfirmPendingDelete()
-    local targetID = state.pendingDeleteNoteID
-    HideDeleteConfirm()
-    if not targetID then
-        return
-    end
-    ExecuteDeleteNote(targetID)
-end
-
-local function EnsureDeleteConfirmWindow()
-    if ui.deleteConfirmWindow then
-        return ui.deleteConfirmWindow
-    end
-    ui.deleteConfirmWindow = WarningWindow.Create({
-        name = ns.ADDON_NAME .. "TacticalNoteDeleteConfirm",
-        title = L.TACTICAL_NOTE_DELETE_CONFIRM_TITLE,
-        hint = "",
-        actionText = L.TACTICAL_NOTE_DELETE_CONFIRM_ACTION,
-        onAction = ConfirmPendingDelete,
-        closable = true,
-        onClose = HideDeleteConfirm,
-        draggable = true,
-        onClick = function() end,
-    })
-    ui.deleteConfirmWindow:SetFrameStrata("DIALOG")
-    return ui.deleteConfirmWindow
-end
-
-local function PromptDeleteCurrentNote()
-    if not state.noteID then
-        return
-    end
-    if ui.editor then
-        ui.editor:Flush()
-    end
-    local entry = TacticalNote:GetNoteByID(state.encounterID, state.noteID)
-    if not entry then
-        return
-    end
-    if (entry.text or "") == "" then
-        ExecuteDeleteNote(entry.id)
-        return
-    end
-    state.pendingDeleteNoteID = entry.id
-    local window = EnsureDeleteConfirmWindow()
-    local panelScale = (ns.MainPanel and ns.MainPanel.GetScale and ns.MainPanel.GetScale()) or 1
-    window:SetWindowScale(panelScale)
-    window:SetWarningText(
-        L.TACTICAL_NOTE_DELETE_CONFIRM_TITLE,
-        string.format(L.TACTICAL_NOTE_DELETE_CONFIRM_HINT, entry.name)
-    )
-    window:Show()
-    window:Raise()
-end
-
----@param frame Frame
----@return ScrollFrame|nil
-local function FindPageScrollFrame(frame)
-    local current = frame and frame:GetParent()
-    while current do
-        if current.GetObjectType and current:GetObjectType() == "ScrollFrame" then
-            return current
-        end
-        current = current:GetParent()
+---@return integer|nil
+local function GetLiveRaidDifficultyID()
+    local instInfo = Instance.GetInfo()
+    if
+        instInfo.difficultyID == TacticalNote.DIFF_NORMAL
+        or instInfo.difficultyID == TacticalNote.DIFF_HEROIC
+        or instInfo.difficultyID == TacticalNote.DIFF_MYTHIC
+    then
+        return instInfo.difficultyID
     end
     return nil
 end
 
----@param parent Frame
----@param text string
----@param initial boolean
----@param onChanged fun(checked: boolean)
----@return Frame group, CheckButton box
-local function CreateLabeledCheckbox(parent, text, initial, onChanged)
-    local group = CreateFrame("Frame", nil, parent)
-    local box = Checkbox.Create(group)
-    box:SetChecked(initial)
+---Returns the player's current raid difficulty, defaulting to Mythic in open world / non-raid zones.
+---@return integer
+local function GetCurrentEnvironmentDifficulty()
+    return GetLiveRaidDifficultyID() or TacticalNote.DIFF_MYTHIC
+end
 
-    local label = Widgets.CreateLabel(group, Fonts.BODY, text)
-    label:SetJustifyH("LEFT")
-    label:SetWordWrap(false)
+---@return integer|nil
+local function GetFallbackSpecID()
+    local current = Player.GetSpecializationId()
+    if current then
+        return current
+    end
+    local ownSpecs = Player.ListSpecializations()
+    if ownSpecs[1] then
+        return ownSpecs[1].id
+    end
+    for _, cls in ipairs(Player.ListAllClasses()) do
+        local specs = Player.ListSpecializationsForClass(cls.classFile)
+        if specs[1] then
+            return specs[1].id
+        end
+    end
+    return nil
+end
 
-    local hitArea = CreateFrame("Button", nil, group)
-    hitArea:SetPoint("LEFT", box, "RIGHT", Spacing.SMALL, 0)
-    hitArea:SetSize(math.max(label:GetStringWidth(), 1), Sizes.CONTROL_HEIGHT)
-    label:SetPoint("LEFT", hitArea, "LEFT")
-
-    box:SetPoint("LEFT", group, "LEFT")
-    box:SetScript("OnClick", function(self)
-        onChanged(self:GetChecked() == true)
-    end)
-    hitArea:SetScript("OnClick", function()
-        local nextChecked = not box:GetChecked()
-        box:SetChecked(nextChecked)
-        onChanged(nextChecked)
-    end)
-
-    group:SetSize(Sizes.CHECKBOX + Spacing.SMALL + label:GetStringWidth(), Sizes.CONTROL_HEIGHT)
-    return group, box
+---@param specID integer|nil
+---@return string
+local function FormatSpecDisplayName(specID)
+    if not specID then
+        return L.COMMON_SPEC
+    end
+    local specName = Player.GetSpecializationName(specID)
+    local classFile = Player.GetClassFileForSpecialization(specID)
+    local className = classFile and Player.GetClassName(classFile) or nil
+    if className and specName then
+        return className .. " · " .. specName
+    end
+    return specName or tostring(specID)
 end
 
 ---@return DropdownItem[]
@@ -260,283 +213,637 @@ local function BuildEncounterDropdownItems()
     return items
 end
 
----@param entry TacticalNoteEntry
----@return string
-local function FormatConditionTag(entry)
-    local diffTag = TacticalNote.GetDifficultyLabel(entry.difficulty)
-    local scopeTag = TacticalNote.GetScopeBadge(entry)
-    if scopeTag ~= "" then
-        return diffTag .. " · " .. scopeTag
-    end
-    return diffTag
+---@return DropdownItem[]
+local function BuildDifficultyDropdownItems()
+    return {
+        { value = TacticalNote.DIFF_MYTHIC, text = L.DIFFICULTY_MYTHIC },
+        { value = TacticalNote.DIFF_HEROIC, text = L.DIFFICULTY_HEROIC },
+        { value = TacticalNote.DIFF_NORMAL, text = L.DIFFICULTY_NORMAL },
+        { value = TacticalNote.DIFF_ANY, text = L.DIFFICULTY_ANY },
+    }
 end
 
----@return integer|nil
-local function GetLiveInstanceDifficultyID()
-    local instInfo = Instance.GetInfo()
-    if
-        instInfo.difficultyID == TacticalNote.DIFF_NORMAL
-        or instInfo.difficultyID == TacticalNote.DIFF_HEROIC
-        or instInfo.difficultyID == TacticalNote.DIFF_MYTHIC
-    then
-        return instInfo.difficultyID
+---@return DropdownItem[]
+local function BuildSpecDropdownItems()
+    local items = {}
+    for _, cls in ipairs(Player.ListAllClasses()) do
+        local specs = Player.ListSpecializationsForClass(cls.classFile)
+        if #specs > 0 then
+            local classColor = Unit.GetClassColor(cls.classFile)
+            items[#items + 1] = {
+                isHeader = true,
+                text = cls.name,
+                color = classColor,
+            }
+            for _, spec in ipairs(specs) do
+                items[#items + 1] = {
+                    value = spec.id,
+                    text = spec.name,
+                    menuText = spec.name,
+                    color = classColor,
+                    indent = Spacing.SMALL,
+                }
+            end
+        end
+    end
+    return items
+end
+
+---@return TacticalNoteEntry[]
+local function ListCurrentSlotNotes()
+    if state.tab ~= TAB_RAID and state.tab ~= TAB_PERSONAL then
+        return {}
+    end
+    return TacticalNote:ListNotesForSlot(state.encounterID, state.tab, state.difficulty, state.specID)
+end
+
+---@return TacticalNoteEntry|nil
+local function GetCurrentSelectedNote()
+    if state.tab ~= TAB_RAID and state.tab ~= TAB_PERSONAL then
+        return nil
+    end
+    for _, entry in ipairs(ListCurrentSlotNotes()) do
+        if entry.id == state.noteID then
+            return entry
+        end
     end
     return nil
 end
 
----@return integer
-local function GetEffectiveDifficultyID()
-    local liveDiff = GetLiveInstanceDifficultyID()
-    if liveDiff then
-        return liveDiff
+---Selects the active note in the current slot, falling back to the first note in the slot or nil.
+local function SelectDefaultNoteForCurrentSlot()
+    local notes = ListCurrentSlotNotes()
+    for _, entry in ipairs(notes) do
+        if entry.enabled then
+            state.noteID = entry.id
+            return
+        end
     end
-    local selectedEntry = TacticalNote:GetNoteByID(state.encounterID, state.noteID)
-    if selectedEntry and selectedEntry.difficulty ~= TacticalNote.DIFF_ANY then
-        return selectedEntry.difficulty
+    state.noteID = notes[1] and notes[1].id or nil
+end
+
+---@param entry TacticalNoteEntry|nil
+local function LoadNoteIntoEditor(entry)
+    state.noteID = entry and entry.id or nil
+    TacticalNote:SetSelectedNoteID(state.noteID)
+    local rawText = entry and entry.text or ""
+    if ui.editor then
+        ui.editor:LoadText(rawText, entry ~= nil)
     end
-    return TacticalNote.DIFF_ANY
+    TacticalNote:UpdateStatusBar(TacticalNote.FormatSavedStatus(rawText), false)
+end
+
+local RefreshAll
+
+local function HidePopups()
+    state.pendingDeleteNoteID = nil
+    if ui.deleteConfirmWindow then
+        ui.deleteConfirmWindow:Hide()
+    end
+    if ui.nameDialog then
+        ui.nameDialog:Close()
+    end
+    if ui.actionMenu then
+        ui.actionMenu:Close()
+    end
+    if ui.encounterDropdown then
+        ui.encounterDropdown:Close()
+    end
+    if ui.diffDropdown then
+        ui.diffDropdown:Close()
+    end
+    if ui.specDropdown then
+        ui.specDropdown:Close()
+    end
+    if ui.planDropdown then
+        ui.planDropdown:Close()
+    end
+end
+
+---@param targetID string
+local function ExecuteDeleteNote(targetID)
+    TacticalNote:DeleteNote(state.encounterID, targetID)
+    if state.noteID == targetID then
+        state.noteID = nil
+        SelectDefaultNoteForCurrentSlot()
+    end
+    RefreshAll(true)
+end
+
+local function ConfirmPendingDelete()
+    local targetID = state.pendingDeleteNoteID
+    state.pendingDeleteNoteID = nil
+    if ui.deleteConfirmWindow then
+        ui.deleteConfirmWindow:Hide()
+    end
+    if targetID then
+        ExecuteDeleteNote(targetID)
+    end
+end
+
+local function EnsureDeleteConfirmWindow()
+    if ui.deleteConfirmWindow then
+        return ui.deleteConfirmWindow
+    end
+    ui.deleteConfirmWindow = WarningWindow.Create({
+        name = ns.ADDON_NAME .. "TacticalNoteDeleteConfirm",
+        title = L.TACTICAL_NOTE_DELETE_CONFIRM_TITLE,
+        hint = "",
+        actionText = L.TACTICAL_NOTE_DELETE_CONFIRM_ACTION,
+        onAction = ConfirmPendingDelete,
+        closable = true,
+        onClose = function()
+            state.pendingDeleteNoteID = nil
+            if ui.deleteConfirmWindow then
+                ui.deleteConfirmWindow:Hide()
+            end
+        end,
+        draggable = true,
+        onClick = function() end,
+    })
+    ui.deleteConfirmWindow:SetFrameStrata("DIALOG")
+    return ui.deleteConfirmWindow
+end
+
+local function PromptDeleteCurrentNote()
+    if ui.editor then
+        ui.editor:Flush()
+    end
+    local entry = GetCurrentSelectedNote()
+    if not entry then
+        return
+    end
+    if (entry.text or "") == "" then
+        ExecuteDeleteNote(entry.id)
+        return
+    end
+    state.pendingDeleteNoteID = entry.id
+    local window = EnsureDeleteConfirmWindow()
+    local panelScale = (ns.MainPanel and ns.MainPanel.GetScale and ns.MainPanel.GetScale()) or 1
+    window:SetWindowScale(panelScale)
+    window:SetWarningText(
+        L.TACTICAL_NOTE_DELETE_CONFIRM_TITLE,
+        string.format(L.TACTICAL_NOTE_DELETE_CONFIRM_HINT, entry.name)
+    )
+    window:Show()
+    window:Raise()
+end
+
+local function EnsureNameDialog()
+    if not ui.nameDialog then
+        ui.nameDialog = NameDialog.Create()
+    end
+    return ui.nameDialog
+end
+
+local function PromptCreateNote()
+    if state.tab ~= TAB_RAID and state.tab ~= TAB_PERSONAL then
+        return
+    end
+    if ui.editor then
+        ui.editor:FinalizeAndFlush()
+    end
+    local slotNotes = ListCurrentSlotNotes()
+    local suggestedName = string.format(
+        state.tab == TAB_RAID and L.TACTICAL_NOTE_NEW_RAID or L.TACTICAL_NOTE_NEW_PERSONAL,
+        #slotNotes + 1
+    )
+    EnsureNameDialog():Open(L.TACTICAL_NOTE_DIALOG_NEW_TITLE, suggestedName, function(name)
+        local hasActive = TacticalNote:GetActiveNoteForSlot(
+            state.encounterID,
+            state.tab,
+            state.difficulty,
+            state.specID
+        ) ~= nil
+        local created = TacticalNote:CreateNote(state.encounterID, {
+            kind = state.tab,
+            name = name,
+            difficulty = state.difficulty,
+            enabled = not hasActive,
+            scopeType = state.tab == TAB_PERSONAL and TacticalNote.SCOPE_SPEC or TacticalNote.SCOPE_ALWAYS,
+            scopeSpecID = state.tab == TAB_PERSONAL and state.specID or nil,
+        })
+        state.noteID = created.id
+        RefreshAll(true)
+    end)
+end
+
+local function PromptRenameCurrentNote()
+    local entry = GetCurrentSelectedNote()
+    if not entry then
+        return
+    end
+    EnsureNameDialog():Open(L.TACTICAL_NOTE_DIALOG_RENAME_TITLE, entry.name, function(newName)
+        TacticalNote:UpdateNote(state.encounterID, entry.id, { name = newName })
+        RefreshAll(false)
+    end)
+end
+
+local function DuplicateCurrentNote()
+    if ui.editor then
+        ui.editor:FinalizeAndFlush()
+    end
+    local entry = GetCurrentSelectedNote()
+    if not entry then
+        return
+    end
+    local copy = TacticalNote:DuplicateNote(state.encounterID, entry.id)
+    if copy then
+        state.noteID = copy.id
+        RefreshAll(true)
+    end
+end
+
+---@param frame Frame
+---@return ScrollFrame|nil
+local function FindPageScrollFrame(frame)
+    local current = frame and frame:GetParent()
+    while current do
+        if current.GetObjectType and current:GetObjectType() == "ScrollFrame" then
+            return current
+        end
+        current = current:GetParent()
+    end
+    return nil
+end
+
+---@param button Button
+---@param isActive boolean
+---@param hasEntry boolean
+local function StyleActivateButton(button, isActive, hasEntry)
+    button:SetEnabled(hasEntry)
+    if not hasEntry then
+        Widgets.ApplyBackdrop(button, Colors.Surface.RAISED, Colors.Border.DEFAULT)
+        button:SetText(L.TACTICAL_NOTE_BTN_SET_ENABLED)
+        local label = button:GetFontString()
+        if label then
+            label:SetTextColor(Widgets.UnpackColor(Colors.Text.MUTED))
+        end
+        return
+    end
+    if isActive then
+        Widgets.ApplyBackdrop(button, ACTIVE_BUTTON_FILL, Colors.Status.SUCCESS)
+        button:SetText(L.TACTICAL_NOTE_BTN_ENABLED)
+        local label = button:GetFontString()
+        if label then
+            label:SetTextColor(Widgets.UnpackColor(Colors.Status.SUCCESS))
+        end
+    else
+        Widgets.ApplyBackdrop(button, Colors.Surface.RAISED, Colors.Border.DEFAULT)
+        button:SetText(L.TACTICAL_NOTE_BTN_SET_ENABLED)
+        local label = button:GetFontString()
+        if label then
+            label:SetTextColor(Widgets.UnpackColor(Colors.Text.HEADING))
+        end
+    end
+end
+
+---@param selectedEntry TacticalNoteEntry|nil
+---@return string|nil
+local function ComputeNoticeText(selectedEntry)
+    if state.tab ~= TAB_RAID and state.tab ~= TAB_PERSONAL then
+        return nil
+    end
+    local envDiff = GetCurrentEnvironmentDifficulty()
+    local diffMismatch = state.difficulty ~= TacticalNote.DIFF_ANY and state.difficulty ~= envDiff
+    local playerSpecID = Player.GetSpecializationId()
+    local specMismatch = state.tab == TAB_PERSONAL
+        and state.specID ~= nil
+        and playerSpecID ~= nil
+        and state.specID ~= playerSpecID
+
+    if diffMismatch or specMismatch then
+        local parts = {}
+        if diffMismatch then
+            parts[#parts + 1] = TacticalNote.GetDifficultyLabel(state.difficulty)
+        end
+        if specMismatch then
+            parts[#parts + 1] = FormatSpecDisplayName(state.specID)
+        end
+        return string.format(L.TACTICAL_NOTE_NOTICE_MISMATCH, table.concat(parts, " · "))
+    end
+
+    if selectedEntry and not selectedEntry.enabled then
+        local active = TacticalNote:GetActiveNoteForSlot(
+            state.encounterID,
+            state.tab,
+            state.difficulty,
+            state.specID
+        )
+        if active then
+            return string.format(L.TACTICAL_NOTE_NOTICE_STANDBY, active.name)
+        end
+        return L.TACTICAL_NOTE_NOTICE_STANDBY_NONE
+    end
+
+    return nil
 end
 
 local function RefreshMatchSummary()
     local ctx = Player.GetActivationContext()
-    local effectiveDiff = GetEffectiveDifficultyID()
-    local resolved = TacticalNote:ResolveActiveNotes(state.encounterID, effectiveDiff, ctx)
-    local diffLabel = TacticalNote.GetDifficultyLabel(effectiveDiff)
-    local specLabelText = Player.GetSpecializationName(ctx.specializationId)
+    local envDiff = GetCurrentEnvironmentDifficulty()
+    local resolved = TacticalNote:ResolveActiveNotes(state.encounterID, envDiff, ctx)
+    local diffLabel = TacticalNote.GetDifficultyLabel(envDiff)
+    local specLabel = Player.GetSpecializationName(ctx.specializationId)
         or Player.GetClassName(ctx.classFile)
         or L.COMMON_ALL
+    local raidName = resolved.raid and resolved.raid.name or L.TACTICAL_NOTE_NONE
+    local personalName = resolved.personal[1] and resolved.personal[1].name or L.TACTICAL_NOTE_NONE
 
-    local parts = {}
-    local lines = {}
-    if resolved.raid then
-        local tag = string.format(L.TACTICAL_NOTE_MATCH_RAID_TAG, resolved.raid.name)
-        parts[#parts + 1] = tag
-        lines[#lines + 1] = tag
-    end
-    for _, personal in ipairs(resolved.personal) do
-        local tag = string.format(L.TACTICAL_NOTE_MATCH_PERSONAL_TAG, personal.name)
-        parts[#parts + 1] = tag
-        lines[#lines + 1] = tag
-    end
-
-    local summaryText
-    if #parts == 0 then
-        summaryText = string.format(L.TACTICAL_NOTE_MATCH_SUMMARY, diffLabel, specLabelText, L.TACTICAL_NOTE_MATCH_NONE)
-    else
-        summaryText =
-            string.format(L.TACTICAL_NOTE_MATCH_SUMMARY, diffLabel, specLabelText, table.concat(parts, " + "))
-    end
+    local summaryText = string.format(
+        L.TACTICAL_NOTE_EFFECTIVE_SUMMARY,
+        diffLabel,
+        specLabel,
+        raidName,
+        personalName
+    )
     state.lastMatchSummary = summaryText
-    state.lastMatchLines = lines
 
     if ui.matchSummaryLabel then
         ui.matchSummaryLabel:SetText(summaryText)
-        local color = #parts > 0 and Colors.Text.ACCENT_MUTED_HOVER or Colors.Text.MUTED
+        local hasAny = resolved.raid ~= nil or resolved.personal[1] ~= nil
+        local color = hasAny and Colors.Text.ACCENT_MUTED_HOVER or Colors.Text.MUTED
         ui.matchSummaryLabel:SetTextColor(Widgets.UnpackColor(color))
     end
 end
 
-local function RefreshConditionControls()
-    local entry = TacticalNote:GetNoteByID(state.encounterID, state.noteID)
-    if ui.conditionCard then
-        ui.conditionCard:Refresh(entry, state.conditionsExpanded)
-    end
-    if ui.refreshLayoutHeights then
-        ui.refreshLayoutHeights()
+local function RefreshLocationRowLayout()
+    local isPersonal = state.tab == TAB_PERSONAL
+    ui.specDropdown:SetShown(isPersonal)
+    ui.currentSpecButton:SetShown(isPersonal)
+
+    ui.encounterDropdown:ClearAllPoints()
+    ui.diffDropdown:ClearAllPoints()
+
+    if isPersonal then
+        ui.currentSpecButton:ClearAllPoints()
+        ui.currentSpecButton:SetPoint("RIGHT", ui.locationRow, "RIGHT")
+        ui.specDropdown:ClearAllPoints()
+        ui.specDropdown:SetPoint("RIGHT", ui.currentSpecButton, "LEFT", -Spacing.TINY, 0)
+        ui.diffDropdown:SetPoint("RIGHT", ui.specDropdown, "LEFT", -Spacing.SMALL, 0)
+        ui.encounterDropdown:SetPoint("LEFT", ui.locationRow, "LEFT")
+        ui.encounterDropdown:SetPoint("RIGHT", ui.diffDropdown, "LEFT", -Spacing.SMALL, 0)
+    else
+        ui.specDropdown:Close()
+        ui.diffDropdown:SetPoint("RIGHT", ui.locationRow, "RIGHT")
+        ui.encounterDropdown:SetPoint("LEFT", ui.locationRow, "LEFT")
+        ui.encounterDropdown:SetPoint("RIGHT", ui.diffDropdown, "LEFT", -Spacing.SMALL, 0)
     end
 end
 
-local function RefreshNoteSelector()
-    local raidCount = #TacticalNote:ListNotes(state.encounterID, TacticalNote.KIND_RAID)
-    local personalCount = #TacticalNote:ListNotes(state.encounterID, TacticalNote.KIND_PERSONAL)
-    if ui.kindTabs then
-        ui.kindTabs:SetItems({
-            { value = TacticalNote.KIND_RAID, text = string.format(L.TACTICAL_NOTE_TAB_RAID, raidCount) },
-            { value = TacticalNote.KIND_PERSONAL, text = string.format(L.TACTICAL_NOTE_TAB_PERSONAL, personalCount) },
-        })
-        ui.kindTabs:SetSelected(state.kind)
+local function RefreshPlanRowLayout()
+    local isRaid = state.tab == TAB_RAID
+    ui.syncButton:SetShown(isRaid)
+
+    ui.activateButton:ClearAllPoints()
+    if isRaid then
+        ui.syncButton:ClearAllPoints()
+        ui.syncButton:SetPoint("RIGHT", ui.planRow, "RIGHT")
+        ui.activateButton:SetPoint("RIGHT", ui.syncButton, "LEFT", -Spacing.TINY, 0)
+    else
+        ui.activateButton:SetPoint("RIGHT", ui.planRow, "RIGHT")
     end
 
-    local entries = TacticalNote:ListNotes(state.encounterID, state.kind)
+    ui.moreButton:ClearAllPoints()
+    ui.moreButton:SetPoint("RIGHT", ui.activateButton, "LEFT", -Spacing.TINY, 0)
 
+    ui.newButton:ClearAllPoints()
+    ui.newButton:SetPoint("RIGHT", ui.moreButton, "LEFT", -Spacing.TINY, 0)
+
+    ui.planDropdown:ClearAllPoints()
+    ui.planDropdown:SetPoint("LEFT", ui.planRow, "LEFT")
+    ui.planDropdown:SetPoint("RIGHT", ui.newButton, "LEFT", -Spacing.SMALL, 0)
+end
+
+local function RefreshEditorHeaderAndNotice()
+    RefreshLocationRowLayout()
+    RefreshPlanRowLayout()
+
+    ui.encounterDropdown:SetSelected(state.encounterID)
+    ui.diffDropdown:SetSelected(state.difficulty)
+    if state.tab == TAB_PERSONAL then
+        if not state.specID then
+            state.specID = GetFallbackSpecID()
+        end
+        if state.specID then
+            ui.specDropdown:SetSelected(state.specID)
+        end
+    end
+
+    local slotNotes = ListCurrentSlotNotes()
     local selectedEntry = nil
-    for _, entry in ipairs(entries) do
+    for _, entry in ipairs(slotNotes) do
         if entry.id == state.noteID then
             selectedEntry = entry
             break
         end
     end
-    if not selectedEntry and entries[1] then
-        selectedEntry = entries[1]
-        state.noteID = selectedEntry.id
-    elseif not selectedEntry then
-        state.noteID = nil
+    if not selectedEntry then
+        SelectDefaultNoteForCurrentSlot()
+        selectedEntry = GetCurrentSelectedNote()
     end
 
-    local ctx = Player.GetActivationContext()
-    local resolved = TacticalNote:ResolveActiveNotes(state.encounterID, GetEffectiveDifficultyID(), ctx)
-
-    if ui.noteDropdown then
-        local items = {}
-        for _, entry in ipairs(entries) do
-            local statusPrefix
-            local statusWord
-            local color
-            if not entry.enabled then
-                statusPrefix = "[" .. L.TACTICAL_NOTE_STATUS_DISABLED .. "] "
-                statusWord = L.TACTICAL_NOTE_STATUS_DISABLED
-                color = Colors.Text.HINT
-            elseif resolved.activeById[entry.id] then
-                statusPrefix = "● "
-                statusWord = L.TACTICAL_NOTE_STATUS_ACTIVE
-                color = Colors.Status.SUCCESS
-            else
-                statusPrefix = "○ "
-                statusWord = L.TACTICAL_NOTE_STATUS_INACTIVE
-                color = Colors.Text.BODY
-            end
-            local condTag = FormatConditionTag(entry)
+    local successHex = ColorToHex(Colors.Status.SUCCESS)
+    local items = {}
+    for _, entry in ipairs(slotNotes) do
+        if entry.enabled then
             items[#items + 1] = {
                 value = entry.id,
-                text = statusPrefix .. entry.name .. "  [" .. condTag .. "]",
-                menuText = statusPrefix .. entry.name .. "  [" .. condTag .. "] · " .. statusWord,
-                color = color,
+                text = "|cff" .. successHex .. "●|r " .. entry.name,
+                menuText = string.format(
+                    "|cff%s●|r %s  |cff%s(%s)|r",
+                    successHex,
+                    entry.name,
+                    successHex,
+                    L.TACTICAL_NOTE_STATUS_ENABLED_TAG
+                ),
             }
-        end
-        if #items == 0 then
-            items[1] = {
-                value = "__empty__",
-                text = L.TACTICAL_NOTE_EMPTY_LIST,
-                color = Colors.Text.HINT,
-            }
-            ui.noteDropdown:SetItems(items)
-            ui.noteDropdown:SetSelected("__empty__")
-            ui.noteDropdown:SetEnabled(false)
         else
-            ui.noteDropdown:SetItems(items)
-            ui.noteDropdown:SetSelected(state.noteID)
-            ui.noteDropdown:SetEnabled(true)
+            items[#items + 1] = {
+                value = entry.id,
+                text = entry.name,
+                menuText = "   " .. entry.name,
+            }
         end
     end
 
-    if ui.noteEnabledBox then
-        ui.noteEnabledBox:SetEnabled(selectedEntry ~= nil)
-        ui.noteEnabledBox:SetChecked(selectedEntry ~= nil and selectedEntry.enabled == true)
+    if #items == 0 then
+        items[1] = {
+            value = "__empty__",
+            text = L.TACTICAL_NOTE_EMPTY_SLOT,
+            color = Colors.Text.HINT,
+        }
+        ui.planDropdown:SetItems(items)
+        ui.planDropdown:SetSelected("__empty__")
+        ui.planDropdown:SetEnabled(false)
+    else
+        ui.planDropdown:SetItems(items)
+        ui.planDropdown:SetSelected(state.noteID)
+        ui.planDropdown:SetEnabled(true)
     end
-    if ui.condToggleButton then
-        ui.condToggleButton:SetEnabled(selectedEntry ~= nil)
-        local arrow = (state.conditionsExpanded and selectedEntry ~= nil) and " ▲" or " ▼"
-        ui.condToggleButton:SetText(L.TACTICAL_NOTE_CONDITIONS .. arrow)
+
+    ui.moreButton:SetEnabled(selectedEntry ~= nil)
+    StyleActivateButton(ui.activateButton, selectedEntry ~= nil and selectedEntry.enabled == true, selectedEntry ~= nil)
+
+    if state.tab == TAB_RAID then
+        local activeRaid = TacticalNote:GetActiveNoteForSlot(state.encounterID, TAB_RAID, state.difficulty)
+        ui.syncButton:SetEnabled(activeRaid ~= nil)
     end
-    if ui.deleteButton then
-        ui.deleteButton:SetEnabled(selectedEntry ~= nil)
+
+    local noticeText = ComputeNoticeText(selectedEntry)
+    if noticeText then
+        ui.noticeLabel:SetText(noticeText)
+        ui.noticeBar:Show()
+    else
+        ui.noticeLabel:SetText("")
+        ui.noticeBar:Hide()
+    end
+end
+
+local function AutoLocateOnOpen()
+    state.difficulty = GetCurrentEnvironmentDifficulty()
+    state.specID = Player.GetSpecializationId() or GetFallbackSpecID()
+    if state.tab == TAB_RAID or state.tab == TAB_PERSONAL then
+        SelectDefaultNoteForCurrentSlot()
     end
 end
 
 ---@param reloadEditor boolean
 RefreshAll = function(reloadEditor)
-    RefreshNoteSelector()
-    RefreshConditionControls()
-    RefreshMatchSummary()
-    if reloadEditor then
-        LoadNoteIntoEditor(TacticalNote:GetNoteByID(state.encounterID, state.noteID))
+    if ui.topTabs then
+        ui.topTabs:SetSelected(state.tab)
     end
-end
-
----Builds the compact global options strip mounted on the page header's right shoulder.
----@param container Frame
-local function BuildHeaderOptions(container)
-    if not container.SetHeaderAction then
-        return
+    local isSettings = state.tab == TAB_SETTINGS
+    if ui.editorView then
+        ui.editorView:SetShown(not isSettings)
     end
-    local bar = CreateFrame("Frame", nil, container)
-    bar:SetHeight(Sizes.CONTROL_HEIGHT)
+    if ui.settingsView then
+        ui.settingsView:SetShown(isSettings)
+    end
 
-    local calloutToggle, calloutBox = CreateLabeledCheckbox(
-        bar,
-        L.TACTICAL_NOTE_ENABLE_CALLOUT,
-        TacticalNote:IsCalloutEnabled(),
-        function(checked)
-            TacticalNote:SetCalloutEnabled(checked)
+    if isSettings then
+        if ui.settingsTab then
+            ui.settingsTab:Refresh()
         end
-    )
-    local previewToggle, previewBox = CreateLabeledCheckbox(
-        bar,
-        L.TACTICAL_NOTE_ENABLE_PREVIEW,
-        TacticalNote:IsPreviewEnabled(),
-        function(checked)
-            TacticalNote:SetPreviewEnabled(checked)
+    else
+        RefreshEditorHeaderAndNotice()
+        RefreshMatchSummary()
+        if reloadEditor then
+            LoadNoteIntoEditor(GetCurrentSelectedNote())
         end
-    )
-
-    local leadGroup = CreateFrame("Frame", nil, bar)
-    local leadLabel = Widgets.CreateLabel(leadGroup, Fonts.BODY, L.TACTICAL_NOTE_DEFAULT_LEAD_TIME)
-    leadLabel:SetJustifyH("LEFT")
-    leadLabel:SetWordWrap(false)
-    leadLabel:SetPoint("LEFT", leadGroup, "LEFT")
-
-    local leadTimeBox = Widgets.CreateNumberBox(leadGroup, CFG.LEAD_TIME_DIGITS, { decimal = true })
-    leadTimeBox:SetPoint("LEFT", leadLabel, "RIGHT", Spacing.SMALL, 0)
-    leadTimeBox:SetText(TacticalNote.FormatLeadTime(TacticalNote:GetDefaultLeadTime()))
-
-    local function CommitLeadTime()
-        local _, currentValue = TacticalNote:SetDefaultLeadTime(leadTimeBox:GetText())
-        leadTimeBox:SetText(TacticalNote.FormatLeadTime(currentValue))
     end
-    leadTimeBox:HookScript("OnEnterPressed", CommitLeadTime)
-    leadTimeBox:HookScript("OnEditFocusLost", CommitLeadTime)
 
-    leadGroup:SetSize(leadLabel:GetStringWidth() + Spacing.SMALL + leadTimeBox:GetWidth(), Sizes.CONTROL_HEIGHT)
-
-    Layout.Row(bar, { calloutToggle, previewToggle, leadGroup }, Spacing.MEDIUM)
-    local totalWidth = calloutToggle:GetWidth() + previewToggle:GetWidth() + leadGroup:GetWidth() + Spacing.MEDIUM * 2
-    bar:SetSize(totalWidth, Sizes.CONTROL_HEIGHT)
-    bar.SetEnabled = function(_, enabled)
-        local isEnabled = enabled == true
-        calloutBox:SetEnabled(isEnabled)
-        previewBox:SetEnabled(isEnabled)
-        leadTimeBox:SetEnabled(isEnabled)
+    if ui.refreshLayoutHeights then
+        ui.refreshLayoutHeights()
     end
-    container:SetHeaderAction(bar)
+    if ui.container and ui.container.RefreshContentInteractive then
+        ui.container:RefreshContentInteractive()
+    end
 end
 
 ---@param container Frame
 ---@return number
 local function Build(container)
+    ui.container = container
     state.encounterID = TacticalNote:GetSelectedEncounterID()
-    state.kind = TacticalNote:GetSelectedKind()
-    state.noteID = TacticalNote:GetSelectedNoteID()
+    state.tab = TacticalNote:GetSelectedKind()
+    AutoLocateOnOpen()
 
-    BuildHeaderOptions(container)
-
-    local stack = Layout.Stack(container, {
+    local outerStack = Layout.Stack(container, {
         paddingX = Spacing.SMALL,
         paddingY = Spacing.SMALL,
         spacing = Spacing.SMALL,
     })
 
-    -- Row 1: Encounter dropdown (all catalog bosses grouped by raid) + Raid/Personal tabs.
-    local contextRow = stack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    -- Top-level 3 flat tabs: Raid / Personal / General Settings.
+    local tabRow = outerStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    ui.topTabs = Widgets.CreateSegmentedControl(tabRow, {
+        { value = TAB_RAID, text = L.TACTICAL_NOTE_TAB_RAID },
+        { value = TAB_PERSONAL, text = L.TACTICAL_NOTE_TAB_PERSONAL },
+        { value = TAB_SETTINGS, text = L.TACTICAL_NOTE_TAB_SETTINGS },
+    }, function(nextTab)
+        if nextTab == state.tab then
+            return
+        end
+        if ui.editor and (state.tab == TAB_RAID or state.tab == TAB_PERSONAL) then
+            ui.editor:FinalizeAndFlush()
+        end
+        HidePopups()
+        state.tab = nextTab
+        if nextTab == TAB_RAID or nextTab == TAB_PERSONAL then
+            TacticalNote:SetSelectedKind(nextTab)
+            SelectDefaultNoteForCurrentSlot()
+        end
+        RefreshAll(true)
+    end)
+    ui.topTabs:SetPoint("LEFT", tabRow, "LEFT")
 
-    ui.kindTabs = Widgets.CreateSegmentedControl(contextRow, {
-        { value = TacticalNote.KIND_RAID, text = string.format(L.TACTICAL_NOTE_TAB_RAID, 0) },
-        { value = TacticalNote.KIND_PERSONAL, text = string.format(L.TACTICAL_NOTE_TAB_PERSONAL, 0) },
-    }, function(nextKind)
-        if nextKind == state.kind then
+    -- Content host for mutually exclusive views (Editor vs General Settings).
+    local viewHost = CreateFrame("Frame", nil, container)
+    outerStack:Add(viewHost, CFG.MIN_EDITOR_HEIGHT)
+
+    -- View 1: Raid / Personal editor view.
+    ui.editorView = CreateFrame("Frame", nil, viewHost)
+    ui.editorView:SetAllPoints(viewHost)
+
+    local editorStack = Layout.Stack(ui.editorView, {
+        paddingX = 0,
+        paddingY = 0,
+        spacing = Spacing.SMALL,
+    })
+
+    -- Row 1 (Location bar): Boss + Difficulty [+ Spec + Current].
+    ui.locationRow = editorStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+
+    ui.currentSpecButton = Widgets.CreateButton(ui.locationRow, L.TACTICAL_NOTE_BTN_CURRENT, function()
+        local currentSpec = Player.GetSpecializationId()
+        if not currentSpec or currentSpec == state.specID then
             return
         end
         if ui.editor then
             ui.editor:FinalizeAndFlush()
         end
-        state.kind = nextKind
-        TacticalNote:SetSelectedKind(nextKind)
-        state.noteID = nil
+        state.specID = currentSpec
+        SelectDefaultNoteForCurrentSlot()
+        RefreshAll(true)
+    end, "secondary")
+    ui.currentSpecButton:SetWidth(math.max(ui.currentSpecButton:GetTextWidth() + 14, 44))
+    Widgets.AttachTooltip(ui.currentSpecButton, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.TACTICAL_NOTE_BTN_CURRENT_TOOLTIP)
+    end)
+
+    ui.specDropdown = Dropdown.Create(ui.locationRow, BuildSpecDropdownItems(), function(nextSpecID)
+        if nextSpecID == state.specID then
+            return
+        end
+        if ui.editor then
+            ui.editor:FinalizeAndFlush()
+        end
+        state.specID = nextSpecID
+        SelectDefaultNoteForCurrentSlot()
         RefreshAll(true)
     end)
-    ui.kindTabs:SetPoint("RIGHT", contextRow, "RIGHT")
+    ui.specDropdown:SetAutoWidth(false)
+    ui.specDropdown:SetWidth(CFG.SPEC_DROPDOWN_WIDTH)
+    ui.specDropdown:SetJustifyH("LEFT")
+    ui.specDropdown:SetMaxVisibleRows(14)
 
-    local encounterDropdown
-    encounterDropdown = Dropdown.Create(contextRow, BuildEncounterDropdownItems(), function(nextEncounterID)
+    ui.diffDropdown = Dropdown.Create(ui.locationRow, BuildDifficultyDropdownItems(), function(nextDiff)
+        if nextDiff == state.difficulty then
+            return
+        end
+        if ui.editor then
+            ui.editor:FinalizeAndFlush()
+        end
+        state.difficulty = nextDiff
+        SelectDefaultNoteForCurrentSlot()
+        RefreshAll(true)
+    end)
+    ui.diffDropdown:SetAutoWidth(false)
+    ui.diffDropdown:SetWidth(CFG.DIFF_DROPDOWN_WIDTH)
+    ui.diffDropdown:SetJustifyH("CENTER")
+
+    ui.encounterDropdown = Dropdown.Create(ui.locationRow, BuildEncounterDropdownItems(), function(nextEncounterID)
         if nextEncounterID == state.encounterID then
             return
         end
@@ -545,65 +852,86 @@ local function Build(container)
         end
         state.encounterID = nextEncounterID
         TacticalNote:SetSelectedEncounterID(nextEncounterID)
-        state.noteID = nil
-        encounterDropdown:SetSelected(nextEncounterID)
+        SelectDefaultNoteForCurrentSlot()
         RefreshAll(true)
     end)
-    encounterDropdown:SetAutoWidth(false)
-    encounterDropdown:SetJustifyH("LEFT")
-    encounterDropdown:SetMaxVisibleRows(14)
-    encounterDropdown:SetPoint("LEFT", contextRow, "LEFT")
-    encounterDropdown:SetPoint("RIGHT", ui.kindTabs, "LEFT", -Spacing.SMALL, 0)
-    encounterDropdown:SetSelected(state.encounterID)
-    Widgets.AttachTooltip(encounterDropdown, "ANCHOR_TOP", function(tooltip)
+    ui.encounterDropdown:SetAutoWidth(false)
+    ui.encounterDropdown:SetJustifyH("LEFT")
+    ui.encounterDropdown:SetMaxVisibleRows(14)
+    Widgets.AttachTooltip(ui.encounterDropdown, "ANCHOR_TOP", function(tooltip)
         tooltip:SetText(L.TACTICAL_NOTE_ENCOUNTER)
     end)
 
-    -- Row 2: Active toggle + Note selector dropdown + Rules toggle + New / Delete.
-    local noteRow = stack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    -- Row 2 (Plan management bar): Plan dropdown + [+] + [...] + [Active / Set Active] + [Sync Raid].
+    ui.planRow = editorStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
 
-    ui.noteEnabledBox = Checkbox.Create(noteRow)
-    ui.noteEnabledBox:SetPoint("LEFT", noteRow, "LEFT")
-    ui.noteEnabledBox:SetScript("OnClick", function(self)
-        if not state.noteID then
-            return
-        end
-        TacticalNote:UpdateNote(state.encounterID, state.noteID, { enabled = self:GetChecked() == true })
-        RefreshAll(false)
-    end)
-    Widgets.AttachTooltip(ui.noteEnabledBox, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(L.TACTICAL_NOTE_ENABLE_NOTE_TOOLTIP)
-    end)
-
-    ui.deleteButton = Widgets.CreateButton(noteRow, L.COMMON_DELETE, PromptDeleteCurrentNote, "secondary")
-    ui.deleteButton:SetPoint("RIGHT", noteRow, "RIGHT")
-
-    local newButton = Widgets.CreateButton(noteRow, L.COMMON_NEW, function()
+    ui.syncButton = Widgets.CreateButton(ui.planRow, L.TACTICAL_NOTE_BTN_SYNC_RAID, function()
         if ui.editor then
             ui.editor:Flush()
         end
-        local defaultDifficulty = TacticalNote.DIFF_ANY
-        if state.encounterID ~= TacticalNote.DEFAULT_ENCOUNTER_ID then
-            defaultDifficulty = GetLiveInstanceDifficultyID() or TacticalNote.DIFF_ANY
+        local ok, msg = TacticalNote:SyncActiveRaidNote(state.encounterID, state.difficulty)
+        if msg then
+            if ok then
+                TacticalNote:UpdateStatusBar(msg, false)
+            else
+                Util.Print(msg)
+            end
         end
-        local created = TacticalNote:CreateNote(state.encounterID, {
-            kind = state.kind,
-            difficulty = defaultDifficulty,
-        })
-        state.noteID = created.id
-        state.conditionsExpanded = true
-        RefreshAll(true)
-    end, "accent")
-    newButton:SetPoint("RIGHT", ui.deleteButton, "LEFT", -Spacing.TINY, 0)
-
-    ui.condToggleButton = Widgets.CreateButton(noteRow, L.TACTICAL_NOTE_CONDITIONS .. " ▼", function()
-        state.conditionsExpanded = not state.conditionsExpanded
-        RefreshNoteSelector()
-        RefreshConditionControls()
     end, "secondary")
-    ui.condToggleButton:SetPoint("RIGHT", newButton, "LEFT", -Spacing.TINY, 0)
+    Widgets.AttachTooltip(ui.syncButton, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.TACTICAL_NOTE_SYNC_TOOLTIP)
+    end)
 
-    ui.noteDropdown = Dropdown.Create(noteRow, {}, function(nextNoteID)
+    ui.activateButton = Widgets.CreateFlatButton(ui.planRow, "secondary", function()
+        local entry = GetCurrentSelectedNote()
+        if not entry then
+            return
+        end
+        TacticalNote:UpdateNote(state.encounterID, entry.id, { enabled = not entry.enabled })
+        RefreshAll(false)
+    end)
+    ui.activateButton:SetText(L.TACTICAL_NOTE_BTN_ENABLED)
+    local activeWidth = ui.activateButton:GetTextWidth()
+    ui.activateButton:SetText(L.TACTICAL_NOTE_BTN_SET_ENABLED)
+    local standbyWidth = ui.activateButton:GetTextWidth()
+    ui.activateButton:SetSize(
+        math.max(activeWidth, standbyWidth) + Sizes.BUTTON_TEXT_PADDING,
+        Sizes.CONTROL_HEIGHT
+    )
+    Widgets.AttachTooltip(ui.activateButton, "ANCHOR_TOP", function(tooltip)
+        local entry = GetCurrentSelectedNote()
+        if not entry then
+            return
+        end
+        tooltip:SetText(
+            entry.enabled and L.TACTICAL_NOTE_BTN_ENABLED_TOOLTIP or L.TACTICAL_NOTE_BTN_SET_ENABLED_TOOLTIP
+        )
+    end)
+
+    ui.actionMenu = ActionMenu.Create()
+    ui.moreButton = Widgets.CreateButton(ui.planRow, "...", function(btn)
+        local entry = GetCurrentSelectedNote()
+        if not entry then
+            return
+        end
+        ui.actionMenu:Toggle(btn, {
+            { text = L.TACTICAL_NOTE_ACTION_RENAME, onClick = PromptRenameCurrentNote },
+            { text = L.TACTICAL_NOTE_ACTION_DUPLICATE, onClick = DuplicateCurrentNote },
+            { text = L.COMMON_DELETE, danger = true, onClick = PromptDeleteCurrentNote },
+        })
+    end, "secondary")
+    ui.moreButton:SetWidth(CFG.MORE_BUTTON_WIDTH)
+    Widgets.AttachTooltip(ui.moreButton, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.TACTICAL_NOTE_BTN_MORE_TOOLTIP)
+    end)
+
+    ui.newButton = Widgets.CreateButton(ui.planRow, "+", PromptCreateNote, "accent")
+    ui.newButton:SetWidth(CFG.ICON_BUTTON_WIDTH)
+    Widgets.AttachTooltip(ui.newButton, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.TACTICAL_NOTE_BTN_NEW_TOOLTIP)
+    end)
+
+    ui.planDropdown = Dropdown.Create(ui.planRow, {}, function(nextNoteID)
         if nextNoteID == "__empty__" or nextNoteID == state.noteID then
             return
         end
@@ -613,38 +941,27 @@ local function Build(container)
         state.noteID = nextNoteID
         RefreshAll(true)
     end)
-    ui.noteDropdown:SetAutoWidth(false)
-    ui.noteDropdown:SetJustifyH("LEFT")
-    ui.noteDropdown:SetPoint("LEFT", ui.noteEnabledBox, "RIGHT", Spacing.SMALL, 0)
-    ui.noteDropdown:SetPoint("RIGHT", ui.condToggleButton, "LEFT", -Spacing.SMALL, 0)
+    ui.planDropdown:SetAutoWidth(false)
+    ui.planDropdown:SetJustifyH("LEFT")
 
-    -- Collapsible condition drawer (zero height when collapsed).
-    ui.condSlot = CreateFrame("Frame", nil, container)
-    stack:Add(ui.condSlot, 0, 0)
-    ui.conditionCard = ConditionCard.Create(ui.condSlot, {
-        onNameChanged = function(trimmedName)
-            if not state.noteID then
-                return
-            end
-            TacticalNote:UpdateNote(state.encounterID, state.noteID, { name = trimmedName })
-            RefreshNoteSelector()
-            RefreshMatchSummary()
-        end,
-        onUpdateNote = function(patch, silent)
-            if not state.noteID then
-                return
-            end
-            TacticalNote:UpdateNote(state.encounterID, state.noteID, patch)
-            if not silent then
-                RefreshAll(false)
-            end
-        end,
-    })
+    -- Lightweight edit-state notice bar (0 height when hidden).
+    ui.noticeSlot = CreateFrame("Frame", nil, ui.editorView)
+    editorStack:Add(ui.noticeSlot, 0, 0)
+    ui.noticeBar = Widgets.CreateSurface(ui.noticeSlot, NOTICE_BG, NOTICE_BORDER)
+    ui.noticeBar:SetAllPoints(ui.noticeSlot)
+    ui.noticeBar:Hide()
 
-    -- Main full-width syntax-highlighted editor.
-    local editorSurface = Widgets.CreateSurface(container, Colors.Surface.WELL, Colors.Border.DEFAULT)
-    stack:Add(editorSurface, CFG.MIN_EDITOR_HEIGHT)
-    ui.editor = Editor.Create(editorSurface, {
+    ui.noticeLabel = Widgets.CreateLabel(ui.noticeBar, Fonts.SMALL_MUTED, "")
+    ui.noticeLabel:SetJustifyH("LEFT")
+    ui.noticeLabel:SetWordWrap(false)
+    ui.noticeLabel:SetTextColor(Widgets.UnpackColor(Colors.Status.WARNING))
+    ui.noticeLabel:SetPoint("LEFT", ui.noticeBar, "LEFT", Spacing.SMALL, 0)
+    ui.noticeLabel:SetPoint("RIGHT", ui.noticeBar, "RIGHT", -Spacing.SMALL, 0)
+
+    -- Main full-width syntax-highlighted editor (unchanged core behavior).
+    ui.editorSurface = Widgets.CreateSurface(ui.editorView, Colors.Surface.WELL, Colors.Border.DEFAULT)
+    editorStack:Add(ui.editorSurface, CFG.MIN_EDITOR_HEIGHT)
+    ui.editor = Editor.Create(ui.editorSurface, {
         debounceSeconds = TacticalNote.DEBOUNCE_SECONDS,
         onDirty = function()
             TacticalNote:UpdateStatusBar(L.TACTICAL_NOTE_STATUS_UNSAVED, false)
@@ -657,15 +974,14 @@ local function Build(container)
         end,
     })
 
-    -- Bottom status bar: save status (left) + hoverable match summary (right).
-    local statusBar = Widgets.CreateSurface(container, Colors.Surface.CARD, Colors.Border.HAIRLINE)
-    stack:Add(statusBar, CFG.STATUS_BAR_HEIGHT)
+    -- Bottom status bar: save status (left) + current effective notes summary (right).
+    local statusBar = Widgets.CreateSurface(ui.editorView, Colors.Surface.CARD, Colors.Border.HAIRLINE)
+    editorStack:Add(statusBar, CFG.STATUS_BAR_HEIGHT)
 
     statusBar:EnableMouse(true)
     Widgets.AttachTooltip(statusBar, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(state.lastMatchSummary)
-        for _, line in ipairs(state.lastMatchLines) do
-            tooltip:AddLine("  " .. line, 0.85, 0.9, 0.95)
+        if state.lastMatchSummary ~= "" then
+            tooltip:SetText(state.lastMatchSummary)
         end
     end)
 
@@ -680,26 +996,39 @@ local function Build(container)
     ui.matchSummaryLabel:SetPoint("LEFT", ui.statusLabel, "RIGHT", Spacing.MEDIUM, 0)
     ui.matchSummaryLabel:SetPoint("RIGHT", statusBar, "RIGHT", -Spacing.SMALL, 0)
 
+    -- View 2: General Settings view.
+    ui.settingsView = CreateFrame("Frame", nil, viewHost)
+    ui.settingsView:SetAllPoints(viewHost)
+    ui.settingsView:Hide()
+    ui.settingsTab = SettingsTab.Build(ui.settingsView)
+
     local pageScroll = FindPageScrollFrame(container)
 
     local function SyncViewportHeight()
-        if ui.condSlot and ui.conditionCard then
-            local entry = TacticalNote:GetNoteByID(state.encounterID, state.noteID)
-            stack:SetEntryHeight(ui.condSlot, ui.conditionCard:GetDesiredHeight(entry, state.conditionsExpanded))
-        end
-        if pageScroll then
-            local viewHeight = pageScroll:GetHeight() or 0
+        if state.tab == TAB_SETTINGS then
+            local settingsHeight = ui.settingsTab and ui.settingsTab:GetHeight() or 0
+            outerStack:SetEntryHeight(viewHost, settingsHeight)
+        else
+            local noticeHeight = ui.noticeBar:IsShown() and CFG.NOTICE_BAR_HEIGHT or 0
+            editorStack:SetEntryHeight(ui.noticeSlot, noticeHeight)
+
+            local viewHeight = pageScroll and (pageScroll:GetHeight() or 0) or 0
             if viewHeight > 0 then
-                local currentEditorHeight = editorSurface:GetHeight() or CFG.MIN_EDITOR_HEIGHT
-                local fixedOverhead = stack:GetHeight() - currentEditorHeight
-                local targetEditorHeight = math.max(math.floor(viewHeight - fixedOverhead), CFG.MIN_EDITOR_HEIGHT)
-                stack:SetEntryHeight(editorSurface, targetEditorHeight)
+                local currentViewHeight = viewHost:GetHeight() or 0
+                local outerOverhead = outerStack:GetHeight() - currentViewHeight
+                local currentEditorHeight = ui.editorSurface:GetHeight() or CFG.MIN_EDITOR_HEIGHT
+                local innerOverhead = editorStack:GetHeight() - currentEditorHeight
+                local targetEditorHeight =
+                    math.max(math.floor(viewHeight - outerOverhead - innerOverhead), CFG.MIN_EDITOR_HEIGHT)
+                editorStack:SetEntryHeight(ui.editorSurface, targetEditorHeight)
             end
+            outerStack:SetEntryHeight(viewHost, editorStack:GetHeight())
         end
+
         if container.SetContentHeight then
-            container:SetContentHeight(stack:GetHeight())
+            container:SetContentHeight(outerStack:GetHeight())
         end
-        if ui.editor then
+        if state.tab ~= TAB_SETTINGS and ui.editor then
             ui.editor:SyncGeometry()
         end
     end
@@ -711,8 +1040,9 @@ local function Build(container)
     end
 
     container:HookScript("OnShow", function()
-        RefreshAll(false)
-        if ui.editor then
+        AutoLocateOnOpen()
+        RefreshAll(true)
+        if state.tab ~= TAB_SETTINGS and ui.editor then
             ui.editor:OnShow()
         end
     end)
@@ -721,12 +1051,12 @@ local function Build(container)
         if ui.editor then
             ui.editor:OnHide()
         end
-        HideDeleteConfirm()
+        HidePopups()
     end)
 
     RefreshAll(true)
     SyncViewportHeight()
-    return stack:GetHeight()
+    return outerStack:GetHeight()
 end
 
 function TacticalNote:OnEnable()
@@ -740,7 +1070,7 @@ function TacticalNote:OnEnable()
         end
     end)
     local function RefreshIfVisible()
-        if ui.noteDropdown and ui.noteDropdown:IsVisible() then
+        if ui.container and ui.container:IsVisible() then
             RefreshAll(false)
         end
     end
@@ -750,6 +1080,10 @@ function TacticalNote:OnEnable()
         title = L.TACTICAL_NOTE_TITLE,
         group = ns.PanelGroups.COMBAT,
         subtitle = L.TACTICAL_NOTE_SUBTITLE,
+        enabled = self:IsEnabled(),
+        onEnabledChanged = function(enabled)
+            self:SetEnabled(enabled)
+        end,
         build = Build,
     })
 end

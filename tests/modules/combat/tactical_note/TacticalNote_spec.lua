@@ -47,6 +47,85 @@ describe("TacticalNote", function()
         assert.equals(0, #TacticalNote:ListNotes(3421))
     end)
 
+    it("migrates schema v32 notes for per-slot exclusivity and legacy personal scopes", function()
+        local saved = {
+            schemaVersion = 32,
+            modules = {
+                TacticalNote = {
+                    notes = {
+                        [3420] = {
+                            {
+                                id = "r1",
+                                encounterID = 3420,
+                                kind = "raid",
+                                name = "史诗A",
+                                enabled = true,
+                                difficulty = 16,
+                                scopeType = "always",
+                                text = "A",
+                            },
+                            {
+                                id = "r2",
+                                encounterID = 3420,
+                                kind = "raid",
+                                name = "史诗B",
+                                enabled = true,
+                                difficulty = 16,
+                                scopeType = "always",
+                                text = "B",
+                            },
+                            {
+                                id = "p1",
+                                encounterID = 3420,
+                                kind = "personal",
+                                name = "暗牧A",
+                                enabled = true,
+                                difficulty = 16,
+                                scopeType = "spec",
+                                scopeClassFile = "PRIEST",
+                                scopeSpecID = 258,
+                                text = "PA",
+                            },
+                            {
+                                id = "p2",
+                                encounterID = 3420,
+                                kind = "personal",
+                                name = "暗牧B",
+                                enabled = true,
+                                difficulty = 16,
+                                scopeType = "spec",
+                                scopeClassFile = "PRIEST",
+                                scopeSpecID = 258,
+                                text = "PB",
+                            },
+                            {
+                                id = "pLegacy",
+                                encounterID = 3420,
+                                kind = "personal",
+                                name = "旧版职业轴",
+                                enabled = true,
+                                difficulty = 16,
+                                scopeType = "class",
+                                scopeClassFile = "PRIEST",
+                                text = "OLD",
+                            },
+                        },
+                    },
+                },
+            },
+        }
+        ns = Loader.Load()
+        ns.Modules.Start(ns.Database.Load(saved))
+        TacticalNote = ns.Modules.Get("TacticalNote")
+
+        assert.is_true(TacticalNote:IsEnabled())
+        assert.is_true(TacticalNote:GetNoteByID(3420, "r1").enabled)
+        assert.is_false(TacticalNote:GetNoteByID(3420, "r2").enabled)
+        assert.is_true(TacticalNote:GetNoteByID(3420, "p1").enabled)
+        assert.is_false(TacticalNote:GetNoteByID(3420, "p2").enabled)
+        assert.is_false(TacticalNote:GetNoteByID(3420, "pLegacy").enabled)
+    end)
+
     it("sanitizes invalid persisted encounterID and lead time on init", function()
         local saved = {
             schemaVersion = 32,
@@ -201,6 +280,93 @@ describe("TacticalNote", function()
             assert.is_true(h1.enabled)
         end)
 
+        it("enforces per-slot Personal exclusivity and supports slot listing/duplication", function()
+            local p1 = TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_PERSONAL,
+                name = "奥法1",
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                scopeSpecID = 62,
+                enabled = true,
+                text = "{time:0:10} 爆发",
+            })
+            local pOtherSpec = TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_PERSONAL,
+                name = "火法1",
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                scopeSpecID = 63,
+                enabled = true,
+            })
+            local p2 = TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_PERSONAL,
+                name = "奥法2",
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                scopeSpecID = 62,
+                enabled = true,
+            })
+
+            assert.is_false(p1.enabled)
+            assert.is_true(p2.enabled)
+            assert.is_true(pOtherSpec.enabled)
+
+            local arcaneSlot = TacticalNote:ListNotesForSlot(
+                3420,
+                TacticalNote.KIND_PERSONAL,
+                TacticalNote.DIFF_MYTHIC,
+                62
+            )
+            assert.equals(2, #arcaneSlot)
+            local activeArcane = TacticalNote:GetActiveNoteForSlot(
+                3420,
+                TacticalNote.KIND_PERSONAL,
+                TacticalNote.DIFF_MYTHIC,
+                62
+            )
+            assert.equals(p2.id, activeArcane.id)
+
+            local copy = TacticalNote:DuplicateNote(3420, p1.id)
+            assert.is_true(copy ~= nil)
+            assert.is_false(copy.enabled)
+            assert.equals("{time:0:10} 爆发", copy.text)
+            assert.equals(62, copy.scopeSpecID)
+            -- Active note remains unchanged after duplicating a standby note.
+            local activeAfterCopy = TacticalNote:GetActiveNoteForSlot(
+                3420,
+                TacticalNote.KIND_PERSONAL,
+                TacticalNote.DIFF_MYTHIC,
+                62
+            )
+            assert.equals(p2.id, activeAfterCopy.id)
+        end)
+
+        it("syncs only the active Raid note for the current slot when in a raid", function()
+            local ok, msg = TacticalNote:SyncActiveRaidNote(3420, TacticalNote.DIFF_MYTHIC)
+            assert.is_false(ok)
+            assert.equals(ns.L.TACTICAL_NOTE_SYNC_NO_ACTIVE, msg)
+
+            local active = TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_RAID,
+                name = "史诗主轴",
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                enabled = true,
+            })
+
+            ok, msg = TacticalNote:SyncActiveRaidNote(3420, TacticalNote.DIFF_MYTHIC)
+            assert.is_false(ok)
+            assert.equals(ns.L.COMMON_NOT_IN_RAID, msg)
+
+            ns.Api.Group.inRaid = true
+            local syncedEntry = nil
+            TacticalNote:SetSyncHandler(function(entry)
+                syncedEntry = entry
+                return true, "ok"
+            end)
+
+            ok, msg = TacticalNote:SyncActiveRaidNote(3420, TacticalNote.DIFF_MYTHIC)
+            assert.is_true(ok)
+            assert.equals("ok", msg)
+            assert.equals(active.id, syncedEntry.id)
+        end)
+
         it("counts lines with empty text as 0", function()
             assert.equals(0, TacticalNote.CountLines(""))
             assert.equals(1, TacticalNote.CountLines("00:10 开减伤"))
@@ -241,7 +407,7 @@ describe("TacticalNote", function()
     end)
 
     describe("deterministic resolution and room preloading", function()
-        it("resolves exact difficulty Raid note over Any fallback and stacks matching Personal notes", function()
+        it("resolves Raid and spec-bound Personal notes while ignoring legacy non-spec Personal notes", function()
             local raidAny = TacticalNote:CreateNote(3420, {
                 kind = TacticalNote.KIND_RAID,
                 name = "通用主轴",
@@ -263,9 +429,9 @@ describe("TacticalNote", function()
                 scopeSpecID = 258,
                 enabled = true,
             })
-            local personalTask = TacticalNote:CreateNote(3420, {
+            local personalLegacy = TacticalNote:CreateNote(3420, {
                 kind = TacticalNote.KIND_PERSONAL,
-                name = "搬球任务",
+                name = "旧版全员任务",
                 difficulty = TacticalNote.DIFF_MYTHIC,
                 scopeType = TacticalNote.SCOPE_ALWAYS,
                 enabled = true,
@@ -274,7 +440,8 @@ describe("TacticalNote", function()
                 kind = TacticalNote.KIND_PERSONAL,
                 name = "停用任务",
                 difficulty = TacticalNote.DIFF_MYTHIC,
-                scopeType = TacticalNote.SCOPE_ALWAYS,
+                scopeType = TacticalNote.SCOPE_SPEC,
+                scopeSpecID = 258,
                 enabled = false,
             })
             local personalOtherSpec = TacticalNote:CreateNote(3420, {
@@ -290,10 +457,11 @@ describe("TacticalNote", function()
             local spriestCtx = { classFile = "PRIEST", specializationId = 258, role = "DAMAGER" }
             local mythicRes = TacticalNote:ResolveActiveNotes(3420, TacticalNote.DIFF_MYTHIC, spriestCtx)
             assert.equals(raidMythic.id, mythicRes.raid.id)
-            assert.equals(2, #mythicRes.personal)
+            assert.equals(1, #mythicRes.personal)
+            assert.equals(personalSpec.id, mythicRes.personal[1].id)
             assert.is_true(mythicRes.activeById[raidMythic.id])
             assert.is_true(mythicRes.activeById[personalSpec.id])
-            assert.is_true(mythicRes.activeById[personalTask.id])
+            assert.is_nil(mythicRes.activeById[personalLegacy.id])
             assert.is_nil(mythicRes.activeById[personalOff.id])
             assert.is_nil(mythicRes.activeById[personalOtherSpec.id])
 
@@ -301,6 +469,31 @@ describe("TacticalNote", function()
             local heroicRes = TacticalNote:ResolveActiveNotes(3420, TacticalNote.DIFF_HEROIC, spriestCtx)
             assert.equals(raidAny.id, heroicRes.raid.id)
             assert.equals(0, #heroicRes.personal)
+        end)
+
+        it("clears live active context when module master toggle is disabled", function()
+            local raidMythic = TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_RAID,
+                name = "斯索拉克史诗",
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                enabled = true,
+            })
+            TacticalNote:EnableContextTracking()
+
+            ns.Api.Instance.info.instanceID = 3004
+            ns.Api.Instance.info.difficultyID = TacticalNote.DIFF_MYTHIC
+            ns.Api.Instance.subZoneText = "Altar of the Six Winds"
+            for _, cb in ipairs(ns.Api.Instance.zoneChangedIndoorsCallbacks) do
+                cb()
+            end
+            assert.equals(raidMythic.id, TacticalNote:GetActiveContext().raid.id)
+
+            TacticalNote:SetEnabled(false)
+            assert.is_nil(TacticalNote:GetActiveContext().raid)
+            assert.equals(0, #TacticalNote:GetActiveContext().personal)
+
+            TacticalNote:SetEnabled(true)
+            assert.equals(raidMythic.id, TacticalNote:GetActiveContext().raid.id)
         end)
 
         it("preloads notes when entering a boss room and locks context during live encounters", function()

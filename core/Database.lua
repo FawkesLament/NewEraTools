@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 32
+local SCHEMA_VERSION = 33
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -411,6 +411,59 @@ migrations[32] = function(saved)
     end
     settings.notes = migrated
     settings.nextNoteSeq = seq
+end
+
+-- TacticalNote: enforce at-most-one active note per (Boss, Difficulty) for Raid and per (Boss, Difficulty, Spec)
+-- for Personal; safely disable legacy non-spec Personal notes (always/role/class) and add master enabled flag.
+migrations[33] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.TacticalNote or nil
+    if type(settings) ~= "table" then
+        return
+    end
+    if settings.enabled == nil then
+        settings.enabled = true
+    end
+    if type(settings.notes) ~= "table" then
+        return
+    end
+    for _, bucket in pairs(settings.notes) do
+        if type(bucket) == "table" then
+            local seenRaidActive = {}
+            local seenPersonalActive = {}
+            for _, entry in ipairs(bucket) do
+                if type(entry) == "table" then
+                    local diff = entry.difficulty
+                    if diff ~= 14 and diff ~= 15 and diff ~= 16 then
+                        diff = 0
+                    end
+                    if entry.kind == "personal" then
+                        local specID = entry.scopeSpecID
+                        local validSpec = entry.scopeType == "spec"
+                            and type(specID) == "number"
+                            and specID >= 1
+                            and specID == math.floor(specID)
+                        if not validSpec then
+                            entry.enabled = false
+                        elseif entry.enabled == true then
+                            local key = tostring(diff) .. ":" .. tostring(specID)
+                            if seenPersonalActive[key] then
+                                entry.enabled = false
+                            else
+                                seenPersonalActive[key] = true
+                            end
+                        end
+                    elseif entry.enabled == true then
+                        if seenRaidActive[diff] then
+                            entry.enabled = false
+                        else
+                            seenRaidActive[diff] = true
+                        end
+                    end
+                end
+            end
+        end
+    end
 end
 
 ---Upgrades saved variables to the current schema, creating them if missing.
