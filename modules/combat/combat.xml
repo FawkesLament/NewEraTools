@@ -32,5 +32,7 @@
     <Script file="tactical_note\_Syntax.lua"/>
     <Script file="tactical_note\_Autocomplete.lua"/>
     <Script file="tactical_note\ui\_AutocompletePopup.lua"/>
+    <Script file="tactical_note\ui\_Editor.lua"/>
+    <Script file="tactical_note\ui\_ConditionCard.lua"/>
     <Script file="tactical_note\TacticalNoteUI.lua"/>
 </Ui>

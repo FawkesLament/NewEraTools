@@ -7,13 +7,17 @@ ns.Api.Instance = Instance
 local DIFFICULTY_MYTHIC_KEYSTONE = 8
 local DIFFICULTY_MYTHIC_DUNGEON = 23
 -- Primary raid difficulties (ENCOUNTER_START / GetInstanceInfo).
+local DIFFICULTY_NORMAL_RAID = 14
 local DIFFICULTY_HEROIC_RAID = 15
 local DIFFICULTY_MYTHIC_RAID = 16
+local DIFFICULTY_LFR_RAID = 17
 
 Instance.DIFFICULTY_MYTHIC_KEYSTONE = DIFFICULTY_MYTHIC_KEYSTONE
 Instance.DIFFICULTY_MYTHIC_DUNGEON = DIFFICULTY_MYTHIC_DUNGEON
+Instance.DIFFICULTY_NORMAL_RAID = DIFFICULTY_NORMAL_RAID
 Instance.DIFFICULTY_HEROIC_RAID = DIFFICULTY_HEROIC_RAID
 Instance.DIFFICULTY_MYTHIC_RAID = DIFFICULTY_MYTHIC_RAID
+Instance.DIFFICULTY_LFR_RAID = DIFFICULTY_LFR_RAID
 
 ---@class InstanceInfo
 ---@field name string
@@ -360,6 +364,13 @@ end
 ---@return fun()  Unsubscribe.
 function Instance.OnZoneChangedNewArea(callback)
     return ns.Api.GameEvents.Listen("ZONE_CHANGED_NEW_AREA", callback)
+end
+
+---Calls `callback` when the instance difficulty changes.
+---@param callback fun()
+---@return fun()  Unsubscribe.
+function Instance.OnDifficultyChanged(callback)
+    return ns.Api.GameEvents.Listen("PLAYER_DIFFICULTY_CHANGED", callback)
 end
 
 ---Calls `callback` when a Mythic+ run starts.

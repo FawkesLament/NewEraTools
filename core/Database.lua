@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 31
+local SCHEMA_VERSION = 32
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -364,6 +364,53 @@ migrations[31] = function(saved)
         settings.emptyClickAction = settings.clearFocus == false and "none" or "clear_focus"
     end
     settings.clearFocus = nil
+end
+
+-- TacticalNote: migrate per-encounter single string notes[encounterID] into multi-note arrays (Raid/Personal).
+migrations[32] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.TacticalNote or nil
+    if type(settings) ~= "table" or type(settings.notes) ~= "table" then
+        return
+    end
+    local encounterIDs = {}
+    for encounterID in pairs(settings.notes) do
+        if type(encounterID) == "number" then
+            encounterIDs[#encounterIDs + 1] = encounterID
+        end
+    end
+    table.sort(encounterIDs)
+
+    local seq = 1
+    if type(settings.nextNoteSeq) == "number" and settings.nextNoteSeq >= 1 then
+        seq = math.floor(settings.nextNoteSeq)
+    end
+    local migrated = {}
+    for _, encounterID in ipairs(encounterIDs) do
+        local value = settings.notes[encounterID]
+        if type(value) == "string" then
+            if value ~= "" then
+                local id = "n" .. tostring(seq)
+                seq = seq + 1
+                migrated[encounterID] = {
+                    {
+                        id = id,
+                        encounterID = encounterID,
+                        kind = "raid",
+                        name = "",
+                        enabled = true,
+                        difficulty = 0,
+                        scopeType = "always",
+                        text = value,
+                    },
+                }
+            end
+        elseif type(value) == "table" then
+            migrated[encounterID] = value
+        end
+    end
+    settings.notes = migrated
+    settings.nextNoteSeq = seq
 end
 
 ---Upgrades saved variables to the current schema, creating them if missing.

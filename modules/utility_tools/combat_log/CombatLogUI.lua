@@ -35,7 +35,7 @@ local function BuildContent(content)
 
     local locationsControl
     locationsControl = Widgets.CreateSegmentedControl(locationsRow, {
-        { value = CombatLog.LOCATION_ALL, text = L.COMBAT_LOG_LOCATIONS_ALL },
+        { value = CombatLog.LOCATION_ALL, text = L.COMMON_ALL },
         { value = CombatLog.LOCATION_RAIDS, text = L.COMBAT_LOG_LOCATIONS_RAIDS },
         { value = CombatLog.LOCATION_DUNGEONS, text = L.COMBAT_LOG_LOCATIONS_DUNGEONS },
     }, function(locations)

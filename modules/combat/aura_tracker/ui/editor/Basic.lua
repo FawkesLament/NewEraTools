@@ -380,7 +380,7 @@ function UI.BuildBasicSection(content)
     UI.scopeAlwaysHint:SetWordWrap(false)
     UI.scopeAlwaysHint:SetPoint("LEFT", scopeDetailHost, "LEFT")
 
-    UI.scopeSetCurrentButton = Widgets.CreateTextButton(scopeDetailHost, L.AURA_TRACKER_SCOPE_SET_CURRENT, function()
+    UI.scopeSetCurrentButton = Widgets.CreateTextButton(scopeDetailHost, L.COMMON_SET_CURRENT, function()
         if UI.refreshingControls or not UI.CanEditSelected() then
             return
         end

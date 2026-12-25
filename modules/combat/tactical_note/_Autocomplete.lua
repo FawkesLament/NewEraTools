@@ -56,8 +56,8 @@ local BUILTIN_TAGS = {
     { key = "tank", alias = "t", color = COLOR_RGB.TANK, labelKey = "ROLE_TANK" },
     { key = "healer", alias = "h", color = COLOR_RGB.HEALER, labelKey = "ROLE_HEALER" },
     { key = "dps", alias = "d", color = COLOR_RGB.DPS, labelKey = "ROLE_DAMAGER" },
-    { key = "melee", alias = "m", color = COLOR_RGB.DISTANCE, labelKey = "TACTICAL_NOTE_TAG_MELEE" },
-    { key = "ranged", alias = "r", color = COLOR_RGB.DISTANCE, labelKey = "TACTICAL_NOTE_TAG_RANGED" },
+    { key = "melee", alias = "m", color = COLOR_RGB.DISTANCE, labelKey = "ROLE_MELEE" },
+    { key = "ranged", alias = "r", color = COLOR_RGB.DISTANCE, labelKey = "ROLE_RANGED" },
     { key = "all", alias = nil, color = COLOR_RGB.ALL, labelKey = "TACTICAL_NOTE_TAG_ALL" },
 }
 for groupIndex = 1, 8 do

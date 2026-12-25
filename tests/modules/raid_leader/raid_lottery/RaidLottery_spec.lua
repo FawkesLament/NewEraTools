@@ -161,7 +161,7 @@ describe("RaidLottery", function()
         RaidLottery:Draw()
         Timer.RunPending()
         assert.equals(
-            string.format(ns.L.RAID_LOTTERY_RESULT_HEADER_EXCLUDED, ns.L.RAID_LOTTERY_ROLE_ALL, 2),
+            string.format(ns.L.RAID_LOTTERY_RESULT_HEADER_EXCLUDED, ns.L.COMMON_ALL, 2),
             Chat.sent[1].message
         )
     end)
@@ -197,7 +197,7 @@ describe("RaidLottery", function()
 
         assert.same({
             {
-                message = string.format(ns.L.RAID_LOTTERY_RESULT_HEADER, ns.L.RAID_LOTTERY_ROLE_ALL),
+                message = string.format(ns.L.RAID_LOTTERY_RESULT_HEADER, ns.L.COMMON_ALL),
                 chatType = "RAID",
             },
             { message = "Tank", chatType = "RAID" },

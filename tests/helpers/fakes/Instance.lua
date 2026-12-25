@@ -2,8 +2,10 @@ return function()
     local Instance = {
         DIFFICULTY_MYTHIC_KEYSTONE = 8,
         DIFFICULTY_MYTHIC_DUNGEON = 23,
+        DIFFICULTY_NORMAL_RAID = 14,
         DIFFICULTY_HEROIC_RAID = 15,
         DIFFICULTY_MYTHIC_RAID = 16,
+        DIFFICULTY_LFR_RAID = 17,
         info = {
             name = "",
             instanceType = "none",
@@ -21,6 +23,7 @@ return function()
         zoneChangedCallbacks = {},
         zoneChangedIndoorsCallbacks = {},
         zoneChangedNewAreaCallbacks = {},
+        difficultyChangedCallbacks = {},
         challengeModeStartCallbacks = {},
         challengeModeCompletedCallbacks = {},
         challengeModeResetCallbacks = {},
@@ -115,6 +118,10 @@ return function()
 
     function Instance.OnZoneChangedNewArea(callback)
         return SubscribeList(Instance.zoneChangedNewAreaCallbacks, callback)
+    end
+
+    function Instance.OnDifficultyChanged(callback)
+        return SubscribeList(Instance.difficultyChangedCallbacks, callback)
     end
 
     function Instance.OnChallengeModeStart(callback)

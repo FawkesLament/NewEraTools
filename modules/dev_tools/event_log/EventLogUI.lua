@@ -59,7 +59,7 @@ local function EnsureRow(index)
     end
     local frame = CreateFrame("Frame", nil, listFrame)
     row = { frame = frame }
-    row.deleteButton = Widgets.CreateTextButton(frame, L.EVENT_LOG_DELETE, function()
+    row.deleteButton = Widgets.CreateTextButton(frame, L.COMMON_DELETE, function()
         if row.logID then
             EventLog:DeleteLog(row.logID)
         end

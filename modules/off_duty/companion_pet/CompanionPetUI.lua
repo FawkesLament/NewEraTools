@@ -128,7 +128,7 @@ local function BuildContent(content)
 
     local poolControl
     poolControl = Widgets.CreateSegmentedControl(poolRow, {
-        { value = CompanionPet.POOL_ALL, text = L.COMPANION_PET_PET_POOL_ALL },
+        { value = CompanionPet.POOL_ALL, text = L.COMMON_ALL },
         { value = CompanionPet.POOL_FAVORITES, text = L.COMPANION_PET_PET_POOL_FAVORITES },
         { value = CompanionPet.POOL_SPECIFIC, text = L.COMPANION_PET_PET_POOL_SPECIFIC },
     }, function(poolValue)
@@ -159,7 +159,7 @@ local function BuildContent(content)
         CompanionPet.COOLDOWN_MINUTES_MIN,
         CompanionPet.COOLDOWN_MINUTES_MAX,
         CompanionPet.COOLDOWN_MINUTES_STEP,
-        { suffix = L.COMPANION_PET_MINUTES_SUFFIX }
+        { suffix = L.MINUTES_SUFFIX }
     )
     cooldownSlider:SetValue(CompanionPet:GetCooldownMinutes())
     cooldownSlider:SetScript("OnValueChanged", function(_, rawValue)
