@@ -3,6 +3,7 @@ local Loader = require("helpers.loader")
 local RAID_HIGHLIGHT_PATHS = {
     "ui/raid_frame_highlight/_FrameTracker.lua",
     "ui/raid_frame_highlight/_AuraRuleManager.lua",
+    "ui/raid_frame_highlight/_RoomBinding.lua",
     "ui/raid_frame_highlight/RaidFrameHighlight.lua",
 }
 
@@ -1132,6 +1133,152 @@ describe("RaidFrameHighlight", function()
             ns.Api.Combat.FireLeave()
             assert.is_true(raid1Handle.released)
             assert.is_false(raid1Container.enabled)
+        end)
+
+        it("skips LibGetFrame lookups beyond current raid roster size and activates slots on growth", function()
+            -- Roster has 2 members (raid1, raid2). Binding should only query frames for raid1..raid2.
+            LGF.getUnitFrameCalls = 0
+            assert.is_true(RaidHighlight.BindAuraRule("ROSTER_TRIM", { filter = "HARMFUL" }, {
+                includeParty = false,
+            }))
+            assert.equals(2, LGF.getUnitFrameCalls)
+            assert.equals(frameA, FindHandleForUnit("raid1"):GetAnchor())
+            assert.equals(frameB, FindHandleForUnit("raid2"):GetAnchor())
+            assert.is_nil(FindHandleForUnit("raid3"):GetAnchor())
+            assert.is_false(containersByUnit.raid3.parent.shown)
+
+            -- Roster update with cached raid1..raid2 performs zero LibGetFrame lookups for raid3..raid40.
+            ns.Api.Group.FireRosterChanged()
+            ns.Api.Timer.Advance(0)
+            assert.equals(2, LGF.getUnitFrameCalls)
+
+            -- Growing roster to 3 members activates and anchors raid3.
+            SetupRoster(true, {
+                { unit = "raid1", guid = "Player-1-A", frame = frameA },
+                { unit = "raid2", guid = "Player-1-B", frame = frameB },
+                { unit = "raid3", guid = "Player-1-C", frame = frameC },
+            })
+            ns.Api.Group.FireRosterChanged()
+            ns.Api.Timer.Advance(0)
+            assert.equals(3, LGF.getUnitFrameCalls)
+            assert.equals(frameC, FindHandleForUnit("raid3"):GetAnchor())
+            assert.is_true(containersByUnit.raid3.parent.shown)
+        end)
+
+        it("supports delayed UnbindAuraRule with immediate hide and CancelAuraRuleUnbind", function()
+            assert.is_true(RaidHighlight.BindAuraRule("DELAY_RULE", { filter = "HARMFUL" }, {
+                includeParty = false,
+                visible = true,
+            }))
+            local raid1Container = containersByUnit.raid1
+            assert.is_true(raid1Container.parent.shown)
+
+            -- Delayed unbind hides immediately and keeps the rule bound until the delay elapses.
+            RaidHighlight.UnbindAuraRule("DELAY_RULE", { delay = 90 })
+            assert.is_true(RaidHighlight.HasAuraRule("DELAY_RULE"))
+            assert.is_false(raid1Container.parent.shown)
+
+            ns.Api.Timer.Advance(89)
+            assert.is_true(RaidHighlight.HasAuraRule("DELAY_RULE"))
+
+            -- Cancelling prevents unbind even after the original deadline passes.
+            RaidHighlight.CancelAuraRuleUnbind("DELAY_RULE")
+            ns.Api.Timer.Advance(10)
+            assert.is_true(RaidHighlight.HasAuraRule("DELAY_RULE"))
+
+            -- Scheduling again and letting the full delay expire unbinds cleanly.
+            RaidHighlight.UnbindAuraRule("DELAY_RULE", { delay = 90 })
+            ns.Api.Timer.Advance(90)
+            assert.is_false(RaidHighlight.HasAuraRule("DELAY_RULE"))
+            assert.is_false(raid1Container.enabled)
+        end)
+
+        it("manages room-scoped bindings via CreateRoomRule with combat deferral and delayed unbind", function()
+            local encounter = ns.BossEncounter.New({
+                encounterID = 5099,
+                instanceID = 3004,
+                subzones = { "Test Boss Room" },
+            })
+            local enabled = true
+            local visible = false
+            local color = { r = 1, g = 0.2, b = 0.2 }
+
+            local roomRule = RaidHighlight.CreateRoomRule({
+                key = "ROOM_RULE",
+                encounter = encounter,
+                difficulties = { ns.Api.Instance.DIFFICULTY_MYTHIC_RAID },
+                unbindDelay = 90,
+                isEnabled = function()
+                    return enabled
+                end,
+                isVisible = function()
+                    return visible
+                end,
+                getColor = function()
+                    return color
+                end,
+                buildSlotConfig = function()
+                    return { filter = "HARMFUL", candidateFilters = { maxDuration = 20 } }
+                end,
+            })
+
+            roomRule:Listen()
+            assert.is_false(RaidHighlight.HasAuraRule("ROOM_RULE"))
+
+            -- Entering room in combat defers binding until combat ends.
+            ns.Api.Combat.inCombat = true
+            ns.Api.Instance.info.instanceID = 3004
+            ns.Api.Instance.info.difficultyID = ns.Api.Instance.DIFFICULTY_MYTHIC_RAID
+            ns.Api.Instance.subZoneText = "Test Boss Room"
+            ns.Api.Instance.FireZoneChangedIndoors()
+            assert.is_false(RaidHighlight.HasAuraRule("ROOM_RULE"))
+
+            ns.Api.Combat.inCombat = false
+            ns.Api.Combat.FireLeave()
+            assert.is_true(RaidHighlight.HasAuraRule("ROOM_RULE"))
+            local raid1Container = containersByUnit.raid1
+            assert.is_false(raid1Container.parent.shown)
+
+            -- Visibility and color sync in place.
+            visible = true
+            color = { r = 0.2, g = 0.8, b = 0.4 }
+            roomRule:Sync()
+            assert.is_true(raid1Container.parent.shown)
+            assert.same({ r = 0.2, g = 0.8, b = 0.4 }, FindHandleForUnit("raid1").style.color)
+
+            -- Leaving room within same instance & difficulty hides immediately and defers unbind.
+            ns.Api.Instance.subZoneText = "Hallway"
+            ns.Api.Instance.FireZoneChangedIndoors()
+            assert.is_true(RaidHighlight.HasAuraRule("ROOM_RULE"))
+            assert.is_false(raid1Container.parent.shown)
+
+            -- Returning before 90s cancels the delayed unbind.
+            ns.Api.Timer.Advance(30)
+            ns.Api.Instance.subZoneText = "Test Boss Room"
+            ns.Api.Instance.FireZoneChangedIndoors()
+            ns.Api.Timer.Advance(90)
+            assert.is_true(RaidHighlight.HasAuraRule("ROOM_RULE"))
+
+            -- Leaving the instance unbinds immediately.
+            ns.Api.Instance.info.instanceID = 0
+            ns.Api.Instance.subZoneText = ""
+            ns.Api.Instance.FireEnteringWorld()
+            assert.is_false(RaidHighlight.HasAuraRule("ROOM_RULE"))
+
+            -- Re-enter and Dispose unbinds immediately and stops listening.
+            ns.Api.Instance.info.instanceID = 3004
+            ns.Api.Instance.subZoneText = "Test Boss Room"
+            ns.Api.Instance.FireZoneChangedIndoors()
+            assert.is_true(RaidHighlight.HasAuraRule("ROOM_RULE"))
+
+            roomRule:Dispose()
+            assert.is_false(RaidHighlight.HasAuraRule("ROOM_RULE"))
+
+            ns.Api.Instance.subZoneText = "Hallway"
+            ns.Api.Instance.FireZoneChangedIndoors()
+            ns.Api.Instance.subZoneText = "Test Boss Room"
+            ns.Api.Instance.FireZoneChangedIndoors()
+            assert.is_false(RaidHighlight.HasAuraRule("ROOM_RULE"))
         end)
     end)
 end)

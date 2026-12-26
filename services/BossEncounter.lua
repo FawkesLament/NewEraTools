@@ -200,6 +200,15 @@ function BossEncounter.New(spec)
 
     local function EvaluateRoom()
         local info = Instance.GetInfo()
+        -- Zoning/respawn events can briefly report an empty subzone while still in the same instance;
+        -- ignore that transient blank value so room listeners do not churn leave -> enter.
+        if
+            Instance.GetSubZoneText() == ""
+            and lastInRoom == true
+            and (instanceID == nil or info.instanceID == instanceID)
+        then
+            return
+        end
         local inRoom = CheckInRoom(info, nil)
         local difficultyID = info.difficultyID
         local wasUninitialized = lastInRoom == nil

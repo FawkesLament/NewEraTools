@@ -551,12 +551,13 @@ describe("FrameHighlight", function()
             assert.is_nil(handle:GetAnchor())
             assert.is_false(overlay:IsShown())
             assert.equals(0, #overlay.points)
-            -- Animations stay running even while hidden standby.
+            -- Animations stay stopped while in unanchored standby.
             for i = 2, 5 do
-                assert.is_true(createdFrames[i].textures[1].animGroups[1].playing)
+                assert.is_false(createdFrames[i].textures[1].animGroups[1].playing)
+                assert.equals(0, createdFrames[i].textures[1].animGroups[1].playCount)
             end
 
-            -- Bind to anchorA.
+            -- Bind to anchorA -> starts animations.
             handle:SetAnchor(anchorA)
             assert.equals(anchorA, handle:GetAnchor())
             assert.is_true(overlay:IsShown())
@@ -566,8 +567,12 @@ describe("FrameHighlight", function()
             assert.equals(2, overlay.points[1].x)
             local diagA = math.ceil(math.sqrt(96 * 96 + 46 * 46)) + 4
             assert.equals(diagA, createdFrames[2].textures[1].width)
+            for i = 2, 5 do
+                assert.is_true(createdFrames[i].textures[1].animGroups[1].playing)
+                assert.equals(1, createdFrames[i].textures[1].animGroups[1].playCount)
+            end
 
-            -- Switch to anchorB.
+            -- Switch to anchorB -> keeps animations running without restarting.
             handle:SetAnchor(anchorB)
             assert.equals(anchorB, handle:GetAnchor())
             assert.is_true(overlay:IsShown())
@@ -576,12 +581,19 @@ describe("FrameHighlight", function()
             assert.equals(anchorB, overlay.points[1].relativeTo)
             local diagB = math.ceil(math.sqrt(196 * 196 + 96 * 96)) + 4
             assert.equals(diagB, createdFrames[2].textures[1].width)
+            for i = 2, 5 do
+                assert.is_true(createdFrames[i].textures[1].animGroups[1].playing)
+                assert.equals(1, createdFrames[i].textures[1].animGroups[1].playCount)
+            end
 
-            -- Detach anchor back to nil.
+            -- Detach anchor back to nil -> stops animations.
             handle:SetAnchor(nil)
             assert.is_nil(handle:GetAnchor())
             assert.is_false(overlay:IsShown())
             assert.equals(0, #overlay.points)
+            for i = 2, 5 do
+                assert.is_false(createdFrames[i].textures[1].animGroups[1].playing)
+            end
         end)
 
         it("hot-updates style and frameLevelOffset without restarting unchanged animations", function()

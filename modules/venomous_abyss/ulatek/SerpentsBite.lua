@@ -4,7 +4,6 @@ local Internals = ns.Modules.Internals("Ulatek")
 local Assets = ns.Assets
 local Aura = ns.Api.Aura
 local AuraSoundBinding = ns.AuraSoundBinding
-local Combat = ns.Api.Combat
 local Instance = ns.Api.Instance
 local L = ns.L
 
@@ -16,6 +15,10 @@ local VOLATILE_PURGE_MAX_DURATION = 8
 local HIGHLIGHT_MAX_DURATION = 20
 local SLOT_KEY_VOLATILE_PURGE = "UlatekSerpentsBiteVolatilePurge"
 local RULE_KEY_HIGHLIGHT = "UlatekSerpentsBiteHighlight"
+local SUPPORTED_DIFFICULTIES = {
+    Instance.DIFFICULTY_MYTHIC_RAID,
+    Instance.DIFFICULTY_HEROIC_RAID,
+}
 -- Target-mark aura applied 5.5s early on the targeted player as a Serpent's Bite warning.
 local TARGET_MARK_SPELL_ID = 1293046
 local TARGET_MARK_SOUND_AUDIO_ID = "circle_on_you"
@@ -23,9 +26,9 @@ local TARGET_MARK_SOUND_AUDIO_ID = "circle_on_you"
 Ulatek.SERPENTS_BITE_TARGET_MARK_SPELL_ID = TARGET_MARK_SPELL_ID
 
 local listening = false
-local combatLeaveListening = false
-local pendingHighlightBind = false
 local highlightWindowActive = false
+---@type RaidFrameHighlightRoomRule|nil
+local highlightRule = nil
 ---@type integer|nil
 local activeVolatilePurgeWindow = nil
 
@@ -71,74 +74,43 @@ local function ShouldBindVolatilePurgeCallout()
     return Ulatek:IsP3SerpentsBiteReminderEnabled() and IsInSupportedDifficultyRoom()
 end
 
----@return boolean
-local function ShouldBindHighlight()
-    return Ulatek:IsSerpentsBiteHighlightEnabled() and IsInSupportedDifficultyRoom()
-end
-
----@return boolean
-local function IsHighlightVisible()
-    return highlightWindowActive and Ulatek:IsSerpentsBiteHighlightEnabled()
+---@return RaidFrameHighlightRoomRule|nil
+local function EnsureHighlightRule()
+    if highlightRule then
+        return highlightRule
+    end
+    local highlight = ns.RaidFrameHighlight
+    if not highlight or type(highlight.CreateRoomRule) ~= "function" then
+        return nil
+    end
+    highlightRule = highlight.CreateRoomRule({
+        key = RULE_KEY_HIGHLIGHT,
+        encounter = Internals.Encounter,
+        difficulties = SUPPORTED_DIFFICULTIES,
+        isEnabled = function()
+            return Ulatek:IsSerpentsBiteHighlightEnabled()
+        end,
+        isVisible = function()
+            return highlightWindowActive
+        end,
+        getColor = function()
+            return Ulatek:GetSerpentsBiteHighlightColor()
+        end,
+        buildSlotConfig = function()
+            return {
+                filter = AURA_FILTER,
+                candidateFilters = HighlightCandidateFilters(),
+            }
+        end,
+        includeParty = false,
+    })
+    return highlightRule
 end
 
 local function SyncHighlightVisibility()
-    local highlight = ns.RaidFrameHighlight
-    if not highlight or type(highlight.SetAuraRuleVisible) ~= "function" then
-        return
-    end
-    highlight.SetAuraRuleVisible(RULE_KEY_HIGHLIGHT, IsHighlightVisible())
-end
-
-local SyncHighlightBinding
-
-local function EnsureCombatLeaveListener()
-    if combatLeaveListening then
-        return
-    end
-    combatLeaveListening = true
-    Combat.OnLeave(function()
-        if pendingHighlightBind then
-            pendingHighlightBind = false
-            SyncHighlightBinding()
-        end
-    end)
-end
-
-SyncHighlightBinding = function()
-    local highlight = ns.RaidFrameHighlight
-    if not highlight then
-        return
-    end
-    if ShouldBindHighlight() then
-        if highlight.HasAuraRule and highlight.HasAuraRule(RULE_KEY_HIGHLIGHT) then
-            pendingHighlightBind = false
-            if highlight.SetAuraRuleColor then
-                highlight.SetAuraRuleColor(RULE_KEY_HIGHLIGHT, Ulatek:GetSerpentsBiteHighlightColor())
-            end
-            SyncHighlightVisibility()
-            return
-        end
-        if Combat.IsLockedDown() then
-            pendingHighlightBind = true
-            EnsureCombatLeaveListener()
-            return
-        end
-        pendingHighlightBind = false
-        if highlight.BindAuraRule then
-            highlight.BindAuraRule(RULE_KEY_HIGHLIGHT, {
-                filter = AURA_FILTER,
-                candidateFilters = HighlightCandidateFilters(),
-            }, {
-                color = Ulatek:GetSerpentsBiteHighlightColor(),
-                includeParty = false,
-                visible = IsHighlightVisible(),
-            })
-        end
-    else
-        pendingHighlightBind = false
-        if highlight.HasAuraRule and highlight.HasAuraRule(RULE_KEY_HIGHLIGHT) and highlight.UnbindAuraRule then
-            highlight.UnbindAuraRule(RULE_KEY_HIGHLIGHT)
-        end
+    local rule = EnsureHighlightRule()
+    if rule then
+        rule:SyncVisibility()
     end
 end
 
@@ -191,8 +163,10 @@ local function SyncCalloutBinding()
 end
 
 function Internals.SyncSerpentsBiteHighlight()
-    SyncHighlightBinding()
-    SyncHighlightVisibility()
+    local rule = EnsureHighlightRule()
+    if rule then
+        rule:Sync()
+    end
 end
 
 function Internals.SyncSerpentsBite()

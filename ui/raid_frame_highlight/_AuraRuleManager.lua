@@ -4,6 +4,7 @@ local _, ns = ...
 local Aura = ns.Api.Aura
 local Combat = ns.Api.Combat
 local Group = ns.Api.Group
+local Timer = ns.Api.Timer
 local FrameHighlight = ns.FrameHighlight
 local Internal = ns._RaidFrameHighlightInternal
 
@@ -77,6 +78,9 @@ local pendingContainerCleanups = {}
 -- Reusable host + AuraContainer pool indexed by unit so rebinding never leaks frames.
 ---@type table<string, PooledAuraContainerEntry[]>
 local containerPoolByUnit = {}
+-- Pending delayed-unbind timers indexed by ruleKey.
+---@type table<string, table>
+local pendingUnbindTimers = {}
 -- Deferred anchor/style sync flags set when AuraContainer slots deny tainted access during secret auras.
 local pendingAuraSync = false
 local pendingStyleRefresh = false
@@ -362,8 +366,9 @@ end
 ---@param rule RaidFrameHighlightAuraRule
 ---@param unitEntry RaidFrameHighlightAuraUnitEntry
 ---@param inRaid boolean
-local function SyncAuraUnitActivation(rule, unitEntry, inRaid)
-    local isActive = IsUnitActiveInCurrentGroup(rule.includeParty, unitEntry.unit, inRaid)
+---@param raidMemberCount integer|nil
+local function SyncAuraUnitActivation(rule, unitEntry, inRaid, raidMemberCount)
+    local isActive = IsUnitActiveInCurrentGroup(rule.includeParty, unitEntry.unit, inRaid, raidMemberCount)
     if isActive then
         SetFrameShown(unitEntry.host, rule.visible)
         if unitEntry.handle then
@@ -383,9 +388,10 @@ SyncAllAuraRules = function()
         return
     end
     local inRaid = Group.IsInRaid() == true
+    local raidMemberCount = inRaid and (Group.GetNumMembers() or 0) or 0
     for _, rule in pairs(auraRules) do
         for _, unitEntry in pairs(rule.units) do
-            SyncAuraUnitActivation(rule, unitEntry, inRaid)
+            SyncAuraUnitActivation(rule, unitEntry, inRaid, raidMemberCount)
         end
     end
 end
@@ -554,6 +560,16 @@ local function BuildUnitSlotConfig(slotConfig, filterString, onInit)
     return cfg
 end
 
+---@param ruleKey string
+local function CancelPendingUnbindTimer(ruleKey)
+    local timer = pendingUnbindTimers[ruleKey]
+    if not timer then
+        return
+    end
+    pendingUnbindTimers[ruleKey] = nil
+    timer:Cancel()
+end
+
 ---Binds a declarative AuraContainer highlight rule across all raid (and optional party/solo) units.
 ---Replaces any existing rule with the same `ruleKey`.
 ---@param ruleKey string
@@ -568,6 +584,7 @@ function AuraRuleManager.BindAuraRule(ruleKey, slotConfig, options)
         return false
     end
 
+    CancelPendingUnbindTimer(ruleKey)
     if auraRules[ruleKey] then
         AuraRuleManager.UnbindAuraRule(ruleKey)
     end
@@ -613,6 +630,7 @@ function AuraRuleManager.BindAuraRule(ruleKey, slotConfig, options)
     end
 
     local inRaid = Group.IsInRaid() == true
+    local raidMemberCount = inRaid and (Group.GetNumMembers() or 0) or 0
     local createdCount = 0
 
     for i = 1, #unitList do
@@ -666,7 +684,7 @@ function AuraRuleManager.BindAuraRule(ruleKey, slotConfig, options)
                         container:UpdateAllAuras()
                     end
                 end)
-                SyncAuraUnitActivation(rule, unitEntry, inRaid)
+                SyncAuraUnitActivation(rule, unitEntry, inRaid, raidMemberCount)
                 createdCount = createdCount + 1
             else
                 rule.units[unit] = nil
@@ -691,16 +709,42 @@ function AuraRuleManager.BindAuraRule(ruleKey, slotConfig, options)
     return true
 end
 
----Unbinds a declarative AuraContainer highlight rule, releasing all handles and disabling its containers.
+---Cancels a scheduled delayed unbind for `ruleKey` so the existing bound rule stays active.
 ---@param ruleKey string
-function AuraRuleManager.UnbindAuraRule(ruleKey)
+function AuraRuleManager.CancelAuraRuleUnbind(ruleKey)
+    if type(ruleKey) ~= "string" or ruleKey == "" then
+        return
+    end
+    CancelPendingUnbindTimer(ruleKey)
+end
+
+---Unbinds a declarative AuraContainer highlight rule, releasing all handles and disabling its containers.
+---When `options.delay` (> 0) is provided, hides the rule immediately and defers unbinding until the delay elapses.
+---@param ruleKey string
+---@param options { delay?: number }|nil
+function AuraRuleManager.UnbindAuraRule(ruleKey, options)
     if type(ruleKey) ~= "string" or ruleKey == "" then
         return
     end
     local rule = auraRules[ruleKey]
     if not rule then
+        CancelPendingUnbindTimer(ruleKey)
         return
     end
+
+    local delay = type(options) == "table" and tonumber(options.delay) or nil
+    if delay and delay > 0 then
+        AuraRuleManager.SetAuraRuleVisible(ruleKey, false)
+        if not pendingUnbindTimers[ruleKey] then
+            pendingUnbindTimers[ruleKey] = Timer.NewTimer(delay, function()
+                pendingUnbindTimers[ruleKey] = nil
+                AuraRuleManager.UnbindAuraRule(ruleKey)
+            end)
+        end
+        return
+    end
+
+    CancelPendingUnbindTimer(ruleKey)
     auraRules[ruleKey] = nil
 
     local inCombat = IsCombatLockedDown()
@@ -775,8 +819,9 @@ function AuraRuleManager.SetAuraRuleVisible(ruleKey, visible)
     end
     rule.visible = nextVisible
     local inRaid = Group.IsInRaid() == true
+    local raidMemberCount = inRaid and (Group.GetNumMembers() or 0) or 0
     for _, unitEntry in pairs(rule.units) do
-        SyncAuraUnitActivation(rule, unitEntry, inRaid)
+        SyncAuraUnitActivation(rule, unitEntry, inRaid, raidMemberCount)
     end
 end
 

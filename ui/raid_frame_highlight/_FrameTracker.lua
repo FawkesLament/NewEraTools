@@ -34,11 +34,11 @@ local PREVIEW_MAX_COUNT = 5
 local RAID_UNIT_COUNT = 40
 
 local RAID_UNITS = {}
-local IS_RAID_UNIT = {}
+local RAID_UNIT_INDEX = {}
 for i = 1, RAID_UNIT_COUNT do
     local unit = "raid" .. i
     RAID_UNITS[i] = unit
-    IS_RAID_UNIT[unit] = true
+    RAID_UNIT_INDEX[unit] = i
 end
 
 local PARTY_UNITS = { "player", "party1", "party2", "party3", "party4" }
@@ -273,14 +273,23 @@ end
 ---@param includeParty boolean
 ---@param unit string
 ---@param inRaid boolean|nil
+---@param raidMemberCount integer|nil
 ---@return boolean
-local function IsUnitActiveInCurrentGroup(includeParty, unit, inRaid)
+local function IsUnitActiveInCurrentGroup(includeParty, unit, inRaid, raidMemberCount)
     local raidActive = inRaid
     if raidActive == nil then
         raidActive = Group.IsInRaid() == true
     end
     if raidActive then
-        return IS_RAID_UNIT[unit] == true
+        local index = RAID_UNIT_INDEX[unit]
+        if not index then
+            return false
+        end
+        local memberCount = raidMemberCount
+        if memberCount == nil then
+            memberCount = Group.GetNumMembers() or 0
+        end
+        return index <= memberCount
     end
     return includeParty and IS_PARTY_UNIT[unit] == true
 end

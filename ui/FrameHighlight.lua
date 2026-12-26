@@ -304,7 +304,38 @@ local function UpdateGeometry(state, width, height)
 end
 
 ---@param state table
-local function UpdateAppearance(state)
+local function StartAnimations(state)
+    local style = state.style
+    if not style then
+        return
+    end
+    if state.activeDuration ~= style.cycleDuration or not state.animating then
+        for i = 1, 4 do
+            state.sheenRotations[i]:SetDuration(style.cycleDuration)
+            state.sheenAnimGroups[i]:Stop()
+        end
+        for i = 1, 4 do
+            state.sheenAnimGroups[i]:Play()
+        end
+        state.activeDuration = style.cycleDuration
+        state.animating = true
+    end
+end
+
+---@param state table
+local function StopAnimations(state)
+    if not state.animating then
+        return
+    end
+    for i = 1, 4 do
+        state.sheenAnimGroups[i]:Stop()
+    end
+    state.animating = false
+end
+
+---@param state table
+---@param shouldAnimate boolean|nil
+local function UpdateAppearance(state, shouldAnimate)
     local style = state.style
     local r, g, b = style.color.r, style.color.g, style.color.b
 
@@ -339,16 +370,13 @@ local function UpdateAppearance(state)
         state.sheenTextures[i]:SetVertexColor(r, g, b, 1)
     end
 
-    if state.activeDuration ~= style.cycleDuration or not state.animating then
+    if shouldAnimate ~= false then
+        StartAnimations(state)
+    else
         for i = 1, 4 do
             state.sheenRotations[i]:SetDuration(style.cycleDuration)
-            state.sheenAnimGroups[i]:Stop()
         end
-        for i = 1, 4 do
-            state.sheenAnimGroups[i]:Play()
-        end
-        state.activeDuration = style.cycleDuration
-        state.animating = true
+        StopAnimations(state)
     end
 
     -- Layer 4: optional tactical corner accents (brightened toward white).
@@ -769,7 +797,7 @@ function FrameHighlight.Attach(parentFrame, anchorFrame, styleConfig)
     local state = AcquireState(parentFrame)
     local currentAnchor = nil
     state.style = ResolveStyle(styleConfig, nil)
-    UpdateAppearance(state)
+    UpdateAppearance(state, false)
 
     local handle = {}
 
@@ -782,6 +810,7 @@ function FrameHighlight.Attach(parentFrame, anchorFrame, styleConfig)
         end
         currentAnchor = newAnchorFrame
         if not newAnchorFrame then
+            StopAnimations(state)
             state.overlay:ClearAllPoints()
             state.overlay:Hide()
             return true
@@ -791,6 +820,7 @@ function FrameHighlight.Attach(parentFrame, anchorFrame, styleConfig)
         state.overlay:Show()
         local w, h = GetCurrentSize(state, newAnchorFrame)
         UpdateGeometry(state, w, h)
+        StartAnimations(state)
         return true
     end
 
@@ -800,7 +830,7 @@ function FrameHighlight.Attach(parentFrame, anchorFrame, styleConfig)
         end
         local previousInset = state.style and state.style.inset
         state.style = ResolveStyle(newStyleConfig, state.style)
-        UpdateAppearance(state)
+        UpdateAppearance(state, currentAnchor ~= nil)
         if currentAnchor and CanAccessObject(currentAnchor) then
             SyncFrameLayering(state, currentAnchor)
             if previousInset ~= state.style.inset then

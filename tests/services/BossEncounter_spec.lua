@@ -826,5 +826,44 @@ describe("BossEncounter", function()
             Instance.FireZoneChangedIndoors()
             assert.same({ "A:true", "C" }, calls)
         end)
+
+        it("ignores blank subzone text while staying in the same instance, but leaves on instance change", function()
+            local handle = BossEncounter.New({
+                encounterID = 5048,
+                instanceID = 3004,
+                subzones = { "The Tomb of Ula'tek" },
+            })
+            local events = {}
+
+            handle:OnRoomChanged(function(inRoom, info)
+                table.insert(events, "changed:" .. tostring(inRoom) .. ":" .. info.instanceID)
+            end)
+            handle:OnRoomLeave(function()
+                table.insert(events, "leave")
+            end)
+
+            Instance.info.instanceID = 3004
+            Instance.info.difficultyID = Instance.DIFFICULTY_MYTHIC_RAID
+            Instance.subZoneText = "The Tomb of Ula'tek"
+            Instance.FireZoneChangedIndoors()
+            assert.same({ "changed:true:3004" }, events)
+
+            -- Transient blank subzone (e.g. respawn PLAYER_ENTERING_WORLD) does not churn leave/enter.
+            Instance.subZoneText = ""
+            Instance.FireEnteringWorld()
+            Instance.FireZoneChangedIndoors()
+            assert.same({ "changed:true:3004" }, events)
+
+            -- Restoring the subzone text does not re-fire enter/changed.
+            Instance.subZoneText = "The Tomb of Ula'tek"
+            Instance.FireZoneChangedIndoors()
+            assert.same({ "changed:true:3004" }, events)
+
+            -- Leaving the instance with blank subzone text still leaves the room.
+            Instance.info.instanceID = 0
+            Instance.subZoneText = ""
+            Instance.FireEnteringWorld()
+            assert.same({ "changed:true:3004", "changed:false:0", "leave" }, events)
+        end)
     end)
 end)

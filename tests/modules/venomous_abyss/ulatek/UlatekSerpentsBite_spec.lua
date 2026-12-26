@@ -8,6 +8,8 @@ describe("Ulatek Serpent's Bite aura bindings", function()
     local slotVisibility
     local boundHighlightRules
     local highlightBindCount
+    local highlightUnbindCalls
+    local highlightCancelUnbindCount
     local addedSounds
     local removedSounds
     local nextSoundID
@@ -24,7 +26,7 @@ describe("Ulatek Serpent's Bite aura bindings", function()
 
     local function LeaveRoom()
         Instance.info.instanceID = ns.PanelGroups.VENOMOUS_ABYSS.instanceID
-        Instance.subZoneText = ""
+        Instance.subZoneText = "Hallway"
         Instance.FireZoneChangedIndoors()
     end
 
@@ -34,6 +36,8 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         slotVisibility = {}
         boundHighlightRules = {}
         highlightBindCount = 0
+        highlightUnbindCalls = {}
+        highlightCancelUnbindCount = 0
         addedSounds = {}
         removedSounds = {}
         nextSoundID = 0
@@ -94,8 +98,23 @@ describe("Ulatek Serpent's Bite aura bindings", function()
                 }
                 return true
             end,
-            UnbindAuraRule = function(key)
+            UnbindAuraRule = function(key, options)
+                highlightUnbindCalls[#highlightUnbindCalls + 1] = { key = key, options = options }
+                local delay = type(options) == "table" and options.delay or nil
+                if delay and delay > 0 then
+                    if boundHighlightRules[key] then
+                        boundHighlightRules[key].visible = false
+                        boundHighlightRules[key].pendingUnbind = true
+                    end
+                    return
+                end
                 boundHighlightRules[key] = nil
+            end,
+            CancelAuraRuleUnbind = function(key)
+                highlightCancelUnbindCount = highlightCancelUnbindCount + 1
+                if boundHighlightRules[key] then
+                    boundHighlightRules[key].pendingUnbind = nil
+                end
             end,
             HasAuraRule = function(key)
                 return boundHighlightRules[key] ~= nil
@@ -111,6 +130,7 @@ describe("Ulatek Serpent's Bite aura bindings", function()
                 end
             end,
         }
+        assert(loadfile("ui/raid_frame_highlight/_RoomBinding.lua"))(Loader.ADDON_NAME, ns)
         ns.Modules.Start(ns.Database.Load(nil))
         Module = ns.Modules.Get("Ulatek")
         Instance = ns.Api.Instance
@@ -332,15 +352,39 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         assert.equals(1, highlightBindCount)
         assert.is_nil(rule.color)
 
-        -- Normal difficulty unbinds; Heroic rebinds.
+        -- Normal difficulty unbinds immediately; Heroic rebinds.
         EnterRoom("The Tomb of Ula'tek", nil, 14)
         assert.is_nil(boundHighlightRules.UlatekSerpentsBiteHighlight)
 
         EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_HEROIC_RAID)
         assert.equals("table", type(boundHighlightRules.UlatekSerpentsBiteHighlight))
+        assert.equals(2, highlightBindCount)
 
-        -- Leaving room unbinds.
+        -- Leaving room within the same Heroic/Mythic raid requests a delayed unbind instead of tearing down.
         LeaveRoom()
+        local lastUnbind = highlightUnbindCalls[#highlightUnbindCalls]
+        assert.equals("UlatekSerpentsBiteHighlight", lastUnbind.key)
+        assert.is_true(type(lastUnbind.options) == "table" and lastUnbind.options.delay == 90)
+        assert.is_true(boundHighlightRules.UlatekSerpentsBiteHighlight ~= nil)
+        assert.is_true(boundHighlightRules.UlatekSerpentsBiteHighlight.pendingUnbind)
+
+        -- Re-entering the room cancels the delayed unbind and reuses the bound rule without rebinding.
+        local cancelsBefore = highlightCancelUnbindCount
+        EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_HEROIC_RAID)
+        assert.equals(2, highlightBindCount)
+        assert.equals(cancelsBefore + 1, highlightCancelUnbindCount)
+        assert.is_nil(boundHighlightRules.UlatekSerpentsBiteHighlight.pendingUnbind)
+
+        -- Leaving the instance unbinds immediately.
+        Instance.info.instanceID = 0
+        Instance.subZoneText = ""
+        Instance.FireEnteringWorld()
+        assert.is_nil(boundHighlightRules.UlatekSerpentsBiteHighlight)
+
+        -- Disabling the feature while in the room unbinds immediately.
+        EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
+        assert.is_true(boundHighlightRules.UlatekSerpentsBiteHighlight ~= nil)
+        Module:SetSerpentsBiteHighlightEnabled(false)
         assert.is_nil(boundHighlightRules.UlatekSerpentsBiteHighlight)
     end)
 

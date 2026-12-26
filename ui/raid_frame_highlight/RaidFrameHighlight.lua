@@ -33,7 +33,11 @@ end
 
 RaidFrameHighlight.BindAuraRule = AuraRuleManager.BindAuraRule
 RaidFrameHighlight.UnbindAuraRule = AuraRuleManager.UnbindAuraRule
+RaidFrameHighlight.CancelAuraRuleUnbind = AuraRuleManager.CancelAuraRuleUnbind
 RaidFrameHighlight.ClearAllAuraRules = AuraRuleManager.ClearAllAuraRules
 RaidFrameHighlight.HasAuraRule = AuraRuleManager.HasAuraRule
 RaidFrameHighlight.SetAuraRuleVisible = AuraRuleManager.SetAuraRuleVisible
 RaidFrameHighlight.SetAuraRuleColor = AuraRuleManager.SetAuraRuleColor
+if Internal.RoomBinding then
+    RaidFrameHighlight.CreateRoomRule = Internal.RoomBinding.Create
+end

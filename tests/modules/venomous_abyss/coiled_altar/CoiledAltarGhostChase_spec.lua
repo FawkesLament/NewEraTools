@@ -21,7 +21,7 @@ describe("CoiledAltar ghost chase", function()
 
     local function LeaveRoom()
         Instance.info.instanceID = 3004
-        Instance.subZoneText = ""
+        Instance.subZoneText = "Hallway"
         Instance.FireZoneChangedIndoors()
     end
 
