@@ -376,8 +376,16 @@ function Internals.StartAlerts(pull)
 
     for _, mechanicId in ipairs(Timeline.MECHANICS) do
         local mechanic = schedule[mechanicId]
-        for index = 1, #mechanic.hits do
-            local hitElapsed = mechanic.hits[index]
+        local hits = mechanic.hits
+        if #hits > 0 then
+            if mechanicId == Timeline.P2_BIG_EGGS_PICKUP then
+                hits = { Ulatek:GetP2BigEggsPickupAt() }
+            elseif mechanicId == Timeline.P2_BIG_EGGS_DEPOSIT then
+                hits = { Ulatek:GetP2BigEggsPickupAt() + Timeline.P2_BIG_EGGS_DEPOSIT_LEAD }
+            end
+        end
+        for index = 1, #hits do
+            local hitElapsed = hits[index]
             local hold = Timeline.CalloutHoldAfterHit(mechanicId, index)
             local expiresAt = pull:ToWallTime(hitElapsed + hold)
             if expiresAt > now then

@@ -48,6 +48,11 @@ local TAIL_LOCATOR_WIDTH_MAX = 2
 local TAIL_LOCATOR_WIDTH_STEP = 0.1
 local TAIL_LOCATOR_WIDTH_DEFAULT = 1
 
+-- Mythic P2 big-eggs pickup hit time bounds in pull-elapsed seconds (4:10..4:30; default 4:16).
+local P2_BIG_EGGS_PICKUP_AT_MIN = 250
+local P2_BIG_EGGS_PICKUP_AT_MAX = 270
+local P2_BIG_EGGS_PICKUP_AT_DEFAULT = 256
+
 -- Ulatek, the eighth boss of The Venomous Abyss.
 -- There is no module-wide enable. Each reminder keeps its own saved settings.
 
@@ -81,6 +86,7 @@ local TAIL_LOCATOR_WIDTH_DEFAULT = 1
 ---@class UlatekSettings
 ---@field mechanicReminder UlatekMechanicReminder
 ---@field causticWaveCustom table<UlatekCausticWaveCustomSlot, string>
+---@field p2BigEggsPickupAt integer|nil
 ---@field cornerMarkers table<integer, WorldMarker>
 ---@field p2Group "left"|"right"
 ---@field p25SoakGroup "A"|"B"|"C"
@@ -195,6 +201,9 @@ Ulatek.ADDON_CHECK_MODULE_ID = ADDON_CHECK_MODULE_ID
 Ulatek.TAIL_LOCATOR_WIDTH_MIN = TAIL_LOCATOR_WIDTH_MIN
 Ulatek.TAIL_LOCATOR_WIDTH_MAX = TAIL_LOCATOR_WIDTH_MAX
 Ulatek.TAIL_LOCATOR_WIDTH_STEP = TAIL_LOCATOR_WIDTH_STEP
+Ulatek.P2_BIG_EGGS_PICKUP_AT_MIN = P2_BIG_EGGS_PICKUP_AT_MIN
+Ulatek.P2_BIG_EGGS_PICKUP_AT_MAX = P2_BIG_EGGS_PICKUP_AT_MAX
+Ulatek.P2_BIG_EGGS_PICKUP_AT_DEFAULT = P2_BIG_EGGS_PICKUP_AT_DEFAULT
 
 ns.RaidRole.Attach(Ulatek)
 
@@ -312,6 +321,20 @@ local function SanitizeCausticWaveCustom(settings)
 end
 
 ---@param value any
+---@return integer|nil
+local function SanitizeP2BigEggsPickupAt(value)
+    local n = tonumber(value)
+    if not n or n ~= n or n == math.huge or n == -math.huge then
+        return nil
+    end
+    local snapped = Util.Snap(n, P2_BIG_EGGS_PICKUP_AT_MIN, P2_BIG_EGGS_PICKUP_AT_MAX, 1)
+    if snapped == P2_BIG_EGGS_PICKUP_AT_DEFAULT then
+        return nil
+    end
+    return snapped
+end
+
+---@param value any
 ---@param fallback number
 ---@return number
 local function SanitizeChannel(value, fallback)
@@ -388,6 +411,7 @@ end
 function Ulatek:OnInit()
     self.db.mechanicReminder = SanitizeMechanicReminder(self.db.mechanicReminder)
     self.db.causticWaveCustom = SanitizeCausticWaveCustom(self.db.causticWaveCustom)
+    self.db.p2BigEggsPickupAt = SanitizeP2BigEggsPickupAt(self.db.p2BigEggsPickupAt)
     if not P2_GROUPS[self.db.p2Group] then
         self.db.p2Group = P2_GROUP_LEFT
     end
@@ -499,6 +523,67 @@ end
 ---@param enabled boolean
 function Ulatek:SetP2BigEggsReminderEnabled(enabled)
     SetReminderEnabled("p2BigEggs", enabled)
+end
+
+---Pull-elapsed seconds when P2 big-eggs pickup hits (default 256 / 4:16).
+---@return integer
+function Ulatek:GetP2BigEggsPickupAt()
+    return self.db.p2BigEggsPickupAt or P2_BIG_EGGS_PICKUP_AT_DEFAULT
+end
+
+---Whether the player has customized the P2 big-eggs pickup hit time away from default.
+---@return boolean
+function Ulatek:IsP2BigEggsPickupAtCustom()
+    return self.db.p2BigEggsPickupAt ~= nil
+end
+
+---Sets a custom P2 big-eggs pickup hit time in seconds (clamped to 250..270), or clears to default when nil or 256.
+---@param seconds number|nil
+function Ulatek:SetP2BigEggsPickupAt(seconds)
+    if seconds == nil then
+        self.db.p2BigEggsPickupAt = nil
+        return
+    end
+    assert(type(seconds) == "number", "Bad P2 big-eggs pickup time")
+    self.db.p2BigEggsPickupAt = SanitizeP2BigEggsPickupAt(seconds)
+end
+
+---Resets the P2 big-eggs pickup hit time to the factory default.
+function Ulatek:ResetP2BigEggsPickupAt()
+    self.db.p2BigEggsPickupAt = nil
+end
+
+---Formats pull-elapsed seconds as `m:ss` (e.g. 256 -> "4:16").
+---@param seconds number
+---@return string
+function Ulatek.FormatPullTime(seconds)
+    local whole = math.floor(seconds + 0.5)
+    local minutes = math.floor(whole / 60)
+    local remainder = whole % 60
+    return string.format("%d:%02d", minutes, remainder)
+end
+
+---Parses `m:ss` / `mm:ss` (seconds 00..59) into integer seconds, or returns nil when malformed.
+---@param text any
+---@return integer|nil
+function Ulatek.ParsePullTime(text)
+    if type(text) ~= "string" then
+        return nil
+    end
+    local trimmed = text:gsub("^%s+", ""):gsub("%s+$", "")
+    local minStr, secStr = trimmed:match("^(%d+):(%d%d)$")
+    if not minStr or not secStr then
+        return nil
+    end
+    local seconds = tonumber(secStr)
+    if not seconds or seconds >= 60 then
+        return nil
+    end
+    local minutes = tonumber(minStr)
+    if not minutes then
+        return nil
+    end
+    return minutes * 60 + seconds
 end
 
 ---@return boolean

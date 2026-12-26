@@ -904,6 +904,67 @@ describe("Ulatek alerts", function()
                 Module:SetP2BigEggsReminderEnabled(false)
                 assert.is_nil(ActiveByText()[L.ULATEK_P2_BIG_EGGS_DEPOSIT_CALLOUT])
             end)
+
+            it("uses custom pickup time and keeps deposit 16s later without mutating the static schedule", function()
+                Module:SetP2BigEggsReminderEnabled(true)
+                Module:SetP2BigEggsPickupAt(265)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                local pickupAt = pullStart + 265
+                local depositAt = pickupAt + Timeline.P2_BIG_EGGS_DEPOSIT_LEAD
+
+                -- Changing pickup mid-pull does not reschedule the active pull.
+                Module:SetP2BigEggsPickupAt(250)
+
+                AdvanceTo(pickupAt - Timeline.P2_BIG_EGGS_PICKUP_LEAD - 0.01)
+                assert.is_nil(ActiveByText()[L.ULATEK_P2_BIG_EGGS_PICKUP_CALLOUT])
+                Timer.Advance(0.01)
+                assert.equals(L.ULATEK_P2_BIG_EGGS_PICKUP_CALLOUT, CalloutManager.GetDisplayed())
+                assert.equals(pickupAt, CalloutManager.GetExpiresAt())
+                assert.equals(3, CalloutManager.GetCurrent().voiceCountdown)
+
+                AdvanceTo(pickupAt)
+                assert.is_nil(ActiveByText()[L.ULATEK_P2_BIG_EGGS_PICKUP_CALLOUT])
+                assert.equals(L.ULATEK_P2_BIG_EGGS_DEPOSIT_CALLOUT, CalloutManager.GetDisplayed())
+                assert.equals(depositAt, CalloutManager.GetExpiresAt())
+                assert.is_nil(CalloutManager.GetCurrent().voiceCountdown)
+
+                AdvanceTo(depositAt)
+                assert.is_nil(ActiveByText()[L.ULATEK_P2_BIG_EGGS_DEPOSIT_CALLOUT])
+
+                local mythicSchedule = Timeline.GetSchedule(Instance.DIFFICULTY_MYTHIC_RAID)
+                assert.equals(Timeline.P2_BIG_EGGS_PICKUP_AT, mythicSchedule[Timeline.P2_BIG_EGGS_PICKUP].hits[1])
+                assert.equals(Timeline.P2_BIG_EGGS_DEPOSIT_AT, mythicSchedule[Timeline.P2_BIG_EGGS_DEPOSIT].hits[1])
+            end)
+
+            it("applies custom pickup time on Heroic as still disabled", function()
+                Module:SetP2BigEggsReminderEnabled(true)
+                Module:SetP2BigEggsPickupAt(250)
+                StartEncounter(Instance.DIFFICULTY_HEROIC_RAID)
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + 250 - Timeline.P2_BIG_EGGS_PICKUP_LEAD)
+                assert.is_nil(ActiveByText()[L.ULATEK_P2_BIG_EGGS_PICKUP_CALLOUT])
+                AdvanceTo(pullStart + 250)
+                assert.is_nil(ActiveByText()[L.ULATEK_P2_BIG_EGGS_DEPOSIT_CALLOUT])
+            end)
+
+            it("uses custom pickup time in pad test at scaled rate", function()
+                Module:SetP2BigEggsReminderEnabled(true)
+                Module:SetP2BigEggsPickupAt(268)
+                Module:StartPadTest()
+                local pullStart = Timer.GetTime()
+                local rate = Timeline.PAD_TEST_RATE
+                AdvanceTo(pullStart + (268 - Timeline.P2_BIG_EGGS_PICKUP_LEAD) / rate)
+                assert.equals(L.ULATEK_P2_BIG_EGGS_PICKUP_CALLOUT, CalloutManager.GetDisplayed())
+                assert.equals(pullStart + 268 / rate, CalloutManager.GetExpiresAt())
+                AdvanceTo(pullStart + 268 / rate)
+                assert.equals(L.ULATEK_P2_BIG_EGGS_DEPOSIT_CALLOUT, CalloutManager.GetDisplayed())
+                assert.equals(
+                    pullStart + (268 + Timeline.P2_BIG_EGGS_DEPOSIT_LEAD) / rate,
+                    CalloutManager.GetExpiresAt()
+                )
+                Module:EndPadTest()
+            end)
         end)
 
         describe("damage amp", function()

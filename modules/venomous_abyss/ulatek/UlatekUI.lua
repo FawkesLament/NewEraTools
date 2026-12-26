@@ -51,6 +51,10 @@ local CHECKBOX_TEXT_GAP = 10
 local PHASE_GROUP_GAP = 20
 -- Phase caption sits in a gap in the card's hairline; keep the row as tall as BODY.
 local PHASE_DIVIDER_HEIGHT = 14
+local BIG_EGGS_TIME_INPUT_WIDTH = 72
+local BIG_EGGS_CLEAR_SIZE = 14
+local BIG_EGGS_DISABLED_ALPHA = 0.4
+local BIG_EGGS_TIME_MAX_LETTERS = 5
 
 -- Distance between opposite edges of the octagon in the panel's marker editor.
 local EDITOR_ARENA_SIZE = 160
@@ -373,6 +377,165 @@ local function SyncReminderLayout()
     SyncPanelContentHeight()
 end
 
+---@param row Frame
+local function BuildBigEggsReminderRow(row)
+    local eggsBox = Checkbox.Create(row)
+    eggsBox:SetChecked(Ulatek:IsP2BigEggsReminderEnabled())
+    local eggsHint = CreateReminderHint(row, L.ULATEK_P2_BIG_EGGS, { spellId = P2_BIG_EGGS_SPELL_ID })
+    eggsHint:SetScript("OnClick", function()
+        eggsBox:Click()
+    end)
+
+    local bigEggsTimeLabel = Widgets.CreateLabel(row, Fonts.BODY, L.ULATEK_P2_BIG_EGGS_PICKUP_TIME)
+    bigEggsTimeLabel:SetJustifyH("LEFT")
+    bigEggsTimeLabel:SetWordWrap(false)
+
+    local bigEggsTimeBox = CreateFrame("EditBox", nil, row, Assets.Templates.BACKDROP) --[[@as EditBox]]
+    Widgets.ApplyBackdrop(bigEggsTimeBox, Colors.Surface.WELL, Colors.Border.DEFAULT)
+    Widgets.EnsureFonts()
+    bigEggsTimeBox:SetFontObject(Fonts.SUBTITLE)
+    bigEggsTimeBox:SetSize(BIG_EGGS_TIME_INPUT_WIDTH, Sizes.INPUT_HEIGHT)
+    bigEggsTimeBox:SetAutoFocus(false)
+    bigEggsTimeBox:SetMaxLetters(BIG_EGGS_TIME_MAX_LETTERS)
+    bigEggsTimeBox:SetJustifyH("LEFT")
+    bigEggsTimeBox:SetTextInsets(Spacing.SMALL, BIG_EGGS_CLEAR_SIZE + Spacing.SMALL, 0, 0)
+
+    local bigEggsClearButton = CreateFrame("Button", nil, bigEggsTimeBox)
+    bigEggsClearButton:SetSize(BIG_EGGS_CLEAR_SIZE, BIG_EGGS_CLEAR_SIZE)
+    bigEggsClearButton:SetPoint("RIGHT", bigEggsTimeBox, "RIGHT", -Spacing.TINY, 0)
+    local bigEggsClearLabel = Widgets.CreateLabel(bigEggsClearButton, Fonts.SMALL_MUTED, Assets.Glyphs.CLOSE)
+    bigEggsClearLabel:SetPoint("CENTER")
+    Widgets.AttachTooltip(bigEggsClearButton, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.COMMON_RESTORE_DEFAULTS)
+    end)
+
+    local function SyncBigEggsTimeControls()
+        local enabled = Ulatek:IsP2BigEggsReminderEnabled()
+        local customized = Ulatek:IsP2BigEggsPickupAtCustom()
+        local focused = bigEggsTimeBox.HasFocus and bigEggsTimeBox:HasFocus()
+        if not focused then
+            bigEggsTimeBox:SetText(Ulatek.FormatPullTime(Ulatek:GetP2BigEggsPickupAt()))
+        end
+        if enabled then
+            bigEggsTimeLabel:SetAlpha(1)
+            bigEggsTimeBox:Enable()
+            bigEggsTimeBox:SetAlpha(1)
+        else
+            bigEggsTimeLabel:SetAlpha(BIG_EGGS_DISABLED_ALPHA)
+            bigEggsTimeBox:Disable()
+            if focused then
+                bigEggsTimeBox:ClearFocus()
+            end
+            bigEggsTimeBox:SetAlpha(BIG_EGGS_DISABLED_ALPHA)
+        end
+        if focused and enabled then
+            bigEggsTimeBox:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
+            bigEggsTimeBox:SetTextColor(Widgets.UnpackColor(Colors.Text.PRIMARY))
+        elseif customized then
+            bigEggsTimeBox:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
+            bigEggsTimeBox:SetTextColor(Widgets.UnpackColor(Colors.Text.PRIMARY))
+        else
+            bigEggsTimeBox:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Border.DEFAULT))
+            bigEggsTimeBox:SetTextColor(Widgets.UnpackColor(Colors.Text.HINT))
+        end
+        bigEggsClearButton:SetShown(customized)
+        if enabled and customized then
+            bigEggsClearButton:Enable()
+            bigEggsClearButton:SetAlpha(1)
+        else
+            bigEggsClearButton:Disable()
+            bigEggsClearButton:SetAlpha(BIG_EGGS_DISABLED_ALPHA)
+        end
+    end
+
+    function bigEggsTimeBox:SetEnabled(enabled)
+        if enabled and Ulatek:IsP2BigEggsReminderEnabled() then
+            self:Enable()
+            self:SetAlpha(1)
+        else
+            self:Disable()
+            if self.HasFocus and self:HasFocus() then
+                self:ClearFocus()
+            end
+            self:SetAlpha(BIG_EGGS_DISABLED_ALPHA)
+        end
+    end
+
+    function bigEggsClearButton:SetEnabled(enabled)
+        if enabled and Ulatek:IsP2BigEggsReminderEnabled() and Ulatek:IsP2BigEggsPickupAtCustom() then
+            self:Enable()
+            self:SetAlpha(1)
+        else
+            self:Disable()
+            self:SetAlpha(BIG_EGGS_DISABLED_ALPHA)
+        end
+    end
+
+    bigEggsClearButton:SetScript("OnClick", function()
+        if not Ulatek:IsP2BigEggsReminderEnabled() then
+            return
+        end
+        Ulatek:ResetP2BigEggsPickupAt()
+        if bigEggsTimeBox.HasFocus and bigEggsTimeBox:HasFocus() then
+            bigEggsTimeBox:ClearFocus()
+        end
+        SyncBigEggsTimeControls()
+    end)
+
+    local cancelBigEggsTimeEdit = false
+    bigEggsTimeBox:SetScript("OnEnterPressed", function(self)
+        self:ClearFocus()
+    end)
+    bigEggsTimeBox:SetScript("OnEscapePressed", function(self)
+        cancelBigEggsTimeEdit = true
+        self:ClearFocus()
+    end)
+    bigEggsTimeBox:SetScript("OnEditFocusGained", function(self)
+        cancelBigEggsTimeEdit = false
+        self:SetBackdropBorderColor(Widgets.UnpackColor(Colors.Accent.MENU))
+        self:SetTextColor(Widgets.UnpackColor(Colors.Text.PRIMARY))
+        self:HighlightText()
+    end)
+    bigEggsTimeBox:SetScript("OnEditFocusLost", function(self)
+        if cancelBigEggsTimeEdit then
+            cancelBigEggsTimeEdit = false
+            SyncBigEggsTimeControls()
+            return
+        end
+        local trimmed = (self:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if trimmed == "" then
+            Ulatek:ResetP2BigEggsPickupAt()
+        else
+            local parsed = Ulatek.ParsePullTime(trimmed)
+            if parsed then
+                Ulatek:SetP2BigEggsPickupAt(parsed)
+            end
+        end
+        SyncBigEggsTimeControls()
+    end)
+
+    Widgets.AttachTooltip(bigEggsTimeBox, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(
+            string.format(
+                L.ULATEK_P2_BIG_EGGS_PICKUP_TIME_TOOLTIP,
+                Ulatek.FormatPullTime(Ulatek.P2_BIG_EGGS_PICKUP_AT_MIN),
+                Ulatek.FormatPullTime(Ulatek.P2_BIG_EGGS_PICKUP_AT_MAX)
+            )
+        )
+    end)
+
+    eggsBox:SetScript("OnClick", function(self)
+        Ulatek:SetP2BigEggsReminderEnabled(self:GetChecked())
+        self:SetChecked(Ulatek:IsP2BigEggsReminderEnabled())
+        SyncBigEggsTimeControls()
+    end)
+
+    Layout.Row(row, { eggsHint, eggsBox }, 0)
+    bigEggsTimeLabel:SetPoint("LEFT", eggsBox, "RIGHT", Spacing.LARGE, 0)
+    bigEggsTimeBox:SetPoint("LEFT", bigEggsTimeLabel, "RIGHT", Spacing.MEDIUM, 0)
+    SyncBigEggsTimeControls()
+end
+
 ---@param content Frame
 ---@return number
 local function BuildContent(content)
@@ -617,12 +780,7 @@ local function BuildContent(content)
     end, L.ULATEK_P2_PULL_LINE, { spellId = P2_PULL_LINE_SPELL_ID })
 
     local p2SecondRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local eggsCell = Layout.SplitRow(p2SecondRow, Spacing.MEDIUM)
-    AddReminderCheckbox(eggsCell, function()
-        return Ulatek:IsP2BigEggsReminderEnabled()
-    end, function(enabled)
-        Ulatek:SetP2BigEggsReminderEnabled(enabled)
-    end, L.ULATEK_P2_BIG_EGGS, { spellId = P2_BIG_EGGS_SPELL_ID })
+    BuildBigEggsReminderRow(p2SecondRow)
 
     CreatePhaseDivider(reminderBody:AddRow(PHASE_DIVIDER_HEIGHT), L.ULATEK_REMINDER_P25)
 

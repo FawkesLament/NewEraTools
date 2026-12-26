@@ -467,4 +467,91 @@ describe("Ulatek", function()
             assert.equals(0, Player.releaseCount)
         end)
     end)
+
+    describe("P2 big eggs pickup time", function()
+        it("defaults to 256s with nil saved value", function()
+            assert.equals(Module.P2_BIG_EGGS_PICKUP_AT_DEFAULT, Module:GetP2BigEggsPickupAt())
+            assert.is_false(Module:IsP2BigEggsPickupAtCustom())
+            assert.is_nil(Module.db.p2BigEggsPickupAt)
+        end)
+
+        it("clamps to 250..270 integer seconds and normalizes default to nil", function()
+            Module:SetP2BigEggsPickupAt(265)
+            assert.equals(265, Module:GetP2BigEggsPickupAt())
+            assert.is_true(Module:IsP2BigEggsPickupAtCustom())
+            assert.equals(265, Module.db.p2BigEggsPickupAt)
+
+            Module:SetP2BigEggsPickupAt(200)
+            assert.equals(250, Module:GetP2BigEggsPickupAt())
+            assert.equals(250, Module.db.p2BigEggsPickupAt)
+
+            Module:SetP2BigEggsPickupAt(999)
+            assert.equals(270, Module:GetP2BigEggsPickupAt())
+            assert.equals(270, Module.db.p2BigEggsPickupAt)
+
+            Module:SetP2BigEggsPickupAt(262.6)
+            assert.equals(263, Module:GetP2BigEggsPickupAt())
+
+            Module:SetP2BigEggsPickupAt(256)
+            assert.equals(256, Module:GetP2BigEggsPickupAt())
+            assert.is_false(Module:IsP2BigEggsPickupAtCustom())
+            assert.is_nil(Module.db.p2BigEggsPickupAt)
+
+            Module:SetP2BigEggsPickupAt(260)
+            Module:ResetP2BigEggsPickupAt()
+            assert.equals(256, Module:GetP2BigEggsPickupAt())
+            assert.is_false(Module:IsP2BigEggsPickupAtCustom())
+            assert.is_nil(Module.db.p2BigEggsPickupAt)
+        end)
+
+        it("sanitizes corrupted or out-of-range saved values on init", function()
+            local ns = Loader.Load()
+            ns.Modules.Start(ns.Database.Load({
+                schemaVersion = 33,
+                modules = {
+                    Ulatek = {
+                        p2BigEggsPickupAt = "bad",
+                    },
+                },
+            }))
+            local loaded = ns.Modules.Get("Ulatek")
+            assert.equals(256, loaded:GetP2BigEggsPickupAt())
+            assert.is_nil(loaded.db.p2BigEggsPickupAt)
+
+            ns = Loader.Load()
+            ns.Modules.Start(ns.Database.Load({
+                schemaVersion = 33,
+                modules = {
+                    Ulatek = {
+                        p2BigEggsPickupAt = 240,
+                    },
+                },
+            }))
+            loaded = ns.Modules.Get("Ulatek")
+            assert.equals(250, loaded:GetP2BigEggsPickupAt())
+            assert.equals(250, loaded.db.p2BigEggsPickupAt)
+        end)
+
+        it("formats and parses m:ss pull times", function()
+            assert.equals("4:16", Module.FormatPullTime(256))
+            assert.equals("4:10", Module.FormatPullTime(250))
+            assert.equals("4:05", Module.FormatPullTime(245))
+
+            assert.equals(256, Module.ParsePullTime("4:16"))
+            assert.equals(256, Module.ParsePullTime(" 04:16 "))
+            assert.equals(250, Module.ParsePullTime("4:10"))
+            assert.equals(270, Module.ParsePullTime("4:30"))
+            assert.equals(600, Module.ParsePullTime("10:00"))
+
+            assert.is_nil(Module.ParsePullTime(""))
+            assert.is_nil(Module.ParsePullTime("   "))
+            assert.is_nil(Module.ParsePullTime("256"))
+            assert.is_nil(Module.ParsePullTime("4:5"))
+            assert.is_nil(Module.ParsePullTime("4:60"))
+            assert.is_nil(Module.ParsePullTime("4:99"))
+            assert.is_nil(Module.ParsePullTime("4:16.5"))
+            assert.is_nil(Module.ParsePullTime("abc"))
+            assert.is_nil(Module.ParsePullTime(nil))
+        end)
+    end)
 end)
