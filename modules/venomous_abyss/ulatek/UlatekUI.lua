@@ -37,6 +37,7 @@ local P25_SOAK_SPELL_ID = 1300012
 local P2_BIG_EGGS_SPELL_ID = 1306862
 local P2_PULL_LINE_SPELL_ID = 1301117
 local DAMAGE_AMP_SPELL_ID = 1299526
+local BLOCK_LINE_SPELL_ID = 1299759
 local P3_DESTROY_PLATFORM_SPELL_ID = 1315341
 local P3_SERPENTS_BITE_SPELL_ID = 1295905
 -- Demonic Gateway icon; not a spell, so the reminder label has no tooltip.
@@ -566,6 +567,31 @@ local function BuildContent(content)
     end, function(enabled)
         Ulatek:SetDamageAmpReminderEnabled(enabled)
     end, L.ULATEK_DAMAGE_AMP, { spellId = DAMAGE_AMP_SPELL_ID })
+
+    local blockLineRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local blockLineHint = CreateReminderHint(blockLineRow, L.ULATEK_BLOCK_LINE, { spellId = BLOCK_LINE_SPELL_ID })
+    local blockLineGroups = {
+        AddLabeledCheckbox(blockLineRow, function()
+            return Ulatek:IsBlockLineP1FirstReminderEnabled()
+        end, function(enabled)
+            Ulatek:SetBlockLineP1FirstReminderEnabled(enabled)
+        end, L.ULATEK_BLOCK_LINE_P1_FIRST),
+        AddLabeledCheckbox(blockLineRow, function()
+            return Ulatek:IsBlockLineP1SecondReminderEnabled()
+        end, function(enabled)
+            Ulatek:SetBlockLineP1SecondReminderEnabled(enabled)
+        end, L.ULATEK_BLOCK_LINE_P1_SECOND),
+        AddLabeledCheckbox(blockLineRow, function()
+            return Ulatek:IsBlockLineP3ReminderEnabled()
+        end, function(enabled)
+            Ulatek:SetBlockLineP3ReminderEnabled(enabled)
+        end, L.ULATEK_BLOCK_LINE_P3),
+    }
+    Layout.Row(blockLineRow, { blockLineHint, blockLineGroups[1] }, 0)
+    for index = 2, #blockLineGroups do
+        blockLineGroups[index]:ClearAllPoints()
+        blockLineGroups[index]:SetPoint("LEFT", blockLineGroups[index - 1], "RIGHT", PHASE_GROUP_GAP, 0)
+    end
 
     wavesDrawerGap = reminderBody:AddRow(0, 0)
     wavesDrawerRow = reminderBody:AddRow(0, 0)

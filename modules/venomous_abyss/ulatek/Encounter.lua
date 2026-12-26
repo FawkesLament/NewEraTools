@@ -157,6 +157,15 @@ local function IsMechanicEnabled(mechanicId)
     if mechanicId == Timeline.WRETCH_AOE then
         return Ulatek:IsWretchAoeReminderEnabled()
     end
+    if mechanicId == Timeline.BLOCK_LINE_P1_FIRST then
+        return Ulatek:IsBlockLineP1FirstReminderEnabled()
+    end
+    if mechanicId == Timeline.BLOCK_LINE_P1_SECOND then
+        return Ulatek:IsBlockLineP1SecondReminderEnabled()
+    end
+    if mechanicId == Timeline.BLOCK_LINE_P3 then
+        return Ulatek:IsBlockLineP3ReminderEnabled()
+    end
     if mechanicId == Timeline.P2_PULL_WARDEN or mechanicId == Timeline.P2_PULL_LINE then
         return Ulatek:IsP2PullLineReminderEnabled()
     end
@@ -272,6 +281,13 @@ local function CalloutText(mechanicId, hitIndex, difficultyID)
     if mechanicId == Timeline.P3_SOAK_PLATFORM_2 then
         return L.ULATEK_P3_SERPENTS_BITE_SOAK_FRONT_RIGHT_CALLOUT
     end
+    if
+        mechanicId == Timeline.BLOCK_LINE_P1_FIRST
+        or mechanicId == Timeline.BLOCK_LINE_P1_SECOND
+        or mechanicId == Timeline.BLOCK_LINE_P3
+    then
+        return L.ULATEK_BLOCK_LINE_CALLOUT
+    end
     return L.ULATEK_WRETCH_AOE_CALLOUT
 end
 
@@ -313,7 +329,8 @@ end
 ---@param expiresAt number
 ---@param hitIndex integer|nil
 ---@param difficultyID integer|nil
-local function ShowCallout(mechanicId, expiresAt, hitIndex, difficultyID)
+---@param textOverride string|nil
+local function ShowCallout(mechanicId, expiresAt, hitIndex, difficultyID, textOverride)
     if not IsMechanicEnabled(mechanicId) then
         return
     end
@@ -323,7 +340,8 @@ local function ShowCallout(mechanicId, expiresAt, hitIndex, difficultyID)
     end
     callouts:Show({
         key = mechanicId,
-        text = isWave and WaveCalloutText(currentWaveHitIndex) or CalloutText(mechanicId, hitIndex, difficultyID),
+        text = textOverride
+            or (isWave and WaveCalloutText(currentWaveHitIndex) or CalloutText(mechanicId, hitIndex, difficultyID)),
         expiresAt = expiresAt,
         appendTimer = true,
         speechRateOffset = isWave and WAVE_SPEECH_RATE_OFFSET or nil,
@@ -380,6 +398,25 @@ function Internals.StartAlerts(pull)
                         hitState.activated = true
                         activeWretchHitIndex = capturedIndex
                         ShowCallout(capturedMechanicId, hitState.expiresAt, capturedIndex, difficultyID)
+                    end)
+                elseif mechanicId == Timeline.BLOCK_LINE_P1_SECOND then
+                    pull:At(hitElapsed - mechanic.leadTime, function()
+                        ShowCallout(
+                            capturedMechanicId,
+                            expiresAt,
+                            capturedIndex,
+                            difficultyID,
+                            L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT
+                        )
+                    end)
+                    pull:At(hitElapsed - Timeline.BLOCK_LINE_P1_SECOND_SWITCH_LEAD, function()
+                        ShowCallout(
+                            capturedMechanicId,
+                            expiresAt,
+                            capturedIndex,
+                            difficultyID,
+                            L.ULATEK_BLOCK_LINE_CALLOUT
+                        )
                     end)
                 else
                     pull:At(hitElapsed - mechanic.leadTime, function()

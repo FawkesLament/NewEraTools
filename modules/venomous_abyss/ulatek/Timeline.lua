@@ -4,7 +4,7 @@ local Instance = ns.Api.Instance
 
 -- Pull-relative hit times and callout lead times for Ulatek mechanics.
 
----@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"p2Gateway"|"p25Soak"|"p2PullWarden"|"p2PullLine"|"p2BigEggs"|"p2BigEggsPickup"|"p2BigEggsDeposit"|"damageAmpPrepare"|"damageAmp"|"potionPrepare"|"bloodlust"|"p3DestroyPlatform"|"p3SerpentsBite"|"p3SoakPlatform1"|"p3SoakPlatform2"|"p3SoakPlatform4"
+---@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"blockLineP1First"|"blockLineP1Second"|"blockLineP3"|"p2Gateway"|"p25Soak"|"p2PullWarden"|"p2PullLine"|"p2BigEggs"|"p2BigEggsPickup"|"p2BigEggsDeposit"|"damageAmpPrepare"|"damageAmp"|"potionPrepare"|"bloodlust"|"p3DestroyPlatform"|"p3SerpentsBite"|"p3SoakPlatform1"|"p3SoakPlatform2"|"p3SoakPlatform4"
 ---@alias UlatekPadGroupId "wave"|"boss"|"markers"
 
 ---@class UlatekPadWindow
@@ -23,6 +23,9 @@ local Instance = ns.Api.Instance
 ---@class UlatekTimelineSchedule
 ---@field causticWaves UlatekMechanicTimeline
 ---@field wretchAoe UlatekMechanicTimeline
+---@field blockLineP1First UlatekMechanicTimeline
+---@field blockLineP1Second UlatekMechanicTimeline
+---@field blockLineP3 UlatekMechanicTimeline
 ---@field p2PullWarden UlatekMechanicTimeline
 ---@field p2PullLine UlatekMechanicTimeline
 ---@field p2BigEggsPickup UlatekMechanicTimeline
@@ -38,6 +41,9 @@ local Instance = ns.Api.Instance
 
 local CAUSTIC_WAVES = "causticWaves"
 local WRETCH_AOE = "wretchAoe"
+local BLOCK_LINE_P1_FIRST = "blockLineP1First"
+local BLOCK_LINE_P1_SECOND = "blockLineP1Second"
+local BLOCK_LINE_P3 = "blockLineP3"
 local P2_PULL_WARDEN = "p2PullWarden"
 local P2_PULL_LINE = "p2PullLine"
 local P2_BIG_EGGS = "p2BigEggs"
@@ -55,6 +61,13 @@ local P3_SOAK_PLATFORM_4 = "p3SoakPlatform4"
 local PAD_WAVE = "wave"
 local PAD_BOSS = "boss"
 local PAD_MARKERS = "markers"
+-- Mythic block-line hits (0:15.1, 1:24.12, 7:23.29); 11s lead.
+-- P1 2nd shows "prepare" at -11s and switches to "go" at -6s. Heroic has no hits.
+local BLOCK_LINE_P1_FIRST_AT = 15.1
+local BLOCK_LINE_P1_SECOND_AT = 84.12
+local BLOCK_LINE_P3_AT = 443.29
+local BLOCK_LINE_LEAD = 11
+local BLOCK_LINE_P1_SECOND_SWITCH_LEAD = 6
 -- Mythic P2 warden-pull hit (3:15); 5s lead. Heroic has no hits.
 local P2_PULL_WARDEN_AT = 195
 local P2_PULL_WARDEN_LEAD = 5
@@ -114,6 +127,9 @@ end
 local HEROIC = {
     causticWaves = Mechanic(5, { 48, 100, 416.7, 471.7, 521.7, 566.7 }),
     wretchAoe = Mechanic(8, {}),
+    blockLineP1First = Mechanic(BLOCK_LINE_LEAD, {}),
+    blockLineP1Second = Mechanic(BLOCK_LINE_LEAD, {}),
+    blockLineP3 = Mechanic(BLOCK_LINE_LEAD, {}),
     p2PullWarden = Mechanic(P2_PULL_WARDEN_LEAD, {}),
     p2PullLine = Mechanic(P2_PULL_LINE_LEAD, {}),
     p2BigEggsPickup = Mechanic(P2_BIG_EGGS_PICKUP_LEAD, {}),
@@ -132,6 +148,9 @@ local HEROIC = {
 local MYTHIC = {
     causticWaves = Mechanic(5, { 56, 113, 426.7, 481.6, 531.7, 575.7 }),
     wretchAoe = Mechanic(8, { 38.4, 70.5, 107.8, 140.3, 464.9, 497 }),
+    blockLineP1First = Mechanic(BLOCK_LINE_LEAD, { BLOCK_LINE_P1_FIRST_AT }),
+    blockLineP1Second = Mechanic(BLOCK_LINE_LEAD, { BLOCK_LINE_P1_SECOND_AT }),
+    blockLineP3 = Mechanic(BLOCK_LINE_LEAD, { BLOCK_LINE_P3_AT }),
     p2PullWarden = Mechanic(P2_PULL_WARDEN_LEAD, { P2_PULL_WARDEN_AT }),
     p2PullLine = Mechanic(P2_PULL_LINE_LEAD, { P2_PULL_LINE_AT }),
     p2BigEggsPickup = Mechanic(P2_BIG_EGGS_PICKUP_LEAD, { P2_BIG_EGGS_PICKUP_AT }),
@@ -212,6 +231,14 @@ local MYTHIC_PAD_WINDOWS = {
 local Timeline = {
     CAUSTIC_WAVES = CAUSTIC_WAVES,
     WRETCH_AOE = WRETCH_AOE,
+    BLOCK_LINE_P1_FIRST = BLOCK_LINE_P1_FIRST,
+    BLOCK_LINE_P1_SECOND = BLOCK_LINE_P1_SECOND,
+    BLOCK_LINE_P3 = BLOCK_LINE_P3,
+    BLOCK_LINE_P1_FIRST_AT = BLOCK_LINE_P1_FIRST_AT,
+    BLOCK_LINE_P1_SECOND_AT = BLOCK_LINE_P1_SECOND_AT,
+    BLOCK_LINE_P3_AT = BLOCK_LINE_P3_AT,
+    BLOCK_LINE_LEAD = BLOCK_LINE_LEAD,
+    BLOCK_LINE_P1_SECOND_SWITCH_LEAD = BLOCK_LINE_P1_SECOND_SWITCH_LEAD,
     PAD_WAVE = PAD_WAVE,
     PAD_BOSS = PAD_BOSS,
     PAD_MARKERS = PAD_MARKERS,
@@ -306,6 +333,9 @@ local Timeline = {
     MECHANICS = {
         CAUSTIC_WAVES,
         WRETCH_AOE,
+        BLOCK_LINE_P1_FIRST,
+        BLOCK_LINE_P1_SECOND,
+        BLOCK_LINE_P3,
         P2_PULL_WARDEN,
         P2_PULL_LINE,
         P2_BIG_EGGS_PICKUP,

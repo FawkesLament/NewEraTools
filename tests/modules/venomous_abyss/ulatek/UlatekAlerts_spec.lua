@@ -141,6 +141,26 @@ describe("Ulatek alerts", function()
             assert.is_nil(ActiveByText()[L.ULATEK_WRETCH_AOE_CALLOUT])
         end)
 
+        it("does not alert Block Line", function()
+            Module:SetBlockLineP1FirstReminderEnabled(true)
+            Module:SetBlockLineP1SecondReminderEnabled(true)
+            Module:SetBlockLineP3ReminderEnabled(true)
+            StartHeroic()
+            local pullStart = Timer.GetTime()
+            for _, hit in ipairs({
+                Timeline.BLOCK_LINE_P1_FIRST_AT,
+                Timeline.BLOCK_LINE_P1_SECOND_AT,
+                Timeline.BLOCK_LINE_P3_AT,
+            }) do
+                local hitAt = pullStart + hit
+                AdvanceTo(hitAt - Timeline.BLOCK_LINE_LEAD)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT])
+                AdvanceTo(hitAt - Timeline.BLOCK_LINE_P1_SECOND_SWITCH_LEAD)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+            end
+        end)
+
         it("does not show a disabled Caustic Waves alert", function()
             EnableAll()
             Module:SetCausticWavesReminderEnabled(false)
@@ -286,6 +306,109 @@ describe("Ulatek alerts", function()
             assert.equals(L.ULATEK_WRETCH_AOE_CALLOUT, CalloutManager.GetDisplayed())
             assert.equals(hitAt, CalloutManager.GetExpiresAt())
             assert.is_nil(CalloutManager.GetCurrent().speechRateOffset)
+        end)
+
+        describe("block line", function()
+            it("shows P1 1st go callout 11s before 15.1s and expires at the hit", function()
+                Module:SetBlockLineP1FirstReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                local hitAt = pullStart + Timeline.BLOCK_LINE_P1_FIRST_AT
+                AdvanceTo(hitAt - Timeline.BLOCK_LINE_LEAD - 0.01)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+                Timer.Advance(0.01)
+                local callout = ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT]
+                assert.is_false(callout == nil)
+                assert.equals("Ulatek:blockLineP1First", callout.key)
+                assert.equals(hitAt, callout.expiresAt)
+                assert.is_true(callout.appendTimer)
+                AdvanceTo(hitAt)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+                -- P1 2nd and P3 remain off.
+                AdvanceTo(pullStart + Timeline.BLOCK_LINE_P1_SECOND_AT - Timeline.BLOCK_LINE_LEAD)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT])
+                AdvanceTo(pullStart + Timeline.BLOCK_LINE_P3_AT - Timeline.BLOCK_LINE_LEAD)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+            end)
+
+            it("shows P1 2nd prepare at -11s and switches text to go at -6s with the same expiry", function()
+                Module:SetBlockLineP1SecondReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                local hitAt = pullStart + Timeline.BLOCK_LINE_P1_SECOND_AT
+                AdvanceTo(hitAt - Timeline.BLOCK_LINE_LEAD - 0.01)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT])
+                Timer.Advance(0.01)
+                local prepare = ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT]
+                assert.is_false(prepare == nil)
+                assert.equals("Ulatek:blockLineP1Second", prepare.key)
+                assert.equals(hitAt, prepare.expiresAt)
+                assert.is_true(prepare.appendTimer)
+
+                AdvanceTo(hitAt - Timeline.BLOCK_LINE_P1_SECOND_SWITCH_LEAD - 0.01)
+                assert.is_false(ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT] == nil)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+                Timer.Advance(0.01)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT])
+                local go = ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT]
+                assert.is_false(go == nil)
+                assert.equals("Ulatek:blockLineP1Second", go.key)
+                assert.equals(hitAt, go.expiresAt)
+                assert.is_true(go.appendTimer)
+
+                AdvanceTo(hitAt)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+            end)
+
+            it("shows P3 go callout 11s before 443.29s and expires at the hit", function()
+                Module:SetBlockLineP3ReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                local hitAt = pullStart + Timeline.BLOCK_LINE_P3_AT
+                AdvanceTo(hitAt - Timeline.BLOCK_LINE_LEAD - 0.01)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+                Timer.Advance(0.01)
+                local callout = ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT]
+                assert.is_false(callout == nil)
+                assert.equals("Ulatek:blockLineP3", callout.key)
+                assert.equals(hitAt, callout.expiresAt)
+                assert.is_true(callout.appendTimer)
+                AdvanceTo(hitAt)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+            end)
+
+            it("does not show when all three reminders are off", function()
+                Module:SetBlockLineP1FirstReminderEnabled(false)
+                Module:SetBlockLineP1SecondReminderEnabled(false)
+                Module:SetBlockLineP3ReminderEnabled(false)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                for _, hit in ipairs({
+                    Timeline.BLOCK_LINE_P1_FIRST_AT,
+                    Timeline.BLOCK_LINE_P1_SECOND_AT,
+                    Timeline.BLOCK_LINE_P3_AT,
+                }) do
+                    local hitAt = pullStart + hit
+                    AdvanceTo(hitAt - Timeline.BLOCK_LINE_LEAD)
+                    assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+                    assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT])
+                    AdvanceTo(hitAt - Timeline.BLOCK_LINE_P1_SECOND_SWITCH_LEAD)
+                    assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+                end
+            end)
+
+            it("hides an active P1 2nd alert when turned off and does not switch at -6s", function()
+                Module:SetBlockLineP1SecondReminderEnabled(true)
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                local hitAt = pullStart + Timeline.BLOCK_LINE_P1_SECOND_AT
+                AdvanceTo(hitAt - Timeline.BLOCK_LINE_LEAD)
+                assert.is_false(ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT] == nil)
+                Module:SetBlockLineP1SecondReminderEnabled(false)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT])
+                AdvanceTo(hitAt - Timeline.BLOCK_LINE_P1_SECOND_SWITCH_LEAD)
+                assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
+            end)
         end)
 
         it("shows Caustic Waves 5s before the first hit and holds 9s after", function()

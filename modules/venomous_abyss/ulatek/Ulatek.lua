@@ -59,6 +59,9 @@ local TAIL_LOCATOR_WIDTH_DEFAULT = 1
 ---@field p2BigEggs boolean
 ---@field p2PullLine boolean
 ---@field damageAmp boolean
+---@field blockLineP1First boolean
+---@field blockLineP1Second boolean
+---@field blockLineP3 boolean
 ---@field p3DestroyPlatform boolean
 ---@field p3SerpentsBite boolean
 
@@ -114,6 +117,12 @@ local Ulatek = ns.Modules.New("Ulatek", {
             p2PullLine = true,
             -- When true, the damage-amp reminder is shown.
             damageAmp = false,
+            -- When true, the P1 1st block-line reminder is shown.
+            blockLineP1First = false,
+            -- When true, the P1 2nd block-line reminder is shown.
+            blockLineP1Second = false,
+            -- When true, the P3 block-line reminder is shown.
+            blockLineP3 = false,
             -- When true, the P3 destroy-platform reminder is shown.
             p3DestroyPlatform = true,
             -- When true, the P3 Serpent's Bite reminder is shown.
@@ -201,6 +210,9 @@ local function SanitizeMechanicReminder(settings)
             p2BigEggs = false,
             p2PullLine = true,
             damageAmp = false,
+            blockLineP1First = false,
+            blockLineP1Second = false,
+            blockLineP3 = false,
             p3DestroyPlatform = true,
             p3SerpentsBite = true,
         }
@@ -214,6 +226,10 @@ local function SanitizeMechanicReminder(settings)
     -- New default-on flags: missing values stay on; explicit non-booleans become off.
     settings.p2PullLine = settings.p2PullLine == nil or settings.p2PullLine == true
     settings.damageAmp = settings.damageAmp == true
+    settings.blockLine = nil
+    settings.blockLineP1First = settings.blockLineP1First == true
+    settings.blockLineP1Second = settings.blockLineP1Second == true
+    settings.blockLineP3 = settings.blockLineP3 == true
     settings.p3DestroyPlatform = settings.p3DestroyPlatform == nil or settings.p3DestroyPlatform == true
     settings.p3SerpentsBite = settings.p3SerpentsBite == nil or settings.p3SerpentsBite == true
     settings.p3SerpentsBiteRedCircle = nil
@@ -503,6 +519,36 @@ end
 ---@param enabled boolean
 function Ulatek:SetDamageAmpReminderEnabled(enabled)
     SetReminderEnabled("damageAmp", enabled)
+end
+
+---@return boolean
+function Ulatek:IsBlockLineP1FirstReminderEnabled()
+    return ReminderEnabled("blockLineP1First")
+end
+
+---@param enabled boolean
+function Ulatek:SetBlockLineP1FirstReminderEnabled(enabled)
+    SetReminderEnabled("blockLineP1First", enabled)
+end
+
+---@return boolean
+function Ulatek:IsBlockLineP1SecondReminderEnabled()
+    return ReminderEnabled("blockLineP1Second")
+end
+
+---@param enabled boolean
+function Ulatek:SetBlockLineP1SecondReminderEnabled(enabled)
+    SetReminderEnabled("blockLineP1Second", enabled)
+end
+
+---@return boolean
+function Ulatek:IsBlockLineP3ReminderEnabled()
+    return ReminderEnabled("blockLineP3")
+end
+
+---@param enabled boolean
+function Ulatek:SetBlockLineP3ReminderEnabled(enabled)
+    SetReminderEnabled("blockLineP3", enabled)
 end
 
 ---@return boolean
