@@ -1,5 +1,6 @@
 -- Tactical Note syntax highlighter: bidirectional codec, cursor byte mapping, lexical coloring, and line normalization.
 local _, ns = ...
+local EncounterPhases = ns.EncounterPhases
 local Internals = ns.Modules.Internals("TacticalNote")
 local Placeholders = Internals.Placeholders
 
@@ -217,18 +218,7 @@ end
 ---@param text string
 ---@return string|nil
 function Syntax.NormalizePhaseKey(text)
-    if type(text) ~= "string" then
-        return nil
-    end
-    local prefix, digits = text:match("^([pPiI])(%d+)$")
-    if not prefix then
-        return nil
-    end
-    local phase = tonumber(digits)
-    if not phase or phase < 1 then
-        return nil
-    end
-    return prefix:lower() .. digits
+    return EncounterPhases.NormalizePhaseId(text)
 end
 
 ---@param text string

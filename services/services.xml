@@ -10,4 +10,6 @@
     <Script file="EncounterCatalog.lua"/>
     <Script file="BossEncounter.lua"/>
     <Script file="PhaseMachine.lua"/>
+    <Script file="EncounterPhases.lua"/>
+    <Script file="phases\CoiledAltar.lua"/>
 </Ui>

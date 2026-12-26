@@ -12,8 +12,6 @@ local GROUP_KEY = "CoiledAltarGhostChase"
 local FILTER = "HARMFUL|!PLAYER|!CROWD_CONTROL"
 local MAX_COUNT = 1
 local PER_ROW = 1
-local PHASE_P2 = "P2"
-local PHASE_P3 = "P3"
 local SPELL_ID = 1285911
 local SOUND_AUDIO_ID = "watch_your_ghost"
 
@@ -43,10 +41,10 @@ local auraSound = AuraSoundBinding.New({
     end,
 })
 
----@param phase CoiledAltarPhase|nil
+---@param phase string|nil
 ---@return boolean
 local function IsActivePhase(phase)
-    return phase == PHASE_P2 or phase == PHASE_P3
+    return phase == "p2" or phase == "p3"
 end
 
 ---Fresh AuraContainer binding spec for the ghost-chase debuff (engine may mutate candidateFilters).

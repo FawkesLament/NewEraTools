@@ -1,7 +1,7 @@
 local Loader = require("helpers.loader")
 
 describe("CoiledAltar soak", function()
-    local ns, Module, Internals, Detector, Encounter, EncounterTimeline, Spell, Timer, CalloutManager
+    local ns, Module, Internals, Encounter, EncounterTimeline, Spell, Timer, CalloutManager
 
     local CAST_DEADLINE = 3.5
     local REMINDER_LEAD = 10
@@ -69,7 +69,6 @@ describe("CoiledAltar soak", function()
         ns.Modules.Start(ns.Database.Load(nil))
         Module = ns.Modules.Get("CoiledAltar")
         Internals = ns.Modules.Internals("CoiledAltar")
-        Detector = Internals.PhaseDetector
         Encounter = ns.Api.Encounter
         EncounterTimeline = ns.Api.EncounterTimeline
         Spell = ns.Api.Spell
@@ -118,7 +117,7 @@ describe("CoiledAltar soak", function()
             Module:SetSoakP1FirstReminderEnabled(true)
             StartEncounter()
             EnterP2()
-            assert.equals("P2", Detector.GetPhase())
+            assert.equals("p2", Internals.GetPhases():GetPhase())
             Timer.Advance(P1_FIRST_CAST)
             assert.is_nil(CalloutManager.GetDisplayed())
         end)
@@ -130,7 +129,7 @@ describe("CoiledAltar soak", function()
             AdvanceTo(pullStart + P1_FIRST_CAST + CAST_DEADLINE - REMINDER_LEAD)
             assert.equals(ns.L.COILED_ALTAR_SOAK_CALLOUT, CalloutManager.GetDisplayed())
             FireEncounterAdded(70, { duration = 70 })
-            assert.equals("P2", Detector.GetPhase())
+            assert.equals("p2", Internals.GetPhases():GetPhase())
             assert.is_nil(CalloutManager.GetDisplayed())
         end)
 
@@ -149,8 +148,8 @@ describe("CoiledAltar soak", function()
             Module:SetSoakP3FirstReminderEnabled(true)
             StartEncounter()
             EnterP3()
-            assert.equals("P3", Detector.GetPhase())
-            local p3Start = Detector.GetPhaseStartTime()
+            assert.equals("p3", Internals.GetPhases():GetPhase())
+            local p3Start = Internals.GetPhases():GetPhaseStartTime()
             local deadline = p3Start + P3_FIRST_CAST + CAST_DEADLINE
             AdvanceTo(deadline - REMINDER_LEAD - 0.01)
             assert.is_nil(CalloutManager.GetDisplayed())
@@ -164,7 +163,7 @@ describe("CoiledAltar soak", function()
             Module:SetSoakP3SecondReminderEnabled(true)
             StartEncounter()
             EnterP3()
-            local p3Start = Detector.GetPhaseStartTime()
+            local p3Start = Internals.GetPhases():GetPhaseStartTime()
             AdvanceTo(p3Start + P3_FIRST_CAST + CAST_DEADLINE)
             assert.is_nil(CalloutManager.GetDisplayed())
             local deadline = p3Start + P3_SECOND_CAST + CAST_DEADLINE
@@ -177,7 +176,7 @@ describe("CoiledAltar soak", function()
             Module:SetSoakP3ThirdReminderEnabled(true)
             StartEncounter()
             EnterP3()
-            local p3Start = Detector.GetPhaseStartTime()
+            local p3Start = Internals.GetPhases():GetPhaseStartTime()
             local deadline = p3Start + P3_THIRD_CAST + CAST_DEADLINE
             AdvanceTo(deadline - REMINDER_LEAD)
             assert.equals(ns.L.COILED_ALTAR_SOAK_CALLOUT, CalloutManager.GetDisplayed())
@@ -188,7 +187,7 @@ describe("CoiledAltar soak", function()
             Module:SetSoakP3SecondReminderEnabled(true)
             StartEncounter()
             EnterP3()
-            AdvanceTo(Detector.GetPhaseStartTime() + P3_FIRST_CAST + CAST_DEADLINE)
+            AdvanceTo(Internals.GetPhases():GetPhaseStartTime() + P3_FIRST_CAST + CAST_DEADLINE)
             assert.is_nil(CalloutManager.GetDisplayed())
         end)
     end)

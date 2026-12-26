@@ -9,9 +9,6 @@ local L = ns.L
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 
 local CALLOUT_SOURCE = "CoiledAltarOrbCarry"
-local PHASE_P1 = "P1"
-local PHASE_I2 = "I2"
-local PHASE_P3 = "P3"
 
 local P1_ODD_DURATION = 20
 local P1_EVEN_DURATION = 17
@@ -163,7 +160,7 @@ local function TryScheduleP1(phaseCtx, duration)
     if not parity then
         return
     end
-    ScheduleReminder(phaseCtx, parity, duration, PHASE_P1 .. "-" .. parity, Timer.GetTime())
+    ScheduleReminder(phaseCtx, parity, duration, "p1-" .. parity, Timer.GetTime())
 end
 
 ---@param phaseCtx EncounterPhase
@@ -179,7 +176,7 @@ local function TryScheduleP3(phaseCtx, duration, receivedAt)
         return
     end
     p3Used[anchorIndex] = true
-    ScheduleReminder(phaseCtx, "p3", duration, PHASE_P3 .. "-" .. tostring(anchorIndex), receivedAt)
+    ScheduleReminder(phaseCtx, "p3", duration, "p3-" .. tostring(anchorIndex), receivedAt)
 end
 
 ---@param phaseCtx EncounterPhase
@@ -209,15 +206,15 @@ local function OnTimelineEventAdded(eventInfo, phases)
     if not current then
         return
     end
-    if current.phase == PHASE_P1 then
+    if current.phase == "p1" then
         TryScheduleP1(current, duration)
         return
     end
-    if current.phase == PHASE_P3 then
+    if current.phase == "p3" then
         TryScheduleP3(current, duration, Timer.GetTime())
         return
     end
-    if current.phase == PHASE_I2 and Internals.IsOrbCarryP3Duration(duration) then
+    if current.phase == "i2" and Internals.IsOrbCarryP3Duration(duration) then
         pendingI2[#pendingI2 + 1] = {
             duration = duration,
             receivedAt = Timer.GetTime(),
@@ -230,10 +227,10 @@ end
 ---@param phases PhaseMachine
 function Internals.StartOrbCarry(pull, phases)
     ResetPullState()
-    phases:OnEnter(PHASE_P1, function(phaseCtx)
+    phases:OnEnter("p1", function(phaseCtx)
         callouts:Bind(phaseCtx.scope)
     end, { immediate = true })
-    phases:OnEnter(PHASE_P3, function(phaseCtx)
+    phases:OnEnter("p3", function(phaseCtx)
         callouts:Bind(phaseCtx.scope)
         FlushPendingI2(phaseCtx)
     end)

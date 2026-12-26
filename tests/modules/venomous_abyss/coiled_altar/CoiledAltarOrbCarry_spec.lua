@@ -1,7 +1,7 @@
 local Loader = require("helpers.loader")
 
 describe("CoiledAltar orb carry", function()
-    local ns, Module, Internals, Detector, Encounter, EncounterTimeline, Spell, Timer, CalloutManager
+    local ns, Module, Internals, Encounter, EncounterTimeline, Spell, Timer, CalloutManager
 
     local function StartEncounter()
         Encounter.FireStart(Module.ENCOUNTER_ID, "The Coiled Altar", 16, 20)
@@ -56,7 +56,6 @@ describe("CoiledAltar orb carry", function()
         ns.Modules.Start(ns.Database.Load(nil))
         Module = ns.Modules.Get("CoiledAltar")
         Internals = ns.Modules.Internals("CoiledAltar")
-        Detector = Internals.PhaseDetector
         Encounter = ns.Api.Encounter
         EncounterTimeline = ns.Api.EncounterTimeline
         Spell = ns.Api.Spell
@@ -158,7 +157,7 @@ describe("CoiledAltar orb carry", function()
             StartEncounter()
             FireEncounterAdded(1, { duration = 20 })
             EnterP2()
-            assert.equals("P2", Detector.GetPhase())
+            assert.equals("p2", Internals.GetPhases():GetPhase())
             Timer.Advance(20)
             assert.is_nil(CalloutManager.GetDisplayed())
         end)
@@ -195,7 +194,7 @@ describe("CoiledAltar orb carry", function()
             StartEncounter()
             EnterI2()
             FireP3Batch()
-            assert.equals("P3", Detector.GetPhase())
+            assert.equals("p3", Internals.GetPhases():GetPhase())
             local receivedAt = Timer.GetTime()
             FireEncounterAdded(20, { duration = 32.222 })
             Timer.Advance(19.722)
@@ -241,10 +240,10 @@ describe("CoiledAltar orb carry", function()
             Module:SetOrbCarryP3ReminderEnabled(true)
             StartEncounter()
             EnterI2()
-            assert.equals("I2", Detector.GetPhase())
+            assert.equals("i2", Internals.GetPhases():GetPhase())
             local receivedAt = Timer.GetTime()
             FireP3Batch({ duration = 32.222 })
-            assert.equals("P3", Detector.GetPhase())
+            assert.equals("p3", Internals.GetPhases():GetPhase())
             Timer.Advance(19.722)
             assert.equals(ns.L.COILED_ALTAR_ORB_CARRY_CALLOUT, CalloutManager.GetDisplayed())
             assert.equals(DeadlineFor(32.222, receivedAt), CalloutManager.GetExpiresAt())

@@ -7,8 +7,6 @@ local L = ns.L
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 
 local CALLOUT_SOURCE = "CoiledAltarSoak"
-local PHASE_P1 = "P1"
-local PHASE_P3 = "P3"
 
 local CAST_DEADLINE = 3.5
 local REMINDER_LEAD = 10
@@ -21,11 +19,11 @@ local REMINDER_LEAD = 10
 
 ---@type table<string, CoiledAltarSoakOccurrence[]>
 local PHASE_CASTS = {
-    [PHASE_P1] = {
+    p1 = {
         { kind = "p1First", castAt = 43.0 },
         { kind = "p1Second", castAt = 128.0 },
     },
-    [PHASE_P3] = {
+    p3 = {
         { kind = "p3First", castAt = 16.64 },
         { kind = "p3Second", castAt = 81.1 },
         { kind = "p3Third", castAt = 181.1 },
@@ -101,7 +99,7 @@ end
 ---@param phases PhaseMachine
 function Internals.StartSoak(pull, phases)
     callouts:Clear()
-    phases:OnEnter(PHASE_P1, SchedulePhase, { immediate = true })
-    phases:OnEnter(PHASE_P3, SchedulePhase)
+    phases:OnEnter("p1", SchedulePhase, { immediate = true })
+    phases:OnEnter("p3", SchedulePhase)
     callouts:Bind(pull.scope)
 end

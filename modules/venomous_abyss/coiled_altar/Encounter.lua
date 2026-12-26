@@ -2,6 +2,7 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("CoiledAltar")
 local BossEncounter = ns.BossEncounter
 local EncounterCatalog = ns.EncounterCatalog
+local EncounterPhases = ns.EncounterPhases
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
 
@@ -12,6 +13,14 @@ local ENCOUNTER_ID = BOSS.encounterID
 CoiledAltar.ENCOUNTER_ID = ENCOUNTER_ID
 
 Internals.Encounter = BossEncounter.New(BOSS)
+
+---@type PhaseMachine|nil
+local activePhases = nil
+
+---@return PhaseMachine|nil
+function Internals.GetPhases()
+    return activePhases
+end
 
 ---Refreshes interrupt presentation: Callout, nameplate indicators, then encounter HUD consumers.
 function Internals.NotifyEncounterState()
@@ -26,7 +35,13 @@ end
 function CoiledAltar:ListenForEncounter()
     Internals.Encounter:Enable({
         onPullStart = function(pull)
-            local phases = Internals.PhaseDetector.Start(pull)
+            local phases = EncounterPhases.Start(pull)
+            activePhases = phases
+            pull.scope:Add(function()
+                if activePhases == phases then
+                    activePhases = nil
+                end
+            end)
             Internals.StartGhostChase(pull, phases)
             Internals.StartOrbCarry(pull, phases)
             Internals.StartSoak(pull, phases)

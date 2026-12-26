@@ -3,7 +3,7 @@ local Loader = require("helpers.loader")
 local VIGNETTE_UI_PATH = "modules/venomous_abyss/coiled_altar/ui/GhostChaseVignette.lua"
 
 describe("CoiledAltar ghost chase", function()
-    local ns, Module, Internals, Detector, Encounter, EncounterTimeline, Spell, Timer, Instance, Combat, Client, GameEvents
+    local ns, Module, Internals, Encounter, EncounterTimeline, Spell, Timer, Instance, Combat, Client, GameEvents
     local savedGlobals
     local phaseHosts
     local containers
@@ -303,7 +303,6 @@ describe("CoiledAltar ghost chase", function()
         ns.Modules.Start(ns.Database.Load(nil))
         Module = ns.Modules.Get("CoiledAltar")
         Internals = ns.Modules.Internals("CoiledAltar")
-        Detector = Internals.PhaseDetector
         Encounter = ns.Api.Encounter
         EncounterTimeline = ns.Api.EncounterTimeline
         Spell = ns.Api.Spell
@@ -388,15 +387,15 @@ describe("CoiledAltar ghost chase", function()
         assert.is_false(host:IsShown())
 
         StartEncounter()
-        assert.equals("P1", Detector.GetPhase())
+        assert.equals("p1", Internals.GetPhases():GetPhase())
         assert.is_false(host:IsShown())
 
         EnterP2()
-        assert.equals("P2", Detector.GetPhase())
+        assert.equals("p2", Internals.GetPhases():GetPhase())
         assert.is_true(host:IsShown())
 
         EnterI2()
-        assert.equals("I2", Detector.GetPhase())
+        assert.equals("i2", Internals.GetPhases():GetPhase())
         assert.is_false(host:IsShown())
 
         FireEncounterAdded(11)
@@ -406,7 +405,7 @@ describe("CoiledAltar ghost chase", function()
         FireEncounterAdded(13)
         Timer.Advance(0.003)
         FireEncounterAdded(14)
-        assert.equals("P3", Detector.GetPhase())
+        assert.equals("p3", Internals.GetPhases():GetPhase())
         assert.is_true(host:IsShown())
 
         EndEncounter()

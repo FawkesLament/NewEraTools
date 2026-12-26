@@ -48,7 +48,6 @@
     <Script file="coiled_altar\InterruptRotation.lua"/>
     <Script file="coiled_altar\InterruptCallout.lua"/>
     <Script file="coiled_altar\NameplateIndicators.lua"/>
-    <Script file="coiled_altar\Phase.lua"/>
     <Script file="coiled_altar\GhostChase.lua"/>
     <Script file="coiled_altar\OrbCarry.lua"/>
     <Script file="coiled_altar\Soak.lua"/>

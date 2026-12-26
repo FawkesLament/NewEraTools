@@ -6,6 +6,7 @@ Boss modules are built from three small, composable services. For exact signatur
 | --- | --- |
 | `services/BossEncounter.lua` | Boss metadata, room detection, live pull lifecycle, and synthetic test pulls. |
 | `services/PhaseMachine.lua` | Optional pull-scoped phase state machine. |
+| `services/EncounterPhases.lua` | Shared registry of canonical lowercase phase IDs and per-encounter phase transition rules (`services/phases/`). |
 | `services/CalloutManager.lua` (`NewChannel`) | Source-scoped HUD callout channel with selective dismiss and cleanup. |
 
 ## The Core Idea
@@ -32,8 +33,8 @@ Keep a single `BossEncounter` handle in `Internals.Encounter` (never on `ns` or 
 - **Room lifecycle** (`IsInRoom`, `OnRoomChanged` / `OnRoomEnter` / `OnRoomLeave`) is separate from pull lifecycle and handles out-of-combat prep: prewarming `LazyEncounterUI`, showing floating tactical windows, or mounting `AuraContainer` slots.
 - **Pull lifecycle** (`onPullStart`, `onPullEnd`, `onEncounterEnd`) runs mechanic logic against `pull.scope`. Use `onEncounterEnd` only for actions that must outlive the pull (e.g. post-wipe auto-release).
 
-### 2. Opt into `PhaseMachine` only for phased fights
-Inside `onPullStart(pull)`, create `PhaseMachine.New(pull, initialPhase)`. Boss-specific code only decides *when* to call `phases:Enter(nextPhase)`. Mechanics subscribe with `phases:OnEnter(phaseId, ...)` and attach their timers/callouts to `phase.scope`, so phase transitions clean up the previous phase automatically.
+### 2. Opt into `EncounterPhases` / `PhaseMachine` for phased fights
+Define encounter phase transition rules in `services/phases/<Boss>.lua` via `ns.EncounterPhases.Register(...)` using canonical lowercase phase IDs (`"p1"`, `"p2"`, `"i2"`, `"p3"`, etc.) and closure-owned detector state inside `attach(pull, machine)`. Inside `onPullStart(pull)`, call `ns.EncounterPhases.Start(pull)` to obtain the pull-scoped `PhaseMachine` (encounters without registered rules default to a single `"p1"` phase). Mechanics subscribe with `phases:OnEnter(phaseId, ...)` and attach their timers/callouts to `phase.scope`, so phase transitions clean up the previous phase automatically.
 
 ### 3. Route boss HUD callouts through a `CalloutChannel`
 Create one channel per logical callout source via `CalloutManager.NewChannel(source)` and bind it to the owning scope (`channel:Bind(scope)`).
