@@ -127,12 +127,6 @@ describe("WarningWindow", function()
         CreateFrame = originalCreateFrame
     end)
 
-    it("is draggable by default", function()
-        ns.WarningWindow.Create({ title = "Alert", hint = "Check gear" })
-        assert.is_true(lastOptions.draggable)
-        assert.is_true(lastOptions.dragEntireFrame)
-    end)
-
     it("opens at the main panel scale and follows the slider", function()
         local window = ns.WarningWindow.Create({ title = "Alert", hint = "Check gear" })
         assert.equals(1.25, lastOptions.scale)

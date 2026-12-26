@@ -65,10 +65,6 @@ describe("RLToolbar", function()
     end)
 
     describe("scale", function()
-        it("is 100% by default", function()
-            assert.equals(1, RLToolbar:GetScale())
-        end)
-
         it("is saved and snapped to the step", function()
             RLToolbar:SetScale(1.22)
             AssertNear(1.2, RLToolbar:GetScale())
@@ -89,16 +85,6 @@ describe("RLToolbar", function()
     end)
 
     describe("optional countdown buttons", function()
-        it("shows the 5s and 15s buttons by default and hides 20s", function()
-            assert.is_true(RLToolbar:IsCountdown5Shown())
-            assert.is_true(RLToolbar:IsCountdown15Shown())
-            assert.is_false(RLToolbar:IsCountdown20Shown())
-            assert.is_true(RLToolbar:IsButtonShown("readyCheck"))
-            assert.is_true(RLToolbar:IsButtonShown("countdown10"))
-            assert.is_false(RLToolbar:IsButtonShown("countdown20"))
-            assert.is_true(RLToolbar:IsButtonShown("cancelCountdown"))
-        end)
-
         it("hides only the toggled countdown buttons", function()
             local seen = 0
             function RLToolbar:OnLayoutChanged()

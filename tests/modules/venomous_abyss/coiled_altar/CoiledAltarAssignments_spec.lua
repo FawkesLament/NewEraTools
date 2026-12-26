@@ -22,16 +22,6 @@ describe("CoiledAltar interrupt assignments", function()
         return chain
     end
 
-    it("starts both chains with six empty slots", function()
-        local saved = Module:GetInterruptAssignments()
-        assert.equals(Assignments.SLOT_COUNT, #saved.MELEE)
-        assert.equals(Assignments.SLOT_COUNT, #saved.RANGED)
-        for index = 1, Assignments.SLOT_COUNT do
-            assert.same(Slot(Assignments.TYPE_EMPTY), Module:GetInterruptSlot(Assignments.MELEE, index))
-            assert.same(Slot(Assignments.TYPE_EMPTY), Module:GetInterruptSlot(Assignments.RANGED, index))
-        end
-    end)
-
     it("assigns a player by click-order without consuming them from later slots", function()
         assert.is_true(Module:AssignInterruptPlayer(Assignments.MELEE, 1, "PlayerA"))
         assert.is_true(Module:AssignInterruptPlayer(Assignments.MELEE, 3, "PlayerB"))

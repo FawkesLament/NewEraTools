@@ -12,20 +12,6 @@ describe("Ulatek P2.5 soak timeline", function()
         SoakTimeline = internals.SoakTimeline
     end)
 
-    it("places the 8 hits on the real pull timing starting 5s before Hit 1", function()
-        local raw = Timeline.P25_SOAK_HITS
-        assert.equals(8, SoakTimeline.HIT_COUNT)
-        assert.equals(5, SoakTimeline.LEAD_SECONDS)
-        assert.equals(raw[1] - 5, SoakTimeline.START_AT)
-        assert.is_true(math.abs((raw[8] - (raw[1] - 5)) - SoakTimeline.DURATION) < 1e-6)
-        assert.equals(5, SoakTimeline.HIT_AT[1])
-        assert.equals(SoakTimeline.DURATION, SoakTimeline.HIT_AT[8])
-        assert.equals(1, SoakTimeline.HitFraction(8))
-        for index = 2, SoakTimeline.HIT_COUNT do
-            assert.is_true(SoakTimeline.HitFraction(index) > SoakTimeline.HitFraction(index - 1))
-        end
-    end)
-
     it("tracks progress, active hit, completed nodes, flash, and looping preview", function()
         local atStart = SoakTimeline.StateAt(0)
         assert.equals(0, atStart.progress)

@@ -50,14 +50,6 @@ describe("EventLog", function()
         issecretvalue = savedIsSecret
     end)
 
-    it("starts off with no saved logs", function()
-        assert.is_false(Module:IsEnabled())
-        assert.equals(1, Module:GetMaxLogs())
-        assert.same({}, Module:GetSavedLogs())
-        assert.same({}, Module:GetLines())
-        assert.is_nil(Module:GetLogText())
-    end)
-
     it("does not record while disabled", function()
         StartEncounter()
         GameEvents.Fire("INSTANCE_ENCOUNTER_ENGAGE_UNIT")

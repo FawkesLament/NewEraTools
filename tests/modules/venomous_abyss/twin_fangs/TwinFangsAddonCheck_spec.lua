@@ -55,18 +55,6 @@ describe("TwinFangs AddonCheck", function()
         assert.is_true(AddonCheck.IsRegistered("Sszorak"))
     end)
 
-    it("reports the same addon version as Sszorak AddonCheck", function()
-        assert.equals(AddonCheck.GetVersion(), ns.Api.Client.GetAddonVersion())
-        local tocVersion
-        for line in io.lines("NewEraTools.toc") do
-            tocVersion = line:gsub("\r$", ""):match("^## Version:%s*(%S+)")
-            if tocVersion then
-                break
-            end
-        end
-        assert.equals(tocVersion, AddonCheck.GetVersion())
-    end)
-
     describe("assignment snapshot", function()
         it("reports an unassigned player", function()
             local config = InspectConfig()

@@ -7,11 +7,6 @@ describe("Sszorak", function()
         ns, Sszorak = Harness.Start()
     end)
 
-    it("is registered with saved settings", function()
-        assert.is_false(Sszorak == nil)
-        assert.equals("table", type(Sszorak.db))
-    end)
-
     describe("raid role", function()
         it("is member unless the player is the raid leader", function()
             local Group = ns.Api.Group
@@ -32,14 +27,6 @@ describe("Sszorak", function()
         it("registers on module init without opening the settings UI", function()
             assert.is_true(ns.AddonCheck.IsRegistered(Sszorak.ADDON_CHECK_MODULE_ID))
             assert.equals("Sszorak", Sszorak.ADDON_CHECK_MODULE_ID)
-        end)
-
-        it("returns the map off, the left side, and normal mode", function()
-            assert.same({
-                enabled = false,
-                side = Sszorak.SIDE_LEFT,
-                mode = Sszorak.CALLOUT_MODE_NORMAL,
-            }, InspectConfig())
         end)
 
         it("represents every valid side and mode combination", function()

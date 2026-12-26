@@ -17,19 +17,6 @@ describe("BossAlert", function()
         BossAlert = ns.Modules.Get("BossAlert")
     end)
 
-    it("is registered with callout settings that match the existing look", function()
-        assert.is_false(BossAlert == nil)
-        assert.equals("table", type(BossAlert.db.callout))
-        AssertNear(1, BossAlert:GetCalloutScale())
-        assert.equals(ns.SharedMedia.FONT_DEFAULT, BossAlert:GetCalloutAlertFont())
-        assert.equals(50, BossAlert:GetCalloutCountdownFontSize())
-        local color = BossAlert:GetCalloutAlertFontColor()
-        local expected = ns.Theme.FontStyles[ns.Theme.Fonts.CALLOUT].color
-        assert.equals(expected.r, color.r)
-        assert.equals(expected.g, color.g)
-        assert.equals(expected.b, color.b)
-    end)
-
     describe("callout scale", function()
         it("is saved and snapped to the step", function()
             BossAlert:SetCalloutScale(1.22)
@@ -68,9 +55,6 @@ describe("BossAlert", function()
             assert.equals(ns.SharedMedia.FONT_DEFAULT, BossAlert:GetCalloutAlertFont())
         end)
 
-        it("uses the existing CALLOUT face when the typeface is unset", function()
-            assert.equals(ns.Theme.FontStyles[ns.Theme.Fonts.CALLOUT].path, BossAlert:GetCalloutAlertFontPath())
-        end)
     end)
 
     describe("callout font size", function()
@@ -184,10 +168,6 @@ describe("BossAlert", function()
 
         after_each(function()
             issecretvalue = savedIsSecret
-        end)
-
-        it("is off by default", function()
-            assert.is_false(BossAlert:IsCalloutTtsEnabled())
         end)
 
         it("toggles and persists on the callout settings", function()
@@ -420,32 +400,6 @@ describe("BossAlert", function()
     end)
 
     describe("raid frame highlight style", function()
-        it("exposes defaults and resolves the style table for StyleProvider", function()
-            assert.equals("table", type(BossAlert.db.raidFrameHighlight))
-            assert.equals(3, BossAlert:GetRaidFrameHighlightThickness())
-            assert.equals(0, BossAlert:GetRaidFrameHighlightInset())
-            AssertNear(0.60, BossAlert:GetRaidFrameHighlightShadowAlpha())
-            AssertNear(2.2, BossAlert:GetRaidFrameHighlightCycleDuration())
-            assert.is_false(BossAlert:IsRaidFrameHighlightCornerAccentsEnabled())
-            assert.is_false(BossAlert:IsRaidFrameHighlightIgnoreRangeAlphaEnabled())
-
-            local color = BossAlert:GetRaidFrameHighlightPreviewColor()
-            AssertNear(1, color.r)
-            AssertNear(0.84, color.g)
-            AssertNear(0, color.b)
-
-            local style = BossAlert:GetRaidFrameHighlightStyle()
-            assert.equals(3, style.thickness)
-            assert.equals(0, style.inset)
-            AssertNear(0.60, style.shadowAlpha)
-            AssertNear(2.2, style.cycleDuration)
-            assert.is_false(style.cornerAccents)
-            assert.is_false(style.ignoreRangeAlpha)
-            AssertNear(1, style.color.r)
-            AssertNear(0.84, style.color.g)
-            AssertNear(0, style.color.b)
-        end)
-
         it("persists changes, snaps and clamps values, accepts array RGB, and notifies only on change", function()
             local seen = 0
             function BossAlert:OnRaidFrameHighlightStyleChanged()

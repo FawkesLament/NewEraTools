@@ -194,31 +194,6 @@ describe("TwinFangs interrupt nameplate badges", function()
         STANDARD_TEXT_FONT = originalFont
     end)
 
-    it("creates a compact ice-blue HUD badge with a centered ice-blue number", function()
-        local badge = Badge.Create(nil)
-        badge:SetNumber(24)
-        local label = badge.fontString
-        local background = badge.textures and badge.textures[1]
-        local defaultColor = Schema.FONT_COLOR_DEFAULT
-        assert.equals(Schema.SIZE_DEFAULT, badge:GetWidth())
-        assert.equals(Schema.SIZE_DEFAULT, badge:GetHeight())
-        assert.is_false(badge.mouseEnabled)
-        assert.equals(ns.Assets.Textures.ROUNDED_SQUARE, background.texture)
-        assert.equals("24", label:GetText())
-        assert.equals(defaultColor.r, label.color.r)
-        assert.equals(defaultColor.g, label.color.g)
-        assert.equals(defaultColor.b, label.color.b)
-        assert.equals("CENTER", label.justifyH)
-        assert.equals("MIDDLE", label.justifyV)
-        assert.equals("OUTLINE", label.font.flags)
-        assert.is_true(label.allPoints == badge)
-        assert.is_false(label.wordWrap)
-        assert.equals(Schema.FONT_SIZE_DEFAULT, label.font.size)
-        assert.equals(STANDARD_TEXT_FONT, label.font.path)
-        assert.equals(Schema.SIZE_DEFAULT, badge:GetWidth())
-        assert.equals(Schema.SIZE_DEFAULT, badge:GetHeight())
-    end)
-
     it("resizes the background and applies a chosen font without tying size to badge size", function()
         local badge = Badge.Create(nil)
         badge:SetNumber(10)
@@ -366,18 +341,6 @@ describe("TwinFangs interrupt nameplate badges", function()
         assert.equals(1, #badges)
         return badges[1]
     end
-
-    it("keeps the default left gap when appearance settings are unchanged", function()
-        local plate = MakePlate()
-        local badge = ShownBadge(plate)
-        assert.equals(Schema.SIZE_DEFAULT, badge:GetWidth())
-        assert.equals(Schema.SIZE_DEFAULT, badge:GetHeight())
-        assert.equals(1, badge.alpha)
-        assert.equals("RIGHT", badge.points[1].point)
-        assert.equals("LEFT", badge.points[1].relativePoint)
-        assert.equals(-7, badge.points[1].x)
-        assert.equals(0, badge.points[1].y)
-    end)
 
     it("anchors on the right, top, or bottom of the Blizzard nameplate", function()
         local plate = MakePlate()

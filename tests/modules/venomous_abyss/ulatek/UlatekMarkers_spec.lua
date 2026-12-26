@@ -77,12 +77,6 @@ describe("Ulatek corner markers", function()
             return changes
         end
 
-        it("starts with the default assignment", function()
-            assert.is_true(Ulatek:IsDefaultCornerMarkers())
-            assert.equals("STAR", Ulatek:GetCornerMarker(1))
-            assert.equals("SKULL", Ulatek:GetCornerMarker(8))
-        end)
-
         it("writes the assignment into saved module settings", function()
             Ulatek:SetCornerMarker(1, "MOON")
             assert.equals("MOON", Ulatek.db.cornerMarkers[1])

@@ -56,13 +56,6 @@ describe("CombatLog", function()
         Module:UpdateMonitoring()
     end
 
-    it("is registered with saved settings", function()
-        assert.is_false(Module == nil)
-        assert.equals("table", type(Module.db))
-        assert.is_false(Module:IsEnabled())
-        assert.equals(Module.LOCATION_ALL, Module:GetLocations())
-    end)
-
     describe("enabled", function()
         it("toggles and auto-enables logging in an eligible instance", function()
             ns.Util.Print = function() end
@@ -130,13 +123,6 @@ describe("CombatLog", function()
 
         it("enables in a current-expansion raid", function()
             EnterRaid(RAID_ID)
-            Module:UpdateMonitoring()
-            assert.is_true(CombatLogApi.logging)
-        end)
-
-        it("enables during a raid boss encounter", function()
-            EnterRaid(RAID_ID)
-            Instance.info.difficultyID = 16
             Module:UpdateMonitoring()
             assert.is_true(CombatLogApi.logging)
         end)

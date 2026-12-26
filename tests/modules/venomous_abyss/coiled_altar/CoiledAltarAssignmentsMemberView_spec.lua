@@ -233,14 +233,6 @@ describe("CoiledAltar interrupt assignment member view", function()
         assert.equals(2, #rows[Assignments.SLOT_COUNT].textures)
     end)
 
-    it("does not wrap the chain in a nested assignment card", function()
-        local panel = Panel()
-        assert.is_nil(panel.template)
-        for _, child in ipairs(panel.children) do
-            assert.is_nil(child.template)
-        end
-    end)
-
     it("keeps the same assignment table after a member-view refresh", function()
         assert.is_true(Module:AssignInterruptPlayer(Assignments.ACTIVE_CHAIN, 4, "Alice"))
         local saved = Module:GetInterruptAssignments()

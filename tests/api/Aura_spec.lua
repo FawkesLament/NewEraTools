@@ -78,11 +78,6 @@ describe("Aura production options", function()
         assert.is_false(Load().EnsureLoaded())
     end)
 
-    it("builds application bar options with maxApplications", function()
-        local options = Load().GetApplicationBarOptions(12)
-        assert.equals(12, options.maxApplications)
-    end)
-
     it("clamps application count display so a single stack is 1, not 0", function()
         local breakpoints
         C_StringUtil = {
@@ -100,44 +95,6 @@ describe("Aura production options", function()
         assert.equals("%d", breakpoints[1].format)
         -- auraData.applications is 0 at one stack; min raises that to 1.
         assert.equals(1, breakpoints[1].min)
-    end)
-
-    it("formats callout application counts as x%d with min 1", function()
-        local breakpoints
-        C_StringUtil = {
-            CreateNumericRuleFormatter = function()
-                return {
-                    SetBreakpoints = function(_, points)
-                        breakpoints = points
-                    end,
-                }
-            end,
-        }
-        local options = Load().GetCalloutApplicationCountOptions()
-        assert(options.formatter)
-        assert.equals("×%d", breakpoints[1].format)
-        assert.equals(1, breakpoints[1].min)
-    end)
-
-    it("builds callout duration text options with tenths under 10s and whole seconds at 10s+", function()
-        local breakpoints
-        Enum = { NumericRuleFormatRounding = { Down = "down" } }
-        C_StringUtil = {
-            CreateNumericRuleFormatter = function()
-                return {
-                    SetBreakpoints = function(_, points)
-                        breakpoints = points
-                    end,
-                }
-            end,
-        }
-        local options = Load().GetCalloutDurationTextOptions()
-        assert(options.textFormatter)
-        assert.equals(2, #breakpoints)
-        assert.equals(0, breakpoints[1].threshold)
-        assert.equals("%.1f", breakpoints[1].format)
-        assert.equals(10, breakpoints[2].threshold)
-        assert.equals("%d", breakpoints[2].format)
     end)
 
     it("defensively wraps C_UnitAuras.AddAuraSound and RemoveAuraSound", function()

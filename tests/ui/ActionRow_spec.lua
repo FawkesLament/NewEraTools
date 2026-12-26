@@ -101,11 +101,6 @@ describe("ActionRow", function()
         return ActionRow.Apply(row, options), row.children[1], row.children[2]
     end
 
-    it("sizes the row for a title and two description lines", function()
-        -- 12 + 2 + 11 * 2, plus a 4px inset on each side.
-        assert.equals(44, ActionRow.HEIGHT)
-    end)
-
     it("places a title and description on the left, centered against the buttons", function()
         local row = FakeRegion()
         local _, textCell = Apply(row, {

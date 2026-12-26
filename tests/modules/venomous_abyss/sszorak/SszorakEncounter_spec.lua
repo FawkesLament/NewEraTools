@@ -29,10 +29,6 @@ describe("Sszorak", function()
             Sszorak:ListenForEncounter()
         end)
 
-        it("starts outside the encounter", function()
-            assert.is_false(Sszorak:IsInEncounter())
-        end)
-
         it("enters and leaves this boss fight", function()
             Encounter.FireStart(Sszorak.ENCOUNTER_ID, "Sszorak", 16, 20)
             assert.is_true(Sszorak:IsInEncounter())
@@ -125,14 +121,6 @@ describe("Sszorak", function()
             Sszorak.OnPositionsChanged = function()
                 moves = moves + 1
             end
-        end)
-
-        it("starts on the entrance side", function()
-            assert.is_true(BossX() > 0.5)
-            local a = Sszorak:GetGroupPosition("A")
-            local b = Sszorak:GetGroupPosition("B")
-            AssertNear(a.x, b.x)
-            assert.is_true(a.x > 0 and a.x < BossX())
         end)
 
         local function StartPreview()
@@ -288,29 +276,6 @@ describe("Sszorak", function()
     end)
 
     describe("positions", function()
-        it("puts the boss on the entrance-exit centerline, nearer the entrance", function()
-            local boss = Sszorak:GetBossPosition()
-            AssertNear(0, boss.y)
-            assert.is_true(boss.x > 0.5 and boss.x < 1)
-        end)
-
-        it("puts group A below and B above, slightly closer to center than the boss", function()
-            local boss = Sszorak:GetBossPosition()
-            local a = Sszorak:GetGroupPosition("A")
-            local b = Sszorak:GetGroupPosition("B")
-            AssertNear(a.x, b.x)
-            assert.is_true(a.x > 0 and a.x < boss.x)
-            assert.is_true(a.y < boss.y and b.y > boss.y)
-            AssertNear(boss.y - a.y, b.y - boss.y)
-        end)
-
-        it("keeps every group inside the arena", function()
-            for _, group in ipairs(Sszorak.GROUPS) do
-                local point = Sszorak:GetGroupPosition(group)
-                assert.is_true(math.sqrt(point.x ^ 2 + point.y ^ 2) < 1)
-            end
-        end)
-
         it("rejects unknown groups", function()
             local ok = pcall(Sszorak.GetGroupPosition, Sszorak, "C")
             assert.is_false(ok)

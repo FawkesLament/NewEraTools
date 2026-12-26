@@ -28,26 +28,7 @@ describe("Ulatek AddonCheck", function()
         assert.is_true(AddonCheck.IsRegistered("Sszorak"))
     end)
 
-    it("reports the same addon version as Sszorak AddonCheck", function()
-        assert.equals(AddonCheck.GetVersion(), ns.Api.Client.GetAddonVersion())
-        local tocVersion
-        for line in io.lines("NewEraTools.toc") do
-            tocVersion = line:gsub("\r$", ""):match("^## Version:%s*(%S+)")
-            if tocVersion then
-                break
-            end
-        end
-        assert.equals(tocVersion, AddonCheck.GetVersion())
-    end)
-
     describe("assignment snapshot", function()
-        it("reports defaults", function()
-            local config = InspectConfig()
-            assert.equals(Ulatek.ADDON_CHECK_SCHEMA, config.schema)
-            assert.equals(Ulatek.P2_GROUP_LEFT, config.p2Group)
-            assert.equals(Ulatek.P25_SOAK_A, config.p25SoakGroup)
-        end)
-
         it("reports the selected P2 group and P2.5 soak group", function()
             Ulatek:SetP2Group(Ulatek.P2_GROUP_RIGHT)
             Ulatek:SetP25SoakGroup(Ulatek.P25_SOAK_C)

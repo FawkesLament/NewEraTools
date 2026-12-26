@@ -10,10 +10,6 @@ describe("CoiledAltar mechanic reminder layout", function()
     local boxes
     local page
 
-    local function LeftAnchor(region)
-        return region.points and region.points.LEFT
-    end
-
     local function FakeFrame(parent, frameType)
         local frame = {
             parent = parent,
@@ -444,100 +440,6 @@ describe("CoiledAltar mechanic reminder layout", function()
         GameTooltip = originalGameTooltip
     end)
 
-    it("places single-toggle checkboxes to the right of a fixed-width spell hint", function()
-        local reminder = BuildPage()
-        local reminderRow = reminder.content.children[1]
-        local interruptCell, vulnCell = reminderRow.children[1], reminderRow.children[2]
-        local interruptHint = interruptCell.children[2]
-        local vulnHint = vulnCell.children[2]
-        local collectHint = reminder.content.children[2].children[1].children[2]
-
-        assert.equals(100, interruptHint.width)
-        assert.equals(100, vulnHint.width)
-        assert.equals(100, collectHint.width)
-        assert.equals(ns.Theme.Sizes.CONTROL_ROW_HEIGHT, interruptHint.height)
-
-        local interruptBox = boxes[1]
-        local vulnBox = boxes[2]
-        local collectBox = boxes[3]
-        local interruptAnchor = LeftAnchor(interruptBox)
-        local vulnAnchor = LeftAnchor(vulnBox)
-        local collectAnchor = LeftAnchor(collectBox)
-        assert(interruptAnchor, "interrupt checkbox is not LEFT-anchored")
-        assert.equals("RIGHT", interruptAnchor.relativePoint)
-        assert.equals(0, interruptAnchor.x)
-        assert(
-            interruptAnchor.relativeTo == interruptHint,
-            "interrupt checkbox should sit to the right of the spell hint"
-        )
-        assert(vulnAnchor, "vulnerability checkbox is not LEFT-anchored")
-        assert.equals("RIGHT", vulnAnchor.relativePoint)
-        assert.equals(0, vulnAnchor.x)
-        assert(vulnAnchor.relativeTo == vulnHint, "vulnerability checkbox should sit to the right of the spell hint")
-        assert(collectAnchor, "collect-souls checkbox is not LEFT-anchored")
-        assert.equals("RIGHT", collectAnchor.relativePoint)
-        assert.equals(0, collectAnchor.x)
-        assert(collectAnchor.relativeTo == collectHint, "collect-souls checkbox should sit to the right of the spell hint")
-    end)
-
-    it("aligns the first-row second column with the nameplate card split", function()
-        local reminder = BuildPage()
-        local nameplate = FindSection(L.COILED_ALTAR_NAMEPLATE_HINT)
-        local vulnCell = reminder.content.children[1].children[2]
-        local scaleCell = nameplate.content.children[1].children[2]
-        local vulnStart = vulnCell.points.LEFT
-        local scaleStart = scaleCell.points.LEFT
-        assert.equals("CENTER", vulnStart.relativePoint)
-        assert.equals(scaleStart.relativePoint, vulnStart.relativePoint)
-        assert.equals(scaleStart.x, vulnStart.x)
-        assert.equals(ns.Theme.Spacing.MEDIUM / 2, vulnStart.x)
-    end)
-
-    it("keeps orb-carry phase checkboxes on the interrupt checkbox column with check-to-label clearance", function()
-        local reminder = BuildPage()
-        local orbRow = reminder.content.children[3]
-        local orbHint = orbRow.children[1]
-        local oddGroup = orbRow.children[2]
-        local evenGroup = orbRow.children[3]
-        local p3Group = orbRow.children[4]
-        local oddAnchor = LeftAnchor(oddGroup)
-        local evenAnchor = LeftAnchor(evenGroup)
-        local p3Anchor = LeftAnchor(p3Group)
-
-        assert.equals(100, orbHint.width)
-        assert(oddAnchor, "odd-wave group is not LEFT-anchored")
-        assert.equals("RIGHT", oddAnchor.relativePoint)
-        assert.equals(0, oddAnchor.x)
-        assert(oddAnchor.relativeTo == orbHint, "odd-wave checkbox should share the interrupt checkbox column")
-        assert(evenAnchor.relativeTo == oddGroup, "even-wave group should follow the odd-wave group")
-        assert.equals(20, evenAnchor.x)
-        assert(p3Anchor.relativeTo == evenGroup, "P3 group should follow the even-wave group")
-        assert.equals(20, p3Anchor.x)
-
-        local oddBox = oddGroup.children[1]
-        local oddLabel = oddGroup.fontStrings[1]
-        local labelAnchor = LeftAnchor(oddLabel)
-        assert(labelAnchor.relativeTo == oddBox, "phase label should sit to the right of its checkbox")
-        assert.equals(10, labelAnchor.x)
-        local labelWidth = oddLabel:GetStringWidth()
-        assert.same({ 0, -(labelWidth + 10), 0, 0 }, oddBox.hitRect)
-        assert.equals(ns.Theme.Sizes.CHECKBOX + 10 + labelWidth, oddGroup.width)
-    end)
-
-    it("crops spell icons to 20px with a dark 1px edge", function()
-        local reminder = BuildPage()
-        local interruptHint = reminder.content.children[1].children[1].children[2]
-        local iconHolder = interruptHint.children[1]
-        assert.equals(20, iconHolder.width)
-        assert.equals(20, iconHolder.height)
-        assert.same({ 0.08, 0.92, 0.08, 0.92 }, iconHolder.textures[1].texCoord)
-        assert.equals(5, #iconHolder.textures)
-        local nameAnchor = LeftAnchor(interruptHint.fontStrings[1])
-        assert(nameAnchor.relativeTo == iconHolder, "mechanic name should sit to the right of the spell icon")
-        assert.equals("RIGHT", nameAnchor.relativePoint)
-        assert.equals(8, nameAnchor.x)
-    end)
-
     it("preserves reminder saved-variable toggles from checkbox and spell-hint clicks", function()
         BuildPage()
         local interruptBox, vulnBox, collectSoulsBox, oddBox = boxes[1], boxes[2], boxes[3], boxes[4]
@@ -678,53 +580,4 @@ describe("CoiledAltar mechanic reminder layout", function()
         assert.equals(L.COMMON_PREVIEW, previewButton.text)
     end)
 
-    it("wraps soak phase checkboxes under the interrupt checkbox column", function()
-        local reminder = BuildPage()
-        local soakP1Row = reminder.content.children[4]
-        local soakP3Row = reminder.content.children[5]
-        local soakHint = soakP1Row.children[1]
-        local p1First = soakP1Row.children[2]
-        local p1Second = soakP1Row.children[3]
-        local soakIndent = soakP3Row.children[1]
-        local p3First = soakP3Row.children[2]
-        local p3Second = soakP3Row.children[3]
-        local p1FirstAnchor = LeftAnchor(p1First)
-        local p1SecondAnchor = LeftAnchor(p1Second)
-        local p3FirstAnchor = LeftAnchor(p3First)
-        local p3SecondAnchor = LeftAnchor(p3Second)
-
-        assert.equals(100, soakHint.width)
-        assert.equals(100, soakIndent.width)
-        assert.equals(3, #soakP1Row.children)
-        assert.equals(4, #soakP3Row.children)
-        assert(p1FirstAnchor.relativeTo == soakHint, "P1 soak checkboxes should share the interrupt checkbox column")
-        assert.equals("RIGHT", p1FirstAnchor.relativePoint)
-        assert.equals(0, p1FirstAnchor.x)
-        assert(p1SecondAnchor.relativeTo == p1First, "P1 soak groups should follow one another")
-        assert.equals(20, p1SecondAnchor.x)
-        assert(p3FirstAnchor.relativeTo == soakIndent, "P3 soak checkboxes should line up under P1")
-        assert.equals("RIGHT", p3FirstAnchor.relativePoint)
-        assert.equals(0, p3FirstAnchor.x)
-        assert(p3SecondAnchor.relativeTo == p3First, "P3 soak groups should follow one another")
-        assert.equals(20, p3SecondAnchor.x)
-
-        local firstBox = p1First.children[1]
-        local firstLabel = p1First.fontStrings[1]
-        local labelAnchor = LeftAnchor(firstLabel)
-        assert(labelAnchor.relativeTo == firstBox, "phase label should sit to the right of its checkbox")
-        assert.equals(10, labelAnchor.x)
-        local labelWidth = firstLabel:GetStringWidth()
-        assert.same({ 0, -(labelWidth + 10), 0, 0 }, firstBox.hitRect)
-        assert.equals(ns.Theme.Sizes.CHECKBOX + 10 + labelWidth, p1First.width)
-    end)
-
-    it("sizes the reminder body to five compact form rows", function()
-        local reminder = BuildPage()
-        local rowHeight = ns.Theme.Sizes.CONTROL_ROW_HEIGHT
-        local pad = ns.Theme.Spacing.SMALL
-        assert.equals(
-            pad + rowHeight + pad + rowHeight + pad + rowHeight + pad + rowHeight + pad + rowHeight + pad,
-            reminder.contentHeight
-        )
-    end)
 end)

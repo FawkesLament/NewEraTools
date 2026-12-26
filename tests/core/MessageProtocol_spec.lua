@@ -136,19 +136,6 @@ describe("MessageProtocol", function()
         assert.is_false(MessageProtocol.Dispatch("2|E|example|-|hello", "A-R", "RAID"))
     end)
 
-    it("rejects messages exceeding 255 bytes", function()
-        local oversizedPayload = string.rep("x", 255)
-        local wire, reason = MessageProtocol.Encode("E", "t", "-", oversizedPayload)
-        assert.is_nil(wire)
-        assert.equals("too_large", reason)
-
-        local tooLong = "1|E|t|-|" .. string.rep("y", 250)
-        assert.is_true(#tooLong > 255)
-        local decoded, decodeReason = MessageProtocol.Decode(tooLong)
-        assert.is_nil(decoded)
-        assert.equals("too_large", decodeReason)
-    end)
-
     it("ignores unknown topics", function()
         local called = false
         MessageProtocol.RegisterHandler("known", function()

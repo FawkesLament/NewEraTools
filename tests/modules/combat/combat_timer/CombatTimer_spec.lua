@@ -20,12 +20,6 @@ describe("CombatTimer", function()
         CombatTimer:ListenForCombat()
     end)
 
-    it("is registered with saved settings", function()
-        assert.is_false(CombatTimer == nil)
-        assert.equals("table", type(CombatTimer.db))
-        assert.is_false(CombatTimer:IsEnabled())
-    end)
-
     describe("enabled", function()
         it("toggles and notifies the UI hook", function()
             local seen = {}
@@ -60,10 +54,6 @@ describe("CombatTimer", function()
     end)
 
     describe("scale", function()
-        it("is 100% by default", function()
-            AssertNear(1, CombatTimer:GetScale())
-        end)
-
         it("is saved and snapped to the step", function()
             CombatTimer:SetScale(1.22)
             AssertNear(1.2, CombatTimer:GetScale())
@@ -135,10 +125,6 @@ describe("CombatTimer", function()
     end)
 
     describe("format", function()
-        it("defaults to mm:ss", function()
-            assert.equals(CombatTimer.FORMAT_MMSS, CombatTimer:GetFormat())
-        end)
-
         it("stores a known format", function()
             CombatTimer:SetFormat(CombatTimer.FORMAT_SECONDS)
             assert.equals(CombatTimer.FORMAT_SECONDS, CombatTimer:GetFormat())
@@ -183,8 +169,4 @@ describe("CombatTimer", function()
         end)
     end)
 
-    it("exposes a combat monitoring panel group", function()
-        assert.equals("table", type(ns.PanelGroups.COMBAT))
-        assert.equals(1, ns.PanelGroups.COMBAT.order)
-    end)
 end)

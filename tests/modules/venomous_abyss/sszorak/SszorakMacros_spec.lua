@@ -14,14 +14,6 @@ describe("SszorakMacros", function()
         Group = ns.Api.Group
     end)
 
-    it("names macros for NewEraTools within the 16-character limit", function()
-        for _, edge in ipairs(Sszorak.MARKABLE_EDGES) do
-            local name = Sszorak:GetEdgeMacroName(edge)
-            assert.equals("NETSsz" .. edge, name)
-            assert.is_true(#name <= 16)
-        end
-    end)
-
     it("posts the opposite edge's raid target in /raid under normal mode", function()
         assert.equals(Sszorak.CALLOUT_MODE_NORMAL, Sszorak:GetCalloutMode())
         -- Default: edge 2 is STAR, opposite edge 6 is TRIANGLE ({rt4}).

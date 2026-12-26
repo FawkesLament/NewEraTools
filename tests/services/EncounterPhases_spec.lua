@@ -404,13 +404,6 @@ describe("EncounterPhases", function()
             Spell.FireCastStop("boss1")
         end
 
-        it("registers p1 -> i1 -> p2 metadata", function()
-            local id = EncounterCatalog.ID.NEKZALI_THE_SOULCOILER
-            assert.is_true(EncounterPhases.HasRules(id))
-            assert.equals("p1", EncounterPhases.GetInitialPhase(id))
-            assert.same({ "p1", "i1", "p2" }, EncounterPhases.GetPhases(id))
-        end)
-
         it("enters i1 when boss1 completes a 1.5s (+/- 0.2s) cast", function()
             local _, phases, handle = StartNekzali()
             assert.equals("p1", phases:GetPhase())

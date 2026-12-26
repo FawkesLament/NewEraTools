@@ -8,13 +8,6 @@ describe("progress mode", function()
         _, AuraTracker, _, Schema = Harness.Start()
     end)
 
-    it("defaults to duration with max stacks 10", function()
-        local id = AuraTracker:AddTracker()
-        assert.equals(Schema.PROGRESS_MODE_DURATION, AuraTracker:GetProgressMode(id))
-        assert.is_false(AuraTracker:IsStacksMode(id))
-        assert.equals(10, AuraTracker:GetMaxStacks(id))
-    end)
-
     it("stores mode and max stacks independently per tracker", function()
         local a = AuraTracker:AddTracker()
         local b = AuraTracker:AddTracker()

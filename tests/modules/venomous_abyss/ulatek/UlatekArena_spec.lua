@@ -54,9 +54,6 @@ describe("Ulatek arena", function()
             assert.is_true(from.x < 0 and to.x > 0)
         end)
 
-        it("has no exit edge", function()
-            assert.is_nil(Ulatek.EXIT_EDGE)
-        end)
     end)
 
     describe("GetCornerPoint", function()

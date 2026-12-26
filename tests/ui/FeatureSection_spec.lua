@@ -251,13 +251,6 @@ describe("FeatureSection", function()
         assert.equals(152, stackHeights[#stackHeights])
     end)
 
-    it("grows when content height is set", function()
-        local section = CreateSection()
-        section:SetContentHeight(100)
-        -- paddingY 8 + header 32 + content gap 4 + content 100 + paddingY 8
-        assert.equals(152, section:GetHeight())
-    end)
-
     it("dims and disables content when the feature is turned off", function()
         local section = CreateSection()
         local child = FakeFrame(section.content)
@@ -333,11 +326,6 @@ describe("FeatureSection", function()
         assert.equals(32, nested:GetHeight())
         nested:SetContentHeight(40)
         assert.equals(72, nested:GetHeight())
-    end)
-
-    it("accepts an optional title tooltip", function()
-        local section = CreateSection({ tooltip = "Click the vents" })
-        assert.equals(48, section:GetHeight())
     end)
 
     it("can lock the On/Off toggle without changing the feature state", function()

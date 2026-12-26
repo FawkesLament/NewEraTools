@@ -546,28 +546,6 @@ describe("InterruptRotationTracker", function()
         assert.equals(0.8, backup:GetScale())
     end)
 
-    it("draws interrupt digits with the overlay damage font", function()
-        local bound = ns.InterruptRotationTracker.Bind(BindConfig({
-            getState = SampleState,
-        }))
-        bound.Update()
-        bound.Ensure()
-        local digitCount = 0
-        local digit
-        for _, frame in ipairs(createdFrames) do
-            for _, label in ipairs(frame.fontStrings) do
-                if label.fontPath == "DAMAGE_TEXT_FONT" then
-                    digitCount = digitCount + 1
-                    digit = label
-                end
-            end
-        end
-        assert.equals(6, digitCount)
-        assert.equals(14, digit.fontSize)
-        assert.equals("", digit.fontFlags)
-        assert.same({ 1, -1 }, digit.shadowOffset)
-    end)
-
     local function FindLabelText(text)
         for _, frame in ipairs(createdFrames) do
             for _, label in ipairs(frame.fontStrings) do

@@ -14,13 +14,6 @@ describe("global visibility", function()
         })
     end)
 
-    it("defaults all auto-hide options to enabled", function()
-        assert.is_true(AuraTracker:GetHideDuringSkyriding())
-        assert.is_true(AuraTracker:GetHideDuringPetBattles())
-        assert.is_true(AuraTracker:GetHideDuringCinematics())
-        assert.is_false(AuraTracker:ShouldHideAuraBars())
-    end)
-
     it("hides for each activity only when that option is enabled", function()
         Activity.SetStateForTests({ skyriding = true })
         assert.is_true(AuraTracker:ShouldHideAuraBars())

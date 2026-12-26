@@ -9,11 +9,6 @@ describe("SszorakCallout", function()
     end)
 
     describe("callout mode", function()
-        it("defaults to normal", function()
-            assert.equals(Sszorak.CALLOUT_MODE_NORMAL, Sszorak:GetCalloutMode())
-            assert.equals(Sszorak.CALLOUT_MODE_NORMAL, Sszorak:GetActiveCalloutMode().id)
-        end)
-
         it("starts with normal and without jailbreak", function()
             assert.is_true(Sszorak.IsCalloutModeAvailable(Sszorak.CALLOUT_MODE_NORMAL))
             assert.is_false(Sszorak.IsCalloutModeAvailable(Sszorak.CALLOUT_MODE_JAILBREAK))

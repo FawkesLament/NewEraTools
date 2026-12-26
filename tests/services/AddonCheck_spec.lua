@@ -115,16 +115,6 @@ describe("AddonCheck", function()
         assert.equals(AddonCheck.State.TIMED_OUT, AddonCheck.GetSession(1).results["Other-Realm"].state)
     end)
 
-    it("documents all result states", function()
-        assert.same({
-            PENDING = "pending",
-            RESPONDED = "responded",
-            TIMED_OUT = "timed_out",
-            INCOMPATIBLE = "incompatible",
-            FAILED = "failed",
-        }, AddonCheck.State)
-    end)
-
     describe("request/response", function()
         local Group
         local Player

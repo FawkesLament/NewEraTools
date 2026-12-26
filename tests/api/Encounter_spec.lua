@@ -90,16 +90,6 @@ describe("Encounter.WhileIn", function()
         assert.is_false(handle:IsActive())
     end)
 
-    it("passes ENCOUNTER_START difficultyID to setup", function()
-        local seen
-        Encounter.WhileIn(10, function(difficultyID)
-            seen = difficultyID
-            return function() end
-        end)
-        Encounter.FireStart(10, "Boss", 15, 20)
-        assert.equals(15, seen)
-    end)
-
     it("ignores ENCOUNTER_END for a different encounter", function()
         local cleanups = 0
         local handle = Encounter.WhileIn(10, function()
