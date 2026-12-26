@@ -384,4 +384,132 @@ describe("EncounterPhases", function()
             handle:StopTestPull()
         end)
     end)
+
+    describe("Nek'zali the Soulcoiler rules", function()
+        local function FireEncounterAdded(id, duration, source)
+            EncounterTimeline.FireEventAdded({
+                id = id,
+                source = source ~= nil and source or EncounterTimeline.EVENT_SOURCE_ENCOUNTER,
+                duration = duration,
+            })
+        end
+
+        local function StartNekzali()
+            return StartPull(EncounterCatalog.ID.NEKZALI_THE_SOULCOILER)
+        end
+
+        local function EnterI1()
+            Spell.FireCastStart("boss1")
+            Timer.Advance(1.5)
+            Spell.FireCastStop("boss1")
+        end
+
+        it("registers p1 -> i1 -> p2 metadata", function()
+            local id = EncounterCatalog.ID.NEKZALI_THE_SOULCOILER
+            assert.is_true(EncounterPhases.HasRules(id))
+            assert.equals("p1", EncounterPhases.GetInitialPhase(id))
+            assert.same({ "p1", "i1", "p2" }, EncounterPhases.GetPhases(id))
+        end)
+
+        it("enters i1 when boss1 completes a 1.5s (+/- 0.2s) cast", function()
+            local _, phases, handle = StartNekzali()
+            assert.equals("p1", phases:GetPhase())
+
+            Spell.FireCastStart("boss1")
+            Timer.Advance(1.5)
+            local i1Start = Timer.GetTime()
+            Spell.FireCastStop("boss1")
+
+            assert.equals("i1", phases:GetPhase())
+            assert.equals(i1Start, phases:GetPhaseStartTime())
+            handle:StopTestPull()
+        end)
+
+        it("ignores non-boss1 casts, out-of-tolerance casts, and interrupted casts", function()
+            local _, phases, handle = StartNekzali()
+            local p1Start = phases:GetPhaseStartTime()
+
+            -- Non-boss1 unit
+            Spell.FireCastStart("boss2")
+            Timer.Advance(1.5)
+            Spell.FireCastStop("boss2")
+            assert.equals("p1", phases:GetPhase())
+
+            -- Too short (1.2s)
+            Spell.FireCastStart("boss1")
+            Timer.Advance(1.2)
+            Spell.FireCastStop("boss1")
+            assert.equals("p1", phases:GetPhase())
+
+            -- Too long (1.8s)
+            Spell.FireCastStart("boss1")
+            Timer.Advance(1.8)
+            Spell.FireCastStop("boss1")
+            assert.equals("p1", phases:GetPhase())
+
+            -- Interrupted at 1.5s
+            Spell.FireCastStart("boss1")
+            Timer.Advance(1.5)
+            Spell.FireCastInterrupted("boss1")
+            Spell.FireCastStop("boss1")
+            assert.equals("p1", phases:GetPhase())
+            assert.equals(p1Start, phases:GetPhaseStartTime())
+
+            -- Boundary within tolerance (1.35s) still enters i1
+            Spell.FireCastStart("boss1")
+            Timer.Advance(1.35)
+            local i1Start = Timer.GetTime()
+            Spell.FireCastStop("boss1")
+            assert.equals("i1", phases:GetPhase())
+            assert.equals(i1Start, phases:GetPhaseStartTime())
+            handle:StopTestPull()
+        end)
+
+        it("enters p2 from i1 when a P2 opening timeline event arrives (8s, 20s, or ~49.5s)", function()
+            local durations = { 8, 20, 49.499 }
+            for index, duration in ipairs(durations) do
+                local _, phases, handle = StartNekzali()
+                EnterI1()
+                assert.equals("i1", phases:GetPhase())
+
+                -- Intermission durations (11s, 25s, 30s) do not trigger p2
+                FireEncounterAdded(index * 10 + 1, 11)
+                FireEncounterAdded(index * 10 + 2, 25)
+                FireEncounterAdded(index * 10 + 3, 30)
+                assert.equals("i1", phases:GetPhase())
+
+                -- Non-encounter source does not trigger p2
+                FireEncounterAdded(index * 10 + 4, duration, EncounterTimeline.EVENT_SOURCE_ENCOUNTER + 1)
+                assert.equals("i1", phases:GetPhase())
+
+                Timer.Advance(1)
+                local p2Start = Timer.GetTime()
+                FireEncounterAdded(index * 10 + 5, duration)
+                assert.equals("p2", phases:GetPhase())
+                assert.equals(p2Start, phases:GetPhaseStartTime())
+
+                -- Subsequent P2 opening events do not re-enter p2
+                Timer.Advance(0.5)
+                FireEncounterAdded(index * 10 + 6, 20)
+                assert.equals("p2", phases:GetPhase())
+                assert.equals(p2Start, phases:GetPhaseStartTime())
+                handle:StopTestPull()
+            end
+        end)
+
+        it("does not jump directly from p1 to p2 and cleans up listeners on pull end", function()
+            local _, phases, handle = StartNekzali()
+            FireEncounterAdded(1, 8)
+            FireEncounterAdded(2, 20)
+            FireEncounterAdded(3, 49.5)
+            assert.equals("p1", phases:GetPhase())
+
+            handle:StopTestPull()
+            assert.is_nil(phases:GetPhase())
+            assert.is_false(Spell.HasCastStartListener())
+            assert.is_false(Spell.HasCastInterruptedListener())
+            assert.is_false(Spell.HasCastStopListener())
+            assert.is_false(EncounterTimeline.HasEventAddedListener())
+        end)
+    end)
 end)
