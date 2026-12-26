@@ -331,21 +331,22 @@ describe("Ulatek alerts", function()
                 assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
             end)
 
-            it("shows P1 2nd prepare at -11s and switches text to go at -6s with the same expiry", function()
+            it("shows P1 2nd prepare for 5s until -6s then go for 6s until the hit", function()
                 Module:SetBlockLineP1SecondReminderEnabled(true)
                 StartMythic()
                 local pullStart = Timer.GetTime()
                 local hitAt = pullStart + Timeline.BLOCK_LINE_P1_SECOND_AT
+                local switchAt = hitAt - Timeline.BLOCK_LINE_P1_SECOND_SWITCH_LEAD
                 AdvanceTo(hitAt - Timeline.BLOCK_LINE_LEAD - 0.01)
                 assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT])
                 Timer.Advance(0.01)
                 local prepare = ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT]
                 assert.is_false(prepare == nil)
                 assert.equals("Ulatek:blockLineP1Second", prepare.key)
-                assert.equals(hitAt, prepare.expiresAt)
+                assert.equals(switchAt, prepare.expiresAt)
                 assert.is_true(prepare.appendTimer)
 
-                AdvanceTo(hitAt - Timeline.BLOCK_LINE_P1_SECOND_SWITCH_LEAD - 0.01)
+                AdvanceTo(switchAt - 0.01)
                 assert.is_false(ActiveByText()[L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT] == nil)
                 assert.is_nil(ActiveByText()[L.ULATEK_BLOCK_LINE_CALLOUT])
                 Timer.Advance(0.01)

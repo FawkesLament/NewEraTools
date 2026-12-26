@@ -408,16 +408,20 @@ function Internals.StartAlerts(pull)
                         ShowCallout(capturedMechanicId, hitState.expiresAt, capturedIndex, difficultyID)
                     end)
                 elseif mechanicId == Timeline.BLOCK_LINE_P1_SECOND then
-                    pull:At(hitElapsed - mechanic.leadTime, function()
-                        ShowCallout(
-                            capturedMechanicId,
-                            expiresAt,
-                            capturedIndex,
-                            difficultyID,
-                            L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT
-                        )
-                    end)
-                    pull:At(hitElapsed - Timeline.BLOCK_LINE_P1_SECOND_SWITCH_LEAD, function()
+                    local switchElapsed = hitElapsed - Timeline.BLOCK_LINE_P1_SECOND_SWITCH_LEAD
+                    local switchAt = pull:ToWallTime(switchElapsed)
+                    if switchAt > now then
+                        pull:At(hitElapsed - mechanic.leadTime, function()
+                            ShowCallout(
+                                capturedMechanicId,
+                                switchAt,
+                                capturedIndex,
+                                difficultyID,
+                                L.ULATEK_BLOCK_LINE_PREPARE_CALLOUT
+                            )
+                        end)
+                    end
+                    pull:At(switchElapsed, function()
                         ShowCallout(
                             capturedMechanicId,
                             expiresAt,
