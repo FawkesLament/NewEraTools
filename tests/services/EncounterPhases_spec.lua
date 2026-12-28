@@ -505,4 +505,145 @@ describe("EncounterPhases", function()
             assert.is_false(EncounterTimeline.HasEventAddedListener())
         end)
     end)
+
+    describe("The Lost Explorers rules", function()
+        local nextEventID = 0
+
+        local function FireActiveBatch(durations, source)
+            local eventIDs = {}
+            for index = 1, #durations do
+                nextEventID = nextEventID + 1
+                local id = nextEventID
+                eventIDs[index] = id
+                EncounterTimeline.SetEventStateForTests(id, EncounterTimeline.EVENT_STATE_ACTIVE)
+                EncounterTimeline.FireEventAdded({
+                    id = id,
+                    source = source ~= nil and source or EncounterTimeline.EVENT_SOURCE_ENCOUNTER,
+                    duration = durations[index],
+                })
+            end
+            return eventIDs
+        end
+
+        local function StartLostExplorers()
+            nextEventID = 0
+            return StartPull(EncounterCatalog.ID.THE_LOST_EXPLORERS)
+        end
+
+        it("registers canonical phases p1..p4 and starts in p1", function()
+            local id = EncounterCatalog.ID.THE_LOST_EXPLORERS
+            assert.is_true(EncounterPhases.HasRules(id))
+            assert.same({ "p1", "p2", "p3", "p4" }, EncounterPhases.GetPhases(id))
+
+            local _, phases, handle = StartLostExplorers()
+            assert.equals("p1", phases:GetPhase())
+            assert.is_true(EncounterTimeline.HasEventAddedListener())
+            assert.is_false(Spell.HasChannelStartListener("boss2"))
+            assert.is_false(Spell.HasChannelStopListener("boss2"))
+            handle:StopTestPull()
+        end)
+
+        it("transitions through p1 -> pi -> pj -> pk and keeps trailing regular phases merged", function()
+            local _, phases, handle = StartLostExplorers()
+            local transitions = {}
+            phases:OnChanged(function(current, previousPhase)
+                transitions[#transitions + 1] = {
+                    from = previousPhase,
+                    to = current.phase,
+                    at = current.startTime,
+                }
+            end)
+
+            -- p1 -> p3 (First Mate empowered: batch contains 11s marker)
+            Timer.Advance(60)
+            local p3At = Timer.GetTime()
+            FireActiveBatch({ 3, 11, 20, 30 })
+            Timer.Advance(0)
+            assert.equals("p3", phases:GetPhase())
+            assert.equals(p3At, phases:GetPhaseStartTime())
+
+            -- Trailing regular-phase batch (60s marker, even with 16s Shell Spin) stays in p3
+            Timer.Advance(40)
+            FireActiveBatch({ 5, 10, 16, 20, 30, 60 })
+            Timer.Advance(0)
+            assert.equals("p3", phases:GetPhase())
+            assert.equals(p3At, phases:GetPhaseStartTime())
+
+            -- p3 -> p2 (Trader empowered: batch contains 27s marker)
+            Timer.Advance(60)
+            local p2At = Timer.GetTime()
+            FireActiveBatch({ 3, 7, 13, 27, 30 })
+            Timer.Advance(0)
+            assert.equals("p2", phases:GetPhase())
+            assert.equals(p2At, phases:GetPhaseStartTime())
+
+            -- Trailing regular-phase batch stays in p2
+            Timer.Advance(40)
+            FireActiveBatch({ 5, 10, 16, 20, 30, 60 })
+            Timer.Advance(0)
+            assert.equals("p2", phases:GetPhase())
+            assert.equals(p2At, phases:GetPhaseStartTime())
+
+            -- p2 -> p4 (Scrollsage empowered: batch contains 16s marker without 60s)
+            Timer.Advance(60)
+            local p4At = Timer.GetTime()
+            FireActiveBatch({ 7, 8, 16, 21, 30 })
+            Timer.Advance(0)
+            assert.equals("p4", phases:GetPhase())
+            assert.equals(p4At, phases:GetPhaseStartTime())
+
+            -- Trailing regular-phase batch and already-visited empowered batches are ignored
+            Timer.Advance(40)
+            FireActiveBatch({ 5, 10, 16, 20, 30, 60 })
+            Timer.Advance(0)
+            FireActiveBatch({ 3, 7, 13, 27, 30 })
+            Timer.Advance(0)
+            assert.equals("p4", phases:GetPhase())
+            assert.equals(p4At, phases:GetPhaseStartTime())
+
+            assert.same({
+                { from = "p1", to = "p3", at = p3At },
+                { from = "p3", to = "p2", at = p2At },
+                { from = "p2", to = "p4", at = p4At },
+            }, transitions)
+            handle:StopTestPull()
+        end)
+
+        it("ignores incomplete batches, non-encounter sources, and canceled events", function()
+            local _, phases, handle = StartLostExplorers()
+
+            -- Fewer than 3 active events does not trigger a transition
+            FireActiveBatch({ 3, 27 })
+            Timer.Advance(0)
+            assert.equals("p1", phases:GetPhase())
+
+            -- Non-encounter source does not trigger a transition
+            FireActiveBatch({ 3, 13, 27 }, EncounterTimeline.EVENT_SOURCE_ENCOUNTER + 1)
+            Timer.Advance(0)
+            assert.equals("p1", phases:GetPhase())
+
+            -- Event canceled before the deferred batch runs is excluded from the active count
+            local ids = FireActiveBatch({ 3, 13, 27 })
+            EncounterTimeline.SetEventStateForTests(ids[3], EncounterTimeline.EVENT_STATE_ACTIVE + 1)
+            Timer.Advance(0)
+            assert.equals("p1", phases:GetPhase())
+
+            -- Valid batch transitions to p2
+            FireActiveBatch({ 3, 13, 27 })
+            Timer.Advance(0)
+            assert.equals("p2", phases:GetPhase())
+            handle:StopTestPull()
+        end)
+
+        it("cleans up listeners and pending batch timers when the pull ends", function()
+            local _, phases, handle = StartLostExplorers()
+            FireActiveBatch({ 3, 13, 27 })
+            handle:StopTestPull()
+
+            -- Deferred batch callback must not fire after pull disposal
+            Timer.Advance(0)
+            assert.is_nil(phases:GetPhase())
+            assert.is_false(EncounterTimeline.HasEventAddedListener())
+        end)
+    end)
 end)
