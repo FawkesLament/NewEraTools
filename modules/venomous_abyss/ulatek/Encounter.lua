@@ -636,14 +636,25 @@ local function SoakCalloutText(isFirst, fromCorner, toCorner)
         return L.ULATEK_P25_SOAK_GO:format(icon)
     end
     assert(fromCorner, "Soak travel callout needs a previous corner")
-    local walk = Ulatek.CornerWalk(fromCorner, toCorner)
+    local walk, steps = Ulatek.CornerWalk(fromCorner, toCorner)
     if walk == "clockwise" then
-        return DirectionMarkup(Assets.Textures.CLOCKWISE) .. L.ULATEK_P25_SOAK_CLOCKWISE:format(icon)
+        return DirectionMarkup(Assets.Textures.CLOCKWISE) .. L.ULATEK_P25_SOAK_CLOCKWISE:format(steps, icon)
     end
     if walk == "counterClockwise" then
-        return DirectionMarkup(Assets.Textures.COUNTER_CLOCKWISE) .. L.ULATEK_P25_SOAK_COUNTER_CLOCKWISE:format(icon)
+        return DirectionMarkup(Assets.Textures.COUNTER_CLOCKWISE)
+            .. L.ULATEK_P25_SOAK_COUNTER_CLOCKWISE:format(steps, icon)
     end
     return L.ULATEK_P25_SOAK_DIAGONAL:format(icon)
+end
+
+---@param corner integer
+---@return string
+local function SoakPrepareCalloutText(corner)
+    local icon = SoakMarkerIcon(corner)
+    if bossSurfaceSide then
+        return L.ULATEK_P25_SOAK_PREPARE_CLOCK:format(icon, Ulatek.CornerClockHour(corner, bossSurfaceSide))
+    end
+    return L.ULATEK_P25_SOAK_PREPARE:format(icon)
 end
 
 ---@param corner integer
@@ -654,7 +665,7 @@ local function ShowSoakPrepareCallout(corner, expiresAt)
     end
     callouts:Show({
         key = Timeline.P25_SOAK,
-        text = L.ULATEK_P25_SOAK_PREPARE:format(SoakMarkerIcon(corner)),
+        text = SoakPrepareCalloutText(corner),
         expiresAt = expiresAt,
         appendTimer = true,
     })
@@ -676,7 +687,7 @@ local function ShowSoakCallout(isFirst, fromCorner, toCorner, expiresAt)
     })
 end
 
----Shows the 5:20 staging callout, listens for the first-hit commander signal, then shows this player's remaining soak callouts.
+---Shows the pre-signal staging callout after the 2nd damage amp, listens for the first-hit commander signal, then shows this player's remaining soak callouts.
 ---@param pull EncounterPull
 function Internals.StartP25SoakAlert(pull)
     local window = Timeline.GetMarkersPadWindow(pull.difficultyID)

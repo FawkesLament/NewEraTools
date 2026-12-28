@@ -13,6 +13,12 @@ local ENTRANCE_EDGE = 7
 -- Vertical edges: 1 is +X (right of the entrance), 5 is -X.
 local RIGHT_EDGE = 1
 local LEFT_EDGE = 5
+-- Clock hours moving clockwise around the 8 corners starting just clockwise of the 12-o'clock boss edge.
+local CLOCK_HOURS = { 1, 2, 4, 5, 7, 8, 10, 11 }
+local BOSS_SIDE_EDGE = {
+    [Ulatek.P2_GROUP_LEFT] = LEFT_EDGE,
+    [Ulatek.P2_GROUP_RIGHT] = RIGHT_EDGE,
+}
 
 Ulatek.ARENA_SIDES = ARENA_SIDES
 Ulatek.ENTRANCE_EDGE = ENTRANCE_EDGE
@@ -50,21 +56,34 @@ end
 
 ---@alias UlatekCornerWalk "clockwise"|"counterClockwise"|"diagonal"
 
----Shorter walk around the octagon from `from` to `to`. Vertex indices increase counter-clockwise.
+---Shorter walk around the octagon from `from` to `to`, returning direction and edge count.
+---Vertex indices increase counter-clockwise.
 ---@param from integer
 ---@param to integer
----@return UlatekCornerWalk
+---@return UlatekCornerWalk, integer
 function Ulatek.CornerWalk(from, to)
     assert(Ulatek.IsArenaCorner(from), "Invalid corner: " .. tostring(from))
     assert(Ulatek.IsArenaCorner(to), "Invalid corner: " .. tostring(to))
     local ccw = (to - from) % ARENA_SIDES
     if ccw == 0 or ccw == ARENA_SIDES / 2 then
-        return "diagonal"
+        return "diagonal", ccw
     end
-    if ccw < ARENA_SIDES - ccw then
-        return "counterClockwise"
+    local cw = ARENA_SIDES - ccw
+    if ccw < cw then
+        return "counterClockwise", ccw
     end
-    return "clockwise"
+    return "clockwise", cw
+end
+
+---Clock hour (1, 2, 4, 5, 7, 8, 10, 11) of `corner` when facing the boss on `bossSide` as 12 o'clock.
+---@param corner integer
+---@param bossSide "left"|"right"
+---@return integer
+function Ulatek.CornerClockHour(corner, bossSide)
+    assert(Ulatek.IsArenaCorner(corner), "Invalid corner: " .. tostring(corner))
+    local edge = BOSS_SIDE_EDGE[bossSide]
+    assert(edge, "Invalid boss side: " .. tostring(bossSide))
+    return CLOCK_HOURS[(edge - corner) % ARENA_SIDES + 1]
 end
 
 ---Midpoint of arena edge `edge` (1–ARENA_SIDES). For an apothem of 1 this lies on the outward bisector.

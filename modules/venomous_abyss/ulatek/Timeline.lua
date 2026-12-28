@@ -292,8 +292,8 @@ local Timeline = {
     P3_SOAK_PLATFORM_4_AT = P3_SOAK_PLATFORM_4_AT,
     P3_SOAK_PLATFORM_LEAD = P3_SOAK_PLATFORM_LEAD,
     P25_SOAK = "p25Soak",
-    -- Pull-elapsed seconds when the pre-signal P2.5 soak prepare reminder activates (5:20).
-    P25_SOAK_PREPARE_AT = 320,
+    -- Pull-elapsed seconds when the pre-signal P2.5 soak prepare reminder activates (end of 2nd damage amp, 5:14.5).
+    P25_SOAK_PREPARE_AT = DAMAGE_AMP_PREPARE_MYTHIC_HITS[2] + DAMAGE_AMP_LEAD,
     -- Pre-signal staging corner per soak group (A: upper-left, B: lower-right, C: lower-left).
     P25_SOAK_PREPARE_CORNERS = {
         A = 4,

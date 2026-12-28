@@ -32,11 +32,13 @@ describe("Ulatek alerts", function()
     end
 
     ---@param walk "clockwise"|"counterClockwise"
-    local function TravelCallout(walk, rtIndex)
+    ---@param steps integer
+    ---@param rtIndex integer
+    local function TravelCallout(walk, steps, rtIndex)
         local textures = ns.Assets.Textures
         local path = walk == "clockwise" and textures.CLOCKWISE or textures.COUNTER_CLOCKWISE
         local label = walk == "clockwise" and L.ULATEK_P25_SOAK_CLOCKWISE or L.ULATEK_P25_SOAK_COUNTER_CLOCKWISE
-        return "|T" .. path .. ":28:28|t " .. label:format(Rt(rtIndex))
+        return "|T" .. path .. ":28:28|t " .. label:format(steps, Rt(rtIndex))
     end
 
     ---@return table<string, { text: any, expiresAt: number, source: string, appendTimer: boolean }>
@@ -1060,7 +1062,7 @@ describe("Ulatek alerts", function()
                 return pullStart + Timeline.P25_SOAK_HITS[index]
             end
 
-            it("shows each group's staging prepare callout at 5:20 until Hit 1", function()
+            it("shows each group's staging prepare callout right after the 2nd damage amp until Hit 1", function()
                 local cases = {
                     { group = Module.P25_SOAK_A, corner = 4 },
                     { group = Module.P25_SOAK_B, corner = 8 },
@@ -1079,6 +1081,42 @@ describe("Ulatek alerts", function()
                     assert.is_true(CalloutManager.GetAppendTimer())
                     AdvanceTo(HitAt(pullStart, 1))
                     assert.is_nil(CalloutManager.GetDisplayed())
+                    EndEncounter(Instance.DIFFICULTY_MYTHIC_RAID)
+                end
+            end)
+
+            it("includes the boss-facing clock hour in the prepare callout when boss side is known", function()
+                local bossWindow = Timeline.GetBossPadWindow(Instance.DIFFICULTY_MYTHIC_RAID)
+                local cases = {
+                    { group = Module.P25_SOAK_A, corner = 4, side = "left", hour = 2 },
+                    { group = Module.P25_SOAK_A, corner = 4, side = "right", hour = 8 },
+                    { group = Module.P25_SOAK_B, corner = 8, side = "left", hour = 8 },
+                    { group = Module.P25_SOAK_B, corner = 8, side = "right", hour = 2 },
+                    { group = Module.P25_SOAK_C, corner = 6, side = "left", hour = 11 },
+                    { group = Module.P25_SOAK_C, corner = 6, side = "right", hour = 5 },
+                }
+                for _, case in ipairs(cases) do
+                    Module:SetP25SoakReminderEnabled(true)
+                    Module:SetP25SoakGroup(case.group)
+                    StartMythic()
+                    local pullStart = Timer.GetTime()
+                    AdvanceTo(pullStart + bossWindow.openAt + 0.1)
+                    if case.side == "left" then
+                        Chat.FireYell(".")
+                    else
+                        Chat.FireRaidWarning(".")
+                    end
+                    AdvanceTo(pullStart + Timeline.P25_SOAK_PREPARE_AT)
+                    assert.equals(
+                        L.ULATEK_P25_SOAK_PREPARE_CLOCK:format(Rt(case.corner), case.hour),
+                        CalloutManager.GetDisplayed()
+                    )
+                    -- First soak after marker signal stays plain without clock direction.
+                    AdvanceTo(pullStart + MarkersWindow().openAt)
+                    Chat.FireYell(".")
+                    if case.group == Module.P25_SOAK_A then
+                        assert.equals(L.ULATEK_P25_SOAK_GO:format(Rt(4)), CalloutManager.GetDisplayed())
+                    end
                     EndEncounter(Instance.DIFFICULTY_MYTHIC_RAID)
                 end
             end)
@@ -1107,10 +1145,10 @@ describe("Ulatek alerts", function()
                 AdvanceTo(pullStart + MarkersWindow().openAt)
                 Chat.FireYell(".")
                 AdvanceTo(HitAt(pullStart, 1))
-                assert.equals(TravelCallout("clockwise", 2), CalloutManager.GetDisplayed())
+                assert.equals(TravelCallout("clockwise", 2, 2), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 4), CalloutManager.GetExpiresAt())
                 AdvanceTo(HitAt(pullStart, 4))
-                assert.equals(TravelCallout("counterClockwise", 3), CalloutManager.GetDisplayed())
+                assert.equals(TravelCallout("counterClockwise", 1, 3), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 6), CalloutManager.GetExpiresAt())
                 AdvanceTo(HitAt(pullStart, 6))
                 assert.is_nil(CalloutManager.GetDisplayed())
@@ -1126,10 +1164,10 @@ describe("Ulatek alerts", function()
                 assert.equals(L.ULATEK_P25_SOAK_GO:format(Rt(5)), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 1), CalloutManager.GetExpiresAt())
                 AdvanceTo(HitAt(pullStart, 1))
-                assert.equals(TravelCallout("clockwise", 3), CalloutManager.GetDisplayed())
+                assert.equals(TravelCallout("clockwise", 2, 3), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 4), CalloutManager.GetExpiresAt())
                 AdvanceTo(HitAt(pullStart, 4))
-                assert.equals(TravelCallout("counterClockwise", 4), CalloutManager.GetDisplayed())
+                assert.equals(TravelCallout("counterClockwise", 1, 4), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 7), CalloutManager.GetExpiresAt())
                 EndEncounter(Instance.DIFFICULTY_MYTHIC_RAID)
 
@@ -1140,10 +1178,10 @@ describe("Ulatek alerts", function()
                 assert.equals(L.ULATEK_P25_SOAK_GO:format(Rt(3)), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 2), CalloutManager.GetExpiresAt())
                 AdvanceTo(HitAt(pullStart, 2))
-                assert.equals(TravelCallout("counterClockwise", 4), CalloutManager.GetDisplayed())
+                assert.equals(TravelCallout("counterClockwise", 1, 4), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 5), CalloutManager.GetExpiresAt())
                 AdvanceTo(HitAt(pullStart, 5))
-                assert.equals(TravelCallout("clockwise", 2), CalloutManager.GetDisplayed())
+                assert.equals(TravelCallout("clockwise", 2, 2), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 8), CalloutManager.GetExpiresAt())
             end)
 
@@ -1157,10 +1195,10 @@ describe("Ulatek alerts", function()
                 assert.equals(L.ULATEK_P25_SOAK_GO:format(Rt(7)), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 1), CalloutManager.GetExpiresAt())
                 AdvanceTo(HitAt(pullStart, 1))
-                assert.equals(TravelCallout("counterClockwise", 1), CalloutManager.GetDisplayed())
+                assert.equals(TravelCallout("counterClockwise", 2, 1), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 4), CalloutManager.GetExpiresAt())
                 AdvanceTo(HitAt(pullStart, 4))
-                assert.equals(TravelCallout("clockwise", 8), CalloutManager.GetDisplayed())
+                assert.equals(TravelCallout("clockwise", 1, 8), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 6), CalloutManager.GetExpiresAt())
                 AdvanceTo(HitAt(pullStart, 6))
                 assert.is_nil(CalloutManager.GetDisplayed())
@@ -1185,7 +1223,7 @@ describe("Ulatek alerts", function()
                 AdvanceTo(pullStart + CaptureCloseAt())
                 Chat.FireYell(".")
                 -- Hit 1 is already over at 343s; remaining soaks still start.
-                assert.equals(TravelCallout("clockwise", 2), CalloutManager.GetDisplayed())
+                assert.equals(TravelCallout("clockwise", 2, 2), CalloutManager.GetDisplayed())
             end)
 
             it("ignores signals outside the marker window", function()
@@ -1219,7 +1257,7 @@ describe("Ulatek alerts", function()
                 local pullStart = Timer.GetTime()
                 AdvanceTo(HitAt(pullStart, 1) + 0.1)
                 Chat.FireYell(".")
-                assert.equals(TravelCallout("clockwise", 2), CalloutManager.GetDisplayed())
+                assert.equals(TravelCallout("clockwise", 2, 2), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 4), CalloutManager.GetExpiresAt())
             end)
 
@@ -1233,7 +1271,7 @@ describe("Ulatek alerts", function()
                 assert.equals(L.ULATEK_P25_SOAK_GO:format(Rt(6)), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 3), CalloutManager.GetExpiresAt())
                 AdvanceTo(HitAt(pullStart, 3))
-                assert.equals(TravelCallout("clockwise", 5), CalloutManager.GetDisplayed())
+                assert.equals(TravelCallout("clockwise", 1, 5), CalloutManager.GetDisplayed())
                 assert.equals(HitAt(pullStart, 7), CalloutManager.GetExpiresAt())
                 AdvanceTo(HitAt(pullStart, 7))
                 assert.is_nil(CalloutManager.GetDisplayed())
@@ -1578,7 +1616,7 @@ describe("Ulatek alerts", function()
             AdvanceTo(pullStart + window.openAt / rate)
             Chat.FireYell(".")
             AdvanceTo(pullStart + Timeline.P25_SOAK_HITS[1] / rate)
-            assert.equals(TravelCallout("clockwise", 2), CalloutManager.GetDisplayed())
+            assert.equals(TravelCallout("clockwise", 2, 2), CalloutManager.GetDisplayed())
             Module:EndPadTest()
             assert.is_nil(CalloutManager.GetDisplayed())
         end)
@@ -1599,9 +1637,9 @@ describe("Ulatek alerts", function()
     it("does not capture P2.5 soak signals or show staging prepare on Heroic", function()
         Module:SetP25SoakReminderEnabled(true)
         StartEncounter(Instance.DIFFICULTY_HEROIC_RAID)
-        Timer.Advance(320)
+        Timer.Advance(Timeline.P25_SOAK_PREPARE_AT)
         assert.is_nil(CalloutManager.GetDisplayed())
-        Timer.Advance(5)
+        Timer.Advance(325 - Timeline.P25_SOAK_PREPARE_AT)
         Chat.FireYell(".")
         Chat.FireRaidWarning(".")
         Chat.FireRaidLeader(".")
