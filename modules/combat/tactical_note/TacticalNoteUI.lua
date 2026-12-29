@@ -463,21 +463,6 @@ local function PromptRenameCurrentNote()
     end)
 end
 
-local function DuplicateCurrentNote()
-    if ui.editor then
-        ui.editor:FinalizeAndFlush()
-    end
-    local entry = GetCurrentSelectedNote()
-    if not entry then
-        return
-    end
-    local copy = TacticalNote:DuplicateNote(state.encounterID, entry.id)
-    if copy then
-        state.noteID = copy.id
-        RefreshAll(true)
-    end
-end
-
 ---@param frame Frame
 ---@return ScrollFrame|nil
 local function FindPageScrollFrame(frame)
@@ -1211,7 +1196,6 @@ local function Build(container)
         end
         ui.actionMenu:Toggle(btn, {
             { text = L.TACTICAL_NOTE_ACTION_RENAME, onClick = PromptRenameCurrentNote },
-            { text = L.TACTICAL_NOTE_ACTION_DUPLICATE, onClick = DuplicateCurrentNote },
             { text = L.COMMON_DELETE, danger = true, onClick = PromptDeleteCurrentNote },
         })
     end, "secondary")

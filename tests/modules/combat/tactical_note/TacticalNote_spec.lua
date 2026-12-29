@@ -284,7 +284,7 @@ describe("TacticalNote", function()
             assert.is_true(h1.enabled)
         end)
 
-        it("enforces per-slot Personal exclusivity and supports slot listing/duplication", function()
+        it("enforces per-slot Personal exclusivity and supports slot listing", function()
             local p1 = TacticalNote:CreateNote(3420, {
                 kind = TacticalNote.KIND_PERSONAL,
                 name = "奥法1",
@@ -326,20 +326,6 @@ describe("TacticalNote", function()
                 62
             )
             assert.equals(p2.id, activeArcane.id)
-
-            local copy = TacticalNote:DuplicateNote(3420, p1.id)
-            assert.is_true(copy ~= nil)
-            assert.is_false(copy.enabled)
-            assert.equals("{time:0:10} 爆发", copy.text)
-            assert.equals(62, copy.scopeSpecID)
-            -- Active note remains unchanged after duplicating a standby note.
-            local activeAfterCopy = TacticalNote:GetActiveNoteForSlot(
-                3420,
-                TacticalNote.KIND_PERSONAL,
-                TacticalNote.DIFF_MYTHIC,
-                62
-            )
-            assert.equals(p2.id, activeAfterCopy.id)
         end)
 
         it("syncs only the active Raid note for the current slot when in a raid", function()

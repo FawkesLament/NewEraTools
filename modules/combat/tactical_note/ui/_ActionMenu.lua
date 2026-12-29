@@ -1,4 +1,4 @@
--- Tactical Note compact popup menu for secondary plan actions (Rename, Duplicate, Delete).
+-- Tactical Note compact popup menu for secondary plan actions (Rename, Delete).
 local _, ns = ...
 local Theme = ns.Theme
 local Widgets = ns.Widgets

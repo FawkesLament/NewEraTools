@@ -814,33 +814,6 @@ function TacticalNote:CreateNote(encounterID, options)
     return entry
 end
 
----Duplicates an existing note within the same binding slot as a standby (disabled) copy.
----@param encounterID integer
----@param noteID string
----@param copyName string|nil
----@return TacticalNoteEntry|nil
-function TacticalNote:DuplicateNote(encounterID, noteID, copyName)
-    local source = self:GetNoteByID(encounterID, noteID)
-    if not source then
-        return nil
-    end
-    local name = type(copyName) == "string" and copyName:match("^%s*(.-)%s*$") or ""
-    if name == "" then
-        name = string.format(L.TACTICAL_NOTE_COPY_NAME, source.name)
-    end
-    return self:CreateNote(encounterID, {
-        kind = source.kind,
-        name = name,
-        difficulty = source.difficulty,
-        enabled = false,
-        scopeType = source.scopeType,
-        scopeRole = source.scopeRole,
-        scopeClassFile = source.scopeClassFile,
-        scopeSpecID = source.scopeSpecID,
-        text = source.text,
-    })
-end
-
 ---@param encounterID integer
 ---@param noteID string
 ---@return boolean
