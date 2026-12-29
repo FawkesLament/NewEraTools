@@ -1,4 +1,4 @@
--- Tactical Note UI: Raid/Personal/Settings/Help tabs, flat 2-row header, notice bar, and syntax editor.
+-- Tactical Note UI: header underline tabs (Raid/Personal/Settings/Help), toolbar, notice bar, and syntax editor.
 local _, ns = ...
 local L = ns.L
 local EncounterPhases = ns.EncounterPhases
@@ -1074,29 +1074,25 @@ local function Build(container)
         spacing = Spacing.SMALL,
     })
 
-    -- Top-level 4 flat tabs: Raid / Personal / General Settings / Help.
-    local tabRow = outerStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    ui.topTabs = Widgets.CreateSegmentedControl(tabRow, {
-        { value = TAB_RAID, text = L.TACTICAL_NOTE_TAB_RAID },
-        { value = TAB_PERSONAL, text = L.TACTICAL_NOTE_TAB_PERSONAL },
-        { value = TAB_SETTINGS, text = L.TACTICAL_NOTE_TAB_SETTINGS },
-        { value = TAB_HELP, text = L.TACTICAL_NOTE_TAB_HELP },
-    }, function(nextTab)
-        if nextTab == state.tab then
-            return
-        end
-        if ui.editor and (state.tab == TAB_RAID or state.tab == TAB_PERSONAL) then
-            ui.editor:FinalizeAndFlush()
-        end
-        HidePopups()
-        state.tab = nextTab
-        if nextTab == TAB_RAID or nextTab == TAB_PERSONAL then
-            TacticalNote:SetSelectedKind(nextTab)
-            SelectDefaultNoteForCurrentSlot()
-        end
-        RefreshAll(true)
-    end)
-    ui.topTabs:SetPoint("LEFT", tabRow, "LEFT")
+    -- Bind the 4 header underline tabs (Raid / Personal / General Settings / Help).
+    ui.topTabs = container.tabBar
+    if ui.topTabs then
+        ui.topTabs:SetOnSelect(function(nextTab)
+            if nextTab == state.tab then
+                return
+            end
+            if ui.editor and (state.tab == TAB_RAID or state.tab == TAB_PERSONAL) then
+                ui.editor:FinalizeAndFlush()
+            end
+            HidePopups()
+            state.tab = nextTab
+            if nextTab == TAB_RAID or nextTab == TAB_PERSONAL then
+                TacticalNote:SetSelectedKind(nextTab)
+                SelectDefaultNoteForCurrentSlot()
+            end
+            RefreshAll(true)
+        end)
+    end
 
     -- Content host for mutually exclusive views (Editor vs General Settings).
     local viewHost = CreateFrame("Frame", nil, container)
@@ -1521,11 +1517,17 @@ function TacticalNote:OnEnable()
     ns.MainPanel:RegisterSection({
         title = L.TACTICAL_NOTE_TITLE,
         group = ns.PanelGroups.COMBAT,
-        subtitle = L.TACTICAL_NOTE_SUBTITLE,
         enabled = self:IsEnabled(),
         onEnabledChanged = function(enabled)
             self:SetEnabled(enabled)
         end,
+        tabs = {
+            { value = TAB_RAID, text = L.TACTICAL_NOTE_TAB_RAID },
+            { value = TAB_PERSONAL, text = L.TACTICAL_NOTE_TAB_PERSONAL },
+            { value = TAB_SETTINGS, text = L.TACTICAL_NOTE_TAB_SETTINGS },
+            { value = TAB_HELP, text = L.TACTICAL_NOTE_TAB_HELP },
+        },
+        initialTab = self:GetSelectedKind(),
         build = Build,
     })
 end

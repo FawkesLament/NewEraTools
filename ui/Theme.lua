@@ -56,6 +56,7 @@ local Surface = {
     WELL = { r = 0.102, g = 0.110, b = 0.133, a = 1 },
     RAISED = { r = 0.137, g = 0.149, b = 0.180, a = 1 },
     HOVER = WithAlpha(Palette.WHITE, 0.06),
+    TAB_HOVER = WithAlpha(Palette.WHITE, 0.04),
 }
 
 local Border = {
@@ -64,6 +65,10 @@ local Border = {
     DEFAULT = WithAlpha(Palette.BORDER_BASE, 1),
     -- Subtle 1px white hairline for panel seams and compact card edges.
     HAIRLINE = WithAlpha(Palette.WHITE, 0.06),
+    -- 1px vertical separator inside compact single-row headers and toolbars.
+    SEPARATOR = WithAlpha(Palette.WHITE, 0.12),
+    -- Subtle bottom indicator for hovered unselected underline tabs.
+    TAB_HOVER = WithAlpha(Palette.WHITE, 0.25),
     CARD = { r = 0.220, g = 0.238, b = 0.280, a = 1 },
     -- Softer edge for compact floating overlays.
     SUBTLE = { r = 0.55, g = 0.58, b = 0.65, a = 0.55 },
@@ -90,6 +95,10 @@ local Text = {
     ACCENT_MUTED = { r = 0.420, g = 0.541, b = 0.557 },
     ACCENT_MUTED_HOVER = { r = 0.580, g = 0.710, b = 0.730 },
     NAV = { r = 0.722, g = 0.753, b = 0.800 },
+    -- Underline tab bar states: pure white active, light gray normal (#9AA0A6), brighter hover (#E0E4E8).
+    TAB_ACTIVE = { r = 1, g = 1, b = 1 },
+    TAB_NORMAL = { r = 0.604, g = 0.627, b = 0.651 },
+    TAB_HOVER = { r = 0.878, g = 0.894, b = 0.910 },
     -- Light gold for prominent readouts (e.g. combat timers).
     GOLD = { r = 0.93, g = 0.82, b = 0.48 },
 }
@@ -191,6 +200,8 @@ Theme.Spacing = {
 Theme.Sizes = {
     BORDER = 1,
     HEADER_HEIGHT = 48,
+    -- Single-row 3-segment header bar (title | underline tabs | toggle).
+    TABBED_HEADER_HEIGHT = 40,
     CLOSE_BUTTON = 22,
     -- Inset around title and close control on FloatingWindow headers.
     FLOATING_HEADER_PAD = 12,

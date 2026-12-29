@@ -35,6 +35,8 @@
     <Script file="NameplateAssignmentBadge.lua"/>
     <Script file="FrameHighlight.lua"/>
     <Include file="raid_frame_highlight\raid_frame_highlight.xml"/>
+    <Script file="UnderlineTabBar.lua"/>
+    <Script file="TabbedHeader.lua"/>
     <Script file="MainPanel.lua"/>
     <Script file="BossPanelHeader.lua"/>
     <Script file="MinimapButton.lua"/>

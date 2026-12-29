@@ -710,7 +710,6 @@ L.COMPANION_PET_SUMMON_BLACKSMITHING = "Clang, clang! %s is ready."
 L.COMPANION_PET_SUMMON_PROFESSION = "Time to craft! %s is here to lend a hand."
 
 L.TACTICAL_NOTE_TITLE = "Tactical Note"
-L.TACTICAL_NOTE_SUBTITLE = "Edit and save per-boss tactical timeline notes"
 L.TACTICAL_NOTE_ENCOUNTER = "Encounter"
 L.TACTICAL_NOTE_ENCOUNTER_GENERAL = "General / Test"
 L.TACTICAL_NOTE_DEFAULT_LEAD_TIME = "Default Lead Time"

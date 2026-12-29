@@ -9,6 +9,7 @@ local Layout = ns.Layout
 local LayoutEditor = ns.LayoutEditor
 local Util = ns.Util
 local Slider = ns.Slider
+local TabbedHeader = ns.TabbedHeader
 local Widgets = ns.Widgets
 
 local Colors = Theme.Colors
@@ -58,6 +59,9 @@ local SCALE_STEP = 0.05
 ---@field onEnabledChanged fun(enabled: boolean)|nil  When set, the page header shows an On/Off toggle and gates the body.
 ---@field subtitle string|nil  Persistent L4 description under the page title. Empty or nil adds no extra height.
 ---@field tooltip string|nil  Alias of `subtitle` for older registrations.
+---@field tabs UnderlineTabItem[]|nil  When set, uses a single-row TabbedHeader (title | underline tabs | toggle).
+---@field initialTab any|nil  Initial selected tab value when `tabs` is set.
+---@field onTabChanged fun(value: any)|nil  Invoked when a header tab is clicked.
 
 local MainPanel = ns.Modules.New("MainPanel", {
     defaults = {
@@ -288,8 +292,84 @@ local function CreateSection(frame, def)
     local section = CreateFrame("Frame", nil, frame.pageHost)
     section:SetPoint("TOPLEFT")
     section:SetPoint("TOPRIGHT")
-    section:SetHeight(PAGE_HEADER_HEIGHT)
     section:Hide()
+
+    local body = CreateFrame("Frame", nil, frame.content)
+    body:SetPoint("TOPLEFT")
+    body:SetPoint("TOPRIGHT")
+    body:SetHeight(1)
+    body:Hide()
+    section.body = body
+    section.bodyHeight = 0
+
+    local headerAction
+    local enabled = def.enabled ~= false
+
+    local function SetHeaderActionEnabled(isEnabled)
+        if not headerAction then
+            return
+        end
+        if headerAction.SetEnabled then
+            headerAction:SetEnabled(isEnabled)
+        elseif isEnabled then
+            headerAction:Enable()
+        else
+            headerAction:Disable()
+        end
+    end
+
+    local function ApplyContentInteractive()
+        if not def.onEnabledChanged then
+            return
+        end
+        body:SetAlpha(enabled and 1 or PAGE_DISABLED_ALPHA)
+        FeatureSection.SetSubtreeInteractive(body, enabled)
+        SetHeaderActionEnabled(enabled)
+    end
+
+    if type(def.tabs) == "table" and #def.tabs > 0 then
+        local header = TabbedHeader.Create(section, {
+            title = def.headerTitle or def.title,
+            tabs = def.tabs,
+            selectedTab = def.initialTab,
+            onTabSelected = def.onTabChanged,
+            enabled = enabled,
+            onEnabledChanged = def.onEnabledChanged and function(value)
+                enabled = value == true
+                ApplyContentInteractive()
+                def.onEnabledChanged(enabled)
+            end or nil,
+        })
+        header:SetPoint("TOPLEFT")
+        header:SetPoint("TOPRIGHT")
+        section:SetHeight(header:GetHeight())
+
+        body.header = header
+        body.titleLabel = header.titleLabel
+        body.tabBar = header.tabBar
+
+        function body:SetHeaderAction(actionFrame)
+            header:SetHeaderAction(actionFrame)
+            headerAction = actionFrame
+            if def.onEnabledChanged then
+                ApplyContentInteractive()
+            else
+                SetHeaderActionEnabled(true)
+            end
+        end
+
+        if def.onEnabledChanged then
+            function body:RefreshContentInteractive()
+                ApplyContentInteractive()
+            end
+
+            ApplyContentInteractive()
+        end
+
+        return section
+    end
+
+    section:SetHeight(PAGE_HEADER_HEIGHT)
 
     local header = CreateFrame("Frame", nil, section)
     header:SetPoint("TOPLEFT")
@@ -316,56 +396,28 @@ local function CreateSection(frame, def)
     divider:SetPoint("BOTTOMRIGHT")
     divider:SetColorTexture(Widgets.UnpackColor(Colors.Border.HAIRLINE))
 
-    local body = CreateFrame("Frame", nil, frame.content)
-    body:SetPoint("TOPLEFT")
-    body:SetPoint("TOPRIGHT")
-    body:SetHeight(1)
-    body:Hide()
-    section.body = body
-    section.bodyHeight = 0
     -- Callers may add a compact readout on this row. The title stays left; a toggle, if any, stays right.
     body.header = header
     body.titleLabel = title
 
     local toggle
-    local headerAction
-    local enabled = def.enabled ~= false
-
-    local function SetHeaderActionEnabled(isEnabled)
-        if not headerAction then
-            return
-        end
-        if headerAction.SetEnabled then
-            headerAction:SetEnabled(isEnabled)
-        elseif isEnabled then
-            headerAction:Enable()
-        else
-            headerAction:Disable()
-        end
-    end
-
-    local function ApplyContentInteractive()
-        if not def.onEnabledChanged then
-            return
-        end
-        body:SetAlpha(enabled and 1 or PAGE_DISABLED_ALPHA)
-        FeatureSection.SetSubtreeInteractive(body, enabled)
-        SetHeaderActionEnabled(enabled)
-    end
 
     ---Places `frame` immediately left of the On/Off toggle, or at the header's right when there is no toggle.
     ---One action at a time; a later call replaces the anchor. Disabled with the page body; the toggle stays available.
-    ---@param frame Frame
-    function body:SetHeaderAction(frame)
-        assert(type(frame) == "table" and type(frame.SetPoint) == "function", "MainPanel header action must be a frame")
-        frame:SetParent(header)
-        frame:ClearAllPoints()
+    ---@param actionFrame Frame
+    function body:SetHeaderAction(actionFrame)
+        assert(
+            type(actionFrame) == "table" and type(actionFrame.SetPoint) == "function",
+            "MainPanel header action must be a frame"
+        )
+        actionFrame:SetParent(header)
+        actionFrame:ClearAllPoints()
         if toggle then
-            frame:SetPoint("RIGHT", toggle, "LEFT", -Spacing.MEDIUM, 0)
+            actionFrame:SetPoint("RIGHT", toggle, "LEFT", -Spacing.MEDIUM, 0)
         else
-            frame:SetPoint("RIGHT", header, "TOPRIGHT", 0, titleBandCenterY)
+            actionFrame:SetPoint("RIGHT", header, "TOPRIGHT", 0, titleBandCenterY)
         end
-        headerAction = frame
+        headerAction = actionFrame
         if def.onEnabledChanged then
             ApplyContentInteractive()
         else
