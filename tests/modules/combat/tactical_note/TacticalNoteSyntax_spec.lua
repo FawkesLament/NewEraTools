@@ -290,11 +290,30 @@ describe("TacticalNote Syntax", function()
             assert.equals("  {time:2:39,p1,i2+,lead:5,l:3} @PlayerName 提醒，注意", normalized)
         end)
 
+        it("normalizes full-width colons inside {time:...} without touching colons in body", function()
+            local line = "{TIME：1：30，LEAD：5，L：2.5} @tank 注意：躲技能"
+            local normalized, changed = Syntax.NormalizeLine(line)
+            assert.is_true(changed)
+            assert.equals("{time:1:30,lead:5,l:2.5} @tank 注意：躲技能", normalized)
+        end)
+
+        it("normalizes full-width exclamation before @-tags without touching isolated, embedded, or body !", function()
+            local line = "{time:1:30}！@tank ！@小王 ！@ foo！@bar 躲技能！"
+            local normalized, changed = Syntax.NormalizeLine(line)
+            assert.is_true(changed)
+            assert.equals("{time:1:30}!@tank !@小王 ！@ foo！@bar 躲技能！", normalized)
+        end)
+
         it("does not modify comments or plain lines", function()
-            local comment = "-- {TIME:1:00，P1}"
+            local comment = "-- {TIME：1：00，P1} ！@tank"
             local normalized, changed = Syntax.NormalizeLine(comment)
             assert.is_false(changed)
             assert.equals(comment, normalized)
+
+            local plain = "！@tank 注意：躲技能"
+            local plainNormalized, plainChanged = Syntax.NormalizeLine(plain)
+            assert.is_false(plainChanged)
+            assert.equals(plain, plainNormalized)
         end)
 
         it("adjusts caret byte offset when normalizing a line before the caret", function()

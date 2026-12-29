@@ -9,6 +9,9 @@ local Syntax = {}
 Internals.Syntax = Syntax
 
 local CHINESE_COMMA = "\239\188\140"
+local CHINESE_COLON = "\239\188\154"
+local CHINESE_EXCLAMATION = "\239\188\129"
+local CHINESE_EXCLUDE_PREFIX = CHINESE_EXCLAMATION .. "@"
 local MAX_CACHE_ENTRIES = 1000
 
 -- Hex RGB color palette (RRGGBB) for tactical note tokens (low-saturation balanced palette).
@@ -418,12 +421,22 @@ local function MatchAudienceColor(token, resolvePlayerColor, placeholderMap)
     return nil
 end
 
----Finds a leading `{time:...}` block (case-insensitive, closed with `}`).
+---Finds a leading `{time:...}` block (case-insensitive, ASCII or full-width colon, closed with `}`).
 ---@param rawLine string
 ---@return string|nil leadingSpace, string|nil openTag, string|nil inner, integer|nil closePos
 local function MatchLeadingTimeBlock(rawLine)
-    local leadingSpace, openTag, innerStart = rawLine:match("^(%s*)({[Tt][Ii][Mm][Ee]:)()")
-    if not openTag then
+    local leadingSpace, openPrefix, colonStart = rawLine:match("^(%s*)({[Tt][Ii][Mm][Ee])()")
+    if not openPrefix then
+        return nil, nil, nil, nil
+    end
+    local openTag, innerStart
+    if rawLine:sub(colonStart, colonStart) == ":" then
+        openTag = openPrefix .. ":"
+        innerStart = colonStart + 1
+    elseif rawLine:sub(colonStart, colonStart + #CHINESE_COLON - 1) == CHINESE_COLON then
+        openTag = openPrefix .. CHINESE_COLON
+        innerStart = colonStart + #CHINESE_COLON
+    else
         return nil, nil, nil, nil
     end
     local closePos = rawLine:find("}", innerStart, true)
@@ -550,7 +563,44 @@ local function NormalizeTimeParam(param)
     return param
 end
 
----Normalizes a leading `{time:...}` block on a line (lowercase `time:`/`pN`/`iN`/`lead:`/`l:`, `，` -> `,`).
+---@param body string
+---@return string
+local function NormalizeBody(body)
+    if body == "" or not body:find(CHINESE_EXCLUDE_PREFIX, 1, true) then
+        return body
+    end
+    local parts = {}
+    local pos = 1
+    local plainStart = 1
+    local len = #body
+    local prefixLen = #CHINESE_EXCLUDE_PREFIX
+    while pos <= len do
+        local wsEnd = body:match("^[ \t\r]*()", pos) or pos
+        local tokenEnd = body:match("^[^ \t\r]+()", wsEnd)
+        if not tokenEnd then
+            break
+        end
+        local tokenLen = tokenEnd - wsEnd
+        if tokenLen > prefixLen and body:sub(wsEnd, wsEnd + prefixLen - 1) == CHINESE_EXCLUDE_PREFIX then
+            if wsEnd > plainStart then
+                parts[#parts + 1] = body:sub(plainStart, wsEnd - 1)
+            end
+            parts[#parts + 1] = "!" .. body:sub(wsEnd + #CHINESE_EXCLAMATION, tokenEnd - 1)
+            plainStart = tokenEnd
+        end
+        pos = tokenEnd
+    end
+    if #parts == 0 then
+        return body
+    end
+    if plainStart <= len then
+        parts[#parts + 1] = body:sub(plainStart)
+    end
+    return table.concat(parts)
+end
+
+---Normalizes a leading `{time:...}` block and its body on a line
+---(lowercase `time:`/`pN`/`iN`/`lead:`/`l:`, `，` -> `,`, `：` -> `:` inside `{time:...}`, `！@tag` -> `!@tag`).
 ---Returns the normalized line and whether any change was made.
 ---@param rawLine string
 ---@return string normalized, boolean changed
@@ -563,6 +613,7 @@ function Syntax.NormalizeLine(rawLine)
         return rawLine, false
     end
 
+    inner = inner:gsub(CHINESE_COLON, ":")
     local parts = {}
     local pos = 1
     local len = #inner
@@ -584,7 +635,8 @@ function Syntax.NormalizeLine(rawLine)
         pos = sepPos + sepLen
     end
 
-    local normalized = leadingSpace .. "{time:" .. table.concat(parts) .. "}" .. rawLine:sub(closePos + 1)
+    local body = NormalizeBody(rawLine:sub(closePos + 1))
+    local normalized = leadingSpace .. "{time:" .. table.concat(parts) .. "}" .. body
     return normalized, normalized ~= rawLine
 end
 
