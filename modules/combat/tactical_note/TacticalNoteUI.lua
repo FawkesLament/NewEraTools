@@ -1,4 +1,4 @@
--- Tactical Note settings UI: top-level Raid/Personal/Settings tabs, flat 2-row header, notice bar, and syntax editor.
+-- Tactical Note UI: Raid/Personal/Settings/Help tabs, flat 2-row header, notice bar, and syntax editor.
 local _, ns = ...
 local L = ns.L
 local EncounterPhases = ns.EncounterPhases
@@ -26,10 +26,12 @@ local Editor = Internals.Editor
 local NameDialog = Internals.NameDialog
 local ActionMenu = Internals.ActionMenu
 local SettingsTab = Internals.SettingsTab
+local HelpTab = Internals.HelpTab
 
 local TAB_RAID = TacticalNote.KIND_RAID
 local TAB_PERSONAL = TacticalNote.KIND_PERSONAL
 local TAB_SETTINGS = "settings"
+local TAB_HELP = "help"
 
 local CFG = {
     MIN_EDITOR_HEIGHT = 240,
@@ -72,6 +74,8 @@ local ui = {
     editorView = nil,
     settingsView = nil,
     settingsTab = nil,
+    helpView = nil,
+    helpTab = nil,
     locationRow = nil,
     encounterDropdown = nil,
     diffDropdown = nil,
@@ -917,18 +921,23 @@ RefreshAll = function(reloadEditor)
         ui.topTabs:SetSelected(state.tab)
     end
     local isSettings = state.tab == TAB_SETTINGS
+    local isHelp = state.tab == TAB_HELP
+    local isEditor = not isSettings and not isHelp
     if ui.editorView then
-        ui.editorView:SetShown(not isSettings)
+        ui.editorView:SetShown(isEditor)
     end
     if ui.settingsView then
         ui.settingsView:SetShown(isSettings)
+    end
+    if ui.helpView then
+        ui.helpView:SetShown(isHelp)
     end
 
     if isSettings then
         if ui.settingsTab then
             ui.settingsTab:Refresh()
         end
-    else
+    elseif isEditor then
         RefreshEditorHeaderAndNotice()
         RefreshMatchSummary()
         if reloadEditor then
@@ -958,12 +967,13 @@ local function Build(container)
         spacing = Spacing.SMALL,
     })
 
-    -- Top-level 3 flat tabs: Raid / Personal / General Settings.
+    -- Top-level 4 flat tabs: Raid / Personal / General Settings / Help.
     local tabRow = outerStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     ui.topTabs = Widgets.CreateSegmentedControl(tabRow, {
         { value = TAB_RAID, text = L.TACTICAL_NOTE_TAB_RAID },
         { value = TAB_PERSONAL, text = L.TACTICAL_NOTE_TAB_PERSONAL },
         { value = TAB_SETTINGS, text = L.TACTICAL_NOTE_TAB_SETTINGS },
+        { value = TAB_HELP, text = L.TACTICAL_NOTE_TAB_HELP },
     }, function(nextTab)
         if nextTab == state.tab then
             return
@@ -1244,12 +1254,20 @@ local function Build(container)
     ui.settingsView:Hide()
     ui.settingsTab = SettingsTab.Build(ui.settingsView)
 
+    -- View 3: Help view.
+    ui.helpView = CreateFrame("Frame", nil, viewHost)
+    ui.helpView:SetAllPoints(viewHost)
+    ui.helpView:Hide()
+
     local pageScroll = FindPageScrollFrame(container)
 
     local function SyncViewportHeight()
         if state.tab == TAB_SETTINGS then
             local settingsHeight = ui.settingsTab and ui.settingsTab:GetHeight() or 0
             outerStack:SetEntryHeight(viewHost, settingsHeight)
+        elseif state.tab == TAB_HELP then
+            local helpHeight = ui.helpTab and ui.helpTab:GetHeight() or 0
+            outerStack:SetEntryHeight(viewHost, helpHeight)
         else
             local phaseHeight = ui.phaseBar:IsShown() and state.phaseBarHeight or 0
             editorStack:SetEntryHeight(ui.phaseSlot, phaseHeight)
@@ -1273,10 +1291,16 @@ local function Build(container)
         if container.SetContentHeight then
             container:SetContentHeight(outerStack:GetHeight())
         end
-        if state.tab ~= TAB_SETTINGS and ui.editor then
+        if (state.tab == TAB_RAID or state.tab == TAB_PERSONAL) and ui.editor then
             ui.editor:SyncGeometry()
         end
     end
+
+    ui.helpTab = HelpTab.Build(ui.helpView, function()
+        if state.tab == TAB_HELP then
+            SyncViewportHeight()
+        end
+    end)
 
     ui.refreshLayoutHeights = SyncViewportHeight
 
@@ -1287,7 +1311,7 @@ local function Build(container)
     container:HookScript("OnShow", function()
         AutoLocateOnOpen()
         RefreshAll(true)
-        if state.tab ~= TAB_SETTINGS and ui.editor then
+        if (state.tab == TAB_RAID or state.tab == TAB_PERSONAL) and ui.editor then
             ui.editor:OnShow()
         end
     end)
@@ -1313,7 +1337,7 @@ function TacticalNote:OnEnable()
         if ui.editor then
             ui.editor:OnRosterChanged()
         end
-        if ui.container and ui.container:IsVisible() and state.tab ~= TAB_SETTINGS then
+        if ui.container and ui.container:IsVisible() and (state.tab == TAB_RAID or state.tab == TAB_PERSONAL) then
             RefreshDiagnosticsBar(GetCurrentSelectedNote())
         end
     end)

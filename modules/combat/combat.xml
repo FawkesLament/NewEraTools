@@ -39,5 +39,6 @@
     <Script file="tactical_note\ui\_NameDialog.lua"/>
     <Script file="tactical_note\ui\_ActionMenu.lua"/>
     <Script file="tactical_note\ui\_SettingsTab.lua"/>
+    <Script file="tactical_note\ui\_HelpTab.lua"/>
     <Script file="tactical_note\TacticalNoteUI.lua"/>
 </Ui>

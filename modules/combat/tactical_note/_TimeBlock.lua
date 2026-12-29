@@ -37,6 +37,7 @@ local CHINESE_COMMA = "\239\188\140"
 ---@field severity "error"|"warning"|nil
 ---@field seconds number|nil
 ---@field phaseId string|nil
+---@field persistPhase boolean|nil
 ---@field leadSeconds number|nil
 
 ---@class TacticalNoteTimeBlock
@@ -81,6 +82,22 @@ function TimeBlock.ParseTimeValue(core)
         end
     end
     return nil, nil
+end
+
+---Parses a phase token (`p<N>`, `i<N>`, or with trailing `+` to persist past phase end; case-insensitive).
+---Returns `(phaseId, persistPhase)` when valid, or `(nil, false)` otherwise.
+---@param core string
+---@return string|nil phaseId, boolean persistPhase
+function TimeBlock.ParsePhaseParam(core)
+    if type(core) ~= "string" or core == "" then
+        return nil, false
+    end
+    local base, plus = core:match("^(.-)(%+?)$")
+    local phaseId = EncounterPhases.NormalizePhaseId(base)
+    if not phaseId then
+        return nil, false
+    end
+    return phaseId, plus == "+"
 end
 
 ---Parses a `lead:<n>` / `l:<n>` token (case-insensitive) and validates against `[LEAD_TIME_MIN, LEAD_TIME_MAX]`.
@@ -205,6 +222,7 @@ function TimeBlock.ParseLine(rawLine, encounterID)
             severity = nil,
             seconds = nil,
             phaseId = nil,
+            persistPhase = nil,
             leadSeconds = nil,
         }
 
@@ -223,7 +241,7 @@ function TimeBlock.ParseLine(rawLine, encounterID)
                     param.kind = "time"
                     param.errorCode = "INVALID_TIME"
                     param.severity = "error"
-                elseif EncounterPhases.NormalizePhaseId(core) ~= nil or TimeBlock.ParseLeadParam(core) then
+                elseif TimeBlock.ParsePhaseParam(core) ~= nil or TimeBlock.ParseLeadParam(core) then
                     param.kind = "time"
                     param.errorCode = "MISSING_TIME"
                     param.severity = "error"
@@ -239,10 +257,11 @@ function TimeBlock.ParseLine(rawLine, encounterID)
                 param.errorCode = "UNKNOWN_PARAM"
                 param.severity = "error"
             else
-                local phaseId = EncounterPhases.NormalizePhaseId(core)
+                local phaseId, persistPhase = TimeBlock.ParsePhaseParam(core)
                 if phaseId then
                     param.kind = "phase"
                     param.phaseId = phaseId
+                    param.persistPhase = persistPhase
                     if seenPhase then
                         param.errorCode = "DUPLICATE_PHASE"
                         param.severity = "error"

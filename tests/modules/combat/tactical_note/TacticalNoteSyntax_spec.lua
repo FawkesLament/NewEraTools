@@ -63,6 +63,8 @@ describe("TacticalNote Syntax", function()
                 { raw = "{time:0:40,i1} 开减伤", expected = { "|cffa87b82i1|r" } },
                 { raw = "{time:0:40,I2} 开减伤", expected = { "|cffb57995I2|r" } },
                 { raw = "{time:0:40,i3} 开减伤", expected = { "|cff9e8476i3|r" } },
+                { raw = "{time:1:12,p2+} 开减伤", expected = { "|cffb0825cp2+|r" } },
+                { raw = "{time:0:40,I1+,lead:5} 开减伤", expected = { "|cffa87b82I1+|r", "|cff7d9384lead:5|r" } },
             }
             for _, item in ipairs(cases) do
                 local rendered = Syntax.ColorLine(item.raw)
@@ -105,9 +107,13 @@ describe("TacticalNote Syntax", function()
             assert.is_true(onUnregistered:find("|cffff5c8ai1|r", 1, true) ~= nil)
 
             local p2OnCoiled = Syntax.ColorLine("{time:0:30,p2} P2", nil, nil, coiledAltar)
+            local p2PersistOnCoiled = Syntax.ColorLine("{time:1:12,p2+} P2+", nil, nil, coiledAltar)
+            local i1PersistOnCoiled = Syntax.ColorLine("{time:0:30,i1+} I1+", nil, nil, coiledAltar)
             local p2OnUnregistered = Syntax.ColorLine("{time:0:30,p2} P2", nil, nil, 999999)
             local p1OnUnregistered = Syntax.ColorLine("{time:0:30,p1} P1", nil, nil, 999999)
             assert.is_true(p2OnCoiled:find("|cffb0825cp2|r", 1, true) ~= nil)
+            assert.is_true(p2PersistOnCoiled:find("|cffb0825cp2+|r", 1, true) ~= nil)
+            assert.is_true(i1PersistOnCoiled:find("|cffff5c8ai1+|r", 1, true) ~= nil)
             assert.is_true(p2OnUnregistered:find("|cffff5c8ap2|r", 1, true) ~= nil)
             assert.is_true(p1OnUnregistered:find("|cff688fa0p1|r", 1, true) ~= nil)
         end)
@@ -278,10 +284,10 @@ describe("TacticalNote Syntax", function()
         end)
 
         it("normalizes Chinese commas and time block keywords without touching body or player names", function()
-            local line = "  {TIME:2:39，P1，I2，LEAD:5,L:3} @PlayerName 提醒，注意"
+            local line = "  {TIME:2:39，P1，I2+，LEAD:5,L:3} @PlayerName 提醒，注意"
             local normalized, changed = Syntax.NormalizeLine(line)
             assert.is_true(changed)
-            assert.equals("  {time:2:39,p1,i2,lead:5,l:3} @PlayerName 提醒，注意", normalized)
+            assert.equals("  {time:2:39,p1,i2+,lead:5,l:3} @PlayerName 提醒，注意", normalized)
         end)
 
         it("does not modify comments or plain lines", function()

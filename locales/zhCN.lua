@@ -715,7 +715,34 @@ L.TACTICAL_NOTE_MEMBER_BADGE = "%s · %d队"
 L.TACTICAL_NOTE_TAB_RAID = "团队战术"
 L.TACTICAL_NOTE_TAB_PERSONAL = "个人战术"
 L.TACTICAL_NOTE_TAB_SETTINGS = "通用设置"
+L.TACTICAL_NOTE_TAB_HELP = "使用帮助"
 L.TACTICAL_NOTE_SETTINGS_ALERT_TITLE = "警报与预览"
+L.TACTICAL_NOTE_HELP_TIME_TITLE = "{time:...} 时间提醒（每行一条）"
+L.TACTICAL_NOTE_HELP_TIME_FORMAT =
+    "- 基本写法：{time:时间} @提醒对象 提醒内容。时间可写 分:秒 或秒数（如 1:12.5、90），默认从开怪算起；括号和冒号需用英文符号。"
+L.TACTICAL_NOTE_HELP_TIME_PHASE =
+    "- 按阶段计时：用逗号加上阶段名（p 为阶段、i 为转阶段，如 p2、i1），换阶段后未触发的提醒会自动取消；加 +（如 p2+）则换阶段后仍继续计时。"
+L.TACTICAL_NOTE_HELP_TIME_LEAD =
+    "- 提前弹出：大字警报默认提前 5 秒提醒（可在「通用设置」修改）；加 lead:8 或 l:8 可为该行单独设置提前秒数。"
+L.TACTICAL_NOTE_HELP_TIME_COMMENT = "- 备注行：行首写 -- 或 # 可写标题或备忘，战斗中不会触发。"
+L.TACTICAL_NOTE_HELP_TIME_EXAMPLE = [[
+-- 开怪阶段示例
+{time:0:30} @all 开怪 30 秒全团提醒
+{time:1:12,p2} @healer P2 第 1:12 提醒（换阶段自动取消）
+{time:1:12,p2+,lead:8} @tank P2 起 1:12 提醒（换阶段继续，提前 8 秒）]]
+L.TACTICAL_NOTE_HELP_AUDIENCE_TITLE = "@ 指定大字警报提醒对象"
+L.TACTICAL_NOTE_HELP_AUDIENCE_SCOPE_NOTE =
+    "注意：@ 只决定谁会看到大字警报，不影响滚动预览窗。"
+L.TACTICAL_NOTE_HELP_AUDIENCE_BUILTIN = "- 提醒对象：@all（全团）、@tank/@t（坦克）、@healer/@h（治疗）、"
+    .. "@dps/@d（输出）、@melee/@m（近战）、@ranged/@r（远程）、@g1～@g8（小队）或 @角色名；不写 @ 不会弹大字警报。"
+L.TACTICAL_NOTE_HELP_AUDIENCE_EXCLUDE = "- 组合与排除：连续写多个 @ 表示「满足任意一个即提醒」；"
+    .. "加 !@角色名 或 !@定位 可从中排除（只写 !@ 时默认全团排除）。同一行可分多段，每组只看到后面的提醒内容。"
+L.TACTICAL_NOTE_HELP_AUDIENCE_PLACEHOLDER =
+    "- 人员代称：单独一行写 @代称 = 玩家1 玩家2（名字间用空格隔开），下面就能直接用 @代称 代表这些人。"
+L.TACTICAL_NOTE_HELP_AUDIENCE_EXAMPLE = [[
+@分摊 = 蓝蓝的浅风 薄荷味的糖
+{time:0:45} @tank 换嘲 @healer !@猫小小 抬血
+{time:1:20} @分摊 @猫小小 接球]]
 L.TACTICAL_NOTE_DELETE_CONFIRM_TITLE = "删除战术板"
 L.TACTICAL_NOTE_DELETE_CONFIRM_HINT = "确定要删除非空战术板「%s」吗？此操作无法撤销。"
 L.TACTICAL_NOTE_DELETE_CONFIRM_ACTION = "确认删除"

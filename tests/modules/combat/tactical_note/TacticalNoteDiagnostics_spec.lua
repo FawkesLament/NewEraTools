@@ -83,18 +83,27 @@ describe("TacticalNote Diagnostics", function()
     end)
 
     describe("time block and phase rules", function()
-        it("accepts valid pull-relative, phase-scoped, and flexible-order phase/lead timers", function()
+        it("accepts pull-relative, phase-scoped, phase-persisting, and flexible-order phase/lead timers", function()
             local coiledAltar = ns.EncounterCatalog.ID.COILED_ALTAR
             local raw = table.concat({
                 "{time:0:00} 开怪",
                 "{time:0:30,p1} P1 减伤",
                 "{time:0:30,p2,lead:5} P2 减伤",
-                "{time:1:05.5,l:0,i2} 易伤爆发",
-                "{time:90,lead:30,P3} P3 减伤",
+                "{time:1:12,p2+} P2 跨阶段提醒",
+                "{time:1:05.5,l:0,i2+} 易伤爆发",
+                "{time:90,lead:30,P3+} P3 减伤",
             }, "\n")
 
             local report = Diagnostics.Collect(raw, { encounterID = coiledAltar })
             assert.equals(0, #report.items)
+
+            local TimeBlock = ns.Modules.Internals("TacticalNote").TimeBlock
+            local scoped = TimeBlock.ParseLine("{time:1:12,p2} A", coiledAltar)
+            local persisted = TimeBlock.ParseLine("{time:1:12,p2+} B", coiledAltar)
+            assert.equals("p2", scoped.params[2].phaseId)
+            assert.is_false(scoped.params[2].persistPhase)
+            assert.equals("p2", persisted.params[2].phaseId)
+            assert.is_true(persisted.params[2].persistPhase)
         end)
 
         it("reports syntax errors per line for malformed {time:...} blocks", function()
@@ -104,6 +113,8 @@ describe("TacticalNote Diagnostics", function()
                 "{time:p2,0:30} 阶段在前",
                 "{time:1:75} 秒数越界",
                 "{time:0:30,p1,p2} 重复阶段",
+                "{time:0:30,p1+,p2+} 重复跨阶段",
+                "{time:0:30,p2++} 双加号",
                 "{time:0:30,lead:5,l:3} 重复提前量",
                 "{time:0:30,lead:35} 提前量超限",
                 "{time:0:30,foo} 未知参数",
@@ -112,7 +123,7 @@ describe("TacticalNote Diagnostics", function()
 
             local report = Diagnostics.Collect(raw, { encounterID = 0 })
             assert.equals(0, report.warningCount)
-            assert.equals(10, report.errorCount)
+            assert.equals(12, report.errorCount)
 
             local codes = {}
             for index, item in ipairs(report.items) do
@@ -125,10 +136,12 @@ describe("TacticalNote Diagnostics", function()
                 "3:DUPLICATE_TIME",
                 "4:INVALID_TIME",
                 "5:DUPLICATE_PHASE",
-                "6:DUPLICATE_LEAD",
-                "7:INVALID_LEAD",
-                "8:UNKNOWN_PARAM",
-                "9:UNKNOWN_PARAM",
+                "6:DUPLICATE_PHASE",
+                "7:UNKNOWN_PARAM",
+                "8:DUPLICATE_LEAD",
+                "9:INVALID_LEAD",
+                "10:UNKNOWN_PARAM",
+                "11:UNKNOWN_PARAM",
             }, codes)
         end)
 

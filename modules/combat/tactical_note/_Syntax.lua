@@ -540,9 +540,9 @@ local function NormalizeTimeParam(param)
     if core == "" then
         return param
     end
-    local phaseKey = Syntax.NormalizePhaseKey(core)
+    local phaseKey, persistPhase = TimeBlock.ParsePhaseParam(core)
     if phaseKey then
-        return leadSpaces .. phaseKey .. trailSpaces
+        return leadSpaces .. phaseKey .. (persistPhase and "+" or "") .. trailSpaces
     end
     if IsLeadParam(core) then
         return leadSpaces .. core:lower() .. trailSpaces

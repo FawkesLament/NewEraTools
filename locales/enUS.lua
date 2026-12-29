@@ -725,7 +725,35 @@ L.TACTICAL_NOTE_MEMBER_BADGE = "%s · G%d"
 L.TACTICAL_NOTE_TAB_RAID = "Raid"
 L.TACTICAL_NOTE_TAB_PERSONAL = "Personal"
 L.TACTICAL_NOTE_TAB_SETTINGS = "General"
+L.TACTICAL_NOTE_TAB_HELP = "Help"
 L.TACTICAL_NOTE_SETTINGS_ALERT_TITLE = "Alerts & Preview"
+L.TACTICAL_NOTE_HELP_TIME_TITLE = "{time:...} Timed Reminders (One Per Line)"
+L.TACTICAL_NOTE_HELP_TIME_FORMAT = "- Basics: {time:time} @target message. Use m:ss or seconds "
+    .. "(e.g. 1:12.5, 90); counts from pull by default."
+L.TACTICAL_NOTE_HELP_TIME_PHASE = "- Phases: Add a comma and phase name (p = phase, i = intermission, "
+    .. "e.g. p2, i1); pending alerts cancel on phase change unless you add + (e.g. p2+)."
+L.TACTICAL_NOTE_HELP_TIME_LEAD = "- Early warning: Large Callouts appear 5s early by default "
+    .. "(configurable in General); add lead:8 or l:8 to override for that line."
+L.TACTICAL_NOTE_HELP_TIME_COMMENT = "- Notes: Start a line with -- or # for headings or notes (will not trigger)."
+L.TACTICAL_NOTE_HELP_TIME_EXAMPLE = [[
+-- Pull phase example
+{time:0:30} @all Raid-wide reminder 30s after pull
+{time:1:12,p2} @healer 1:12 into P2 (cancels on phase change)
+{time:1:12,p2+,lead:8} @tank 1:12 after P2 starts (keeps going, 8s early)]]
+L.TACTICAL_NOTE_HELP_AUDIENCE_TITLE = "@ Large Callout Targets"
+L.TACTICAL_NOTE_HELP_AUDIENCE_SCOPE_NOTE =
+    "Note: @ only decides who sees Large Callouts and does not affect Scrolling Preview."
+L.TACTICAL_NOTE_HELP_AUDIENCE_BUILTIN = "- Targets: @all, @tank/@t, @healer/@h, @dps/@d, @melee/@m, "
+    .. "@ranged/@r, @g1 to @g8, or @PlayerName. Without @, no Large Callout triggers."
+L.TACTICAL_NOTE_HELP_AUDIENCE_EXCLUDE = "- Combine & exclude: Consecutive @ tags match anyone listed; "
+    .. "add !@Name or !@role to exclude them (!@ alone defaults to @all minus them). "
+    .. "Split one line into multiple segments so each group sees only its own text."
+L.TACTICAL_NOTE_HELP_AUDIENCE_PLACEHOLDER =
+    "- Aliases: Put @alias = Player1 Player2 (space-separated) on its own line, then use @alias below."
+L.TACTICAL_NOTE_HELP_AUDIENCE_EXAMPLE = [[
+@soak = Alice Bob
+{time:0:45} @tank Taunt @healer !@Charlie Raid CD
+{time:1:20} @soak @Charlie Soak orbs]]
 L.TACTICAL_NOTE_DELETE_CONFIRM_TITLE = "Delete Tactical Note"
 L.TACTICAL_NOTE_DELETE_CONFIRM_HINT = "Delete non-empty tactical note \"%s\"? This cannot be undone."
 L.TACTICAL_NOTE_DELETE_CONFIRM_ACTION = "Delete Note"
