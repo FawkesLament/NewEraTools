@@ -1,8 +1,7 @@
--- Tactical Note general settings tab: grouped FeatureSection cards for global alert and preview options.
+-- Tactical Note general settings tab: FeatureSection cards for large callout and scrolling preview options.
 local _, ns = ...
 local L = ns.L
 local Theme = ns.Theme
-local Checkbox = ns.Checkbox
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local Widgets = ns.Widgets
@@ -19,37 +18,6 @@ Internals.SettingsTab = SettingsTab
 
 local LEAD_TIME_DIGITS = 4
 
----@param parent Frame
----@param text string
----@param initial boolean
----@param onChanged fun(checked: boolean)
----@return CheckButton box
-local function MountCheckboxRow(parent, text, initial, onChanged)
-    local box = Checkbox.Create(parent)
-    box:SetChecked(initial)
-    box:SetPoint("LEFT", parent, "LEFT")
-
-    local label = Widgets.CreateLabel(parent, Fonts.BODY, text)
-    label:SetJustifyH("LEFT")
-    label:SetWordWrap(false)
-
-    local hitArea = CreateFrame("Button", nil, parent)
-    hitArea:SetPoint("LEFT", box, "RIGHT", Spacing.SMALL, 0)
-    hitArea:SetSize(math.max(label:GetStringWidth(), 1), Sizes.CONTROL_HEIGHT)
-    label:SetPoint("LEFT", hitArea, "LEFT")
-
-    box:SetScript("OnClick", function(self)
-        onChanged(self:GetChecked() == true)
-    end)
-    hitArea:SetScript("OnClick", function()
-        local nextChecked = not box:GetChecked()
-        box:SetChecked(nextChecked)
-        onChanged(nextChecked)
-    end)
-
-    return box
-end
-
 ---@class TacticalNoteSettingsTab
 ---@field GetHeight fun(self: TacticalNoteSettingsTab): number
 ---@field Refresh fun(self: TacticalNoteSettingsTab)
@@ -58,44 +26,34 @@ end
 ---@param container Frame
 ---@return TacticalNoteSettingsTab
 function SettingsTab.Build(container)
+    local refreshing = false
+
     local stack = Layout.Stack(container, {
         paddingX = 0,
         paddingY = Spacing.SMALL,
         spacing = Spacing.MEDIUM,
     })
 
-    local alertCard = FeatureSection.Create(stack, {
-        title = L.TACTICAL_NOTE_SETTINGS_ALERT_TITLE,
-        toggle = false,
+    local calloutCard = FeatureSection.Create(stack, {
+        title = L.CALLOUT_TITLE,
+        enabled = TacticalNote:IsCalloutEnabled(),
+        onEnabledChanged = function(enabled)
+            if not refreshing then
+                TacticalNote:SetCalloutEnabled(enabled)
+            end
+        end,
     })
+    local moreSettingsButton =
+        Widgets.CreateMoreSettingsButton(calloutCard, "boss_alert", L.BOSS_ALERT_MORE_SETTINGS_TOOLTIP)
+    calloutCard:SetHeaderAction(moreSettingsButton)
 
-    local cardStack = Layout.Stack(alertCard.content, {
+    local calloutStack = Layout.Stack(calloutCard.content, {
         paddingX = 0,
         paddingY = 0,
         spacing = Spacing.SMALL,
     })
 
-    local calloutRow = cardStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local calloutBox = MountCheckboxRow(
-        calloutRow,
-        L.TACTICAL_NOTE_ENABLE_CALLOUT,
-        TacticalNote:IsCalloutEnabled(),
-        function(checked)
-            TacticalNote:SetCalloutEnabled(checked)
-        end
-    )
-
-    local previewRow = cardStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local previewBox = MountCheckboxRow(
-        previewRow,
-        L.TACTICAL_NOTE_ENABLE_PREVIEW,
-        TacticalNote:IsPreviewEnabled(),
-        function(checked)
-            TacticalNote:SetPreviewEnabled(checked)
-        end
-    )
-
-    local leadRow = cardStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local leadRow = calloutStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local leadLabel = Widgets.CreateLabel(leadRow, Fonts.BODY, L.TACTICAL_NOTE_DEFAULT_LEAD_TIME)
     leadLabel:SetJustifyH("LEFT")
     leadLabel:SetWordWrap(false)
@@ -105,6 +63,11 @@ function SettingsTab.Build(container)
     leadTimeBox:SetPoint("LEFT", leadLabel, "RIGHT", Spacing.MEDIUM, 0)
     leadTimeBox:SetText(TacticalNote.FormatLeadTime(TacticalNote:GetDefaultLeadTime()))
 
+    local leadUnitLabel = Widgets.CreateLabel(leadRow, Fonts.BODY, L.SECONDS_SUFFIX)
+    leadUnitLabel:SetJustifyH("LEFT")
+    leadUnitLabel:SetWordWrap(false)
+    leadUnitLabel:SetPoint("LEFT", leadTimeBox, "RIGHT", Spacing.TINY, 0)
+
     local function CommitLeadTime()
         local _, currentValue = TacticalNote:SetDefaultLeadTime(leadTimeBox:GetText())
         leadTimeBox:SetText(TacticalNote.FormatLeadTime(currentValue))
@@ -112,7 +75,33 @@ function SettingsTab.Build(container)
     leadTimeBox:HookScript("OnEnterPressed", CommitLeadTime)
     leadTimeBox:HookScript("OnEditFocusLost", CommitLeadTime)
 
-    alertCard:SetContentHeight(cardStack:GetHeight())
+    calloutCard:SetContentHeight(calloutStack:GetHeight())
+    calloutCard:RefreshContentInteractive()
+
+    local previewCard = FeatureSection.Create(stack, {
+        title = L.TACTICAL_NOTE_SETTINGS_PREVIEW_TITLE,
+        enabled = TacticalNote:IsPreviewEnabled(),
+        onEnabledChanged = function(enabled)
+            if not refreshing then
+                TacticalNote:SetPreviewEnabled(enabled)
+            end
+        end,
+    })
+
+    local previewStack = Layout.Stack(previewCard.content, {
+        paddingX = 0,
+        paddingY = 0,
+        spacing = Spacing.SMALL,
+    })
+
+    local placeholderRow = previewStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local placeholderLabel =
+        Widgets.CreateLabel(placeholderRow, Fonts.MUTED, L.TACTICAL_NOTE_SETTINGS_PREVIEW_COMING_SOON)
+    placeholderLabel:SetJustifyH("LEFT")
+    placeholderLabel:SetWordWrap(false)
+    placeholderLabel:SetPoint("LEFT", placeholderRow, "LEFT")
+
+    previewCard:SetContentHeight(previewStack:GetHeight())
 
     ---@type TacticalNoteSettingsTab
     local instance = {}
@@ -122,9 +111,11 @@ function SettingsTab.Build(container)
     end
 
     instance.Refresh = function(_)
-        calloutBox:SetChecked(TacticalNote:IsCalloutEnabled())
-        previewBox:SetChecked(TacticalNote:IsPreviewEnabled())
+        refreshing = true
+        calloutCard:SetEnabled(TacticalNote:IsCalloutEnabled())
+        previewCard:SetEnabled(TacticalNote:IsPreviewEnabled())
         leadTimeBox:SetText(TacticalNote.FormatLeadTime(TacticalNote:GetDefaultLeadTime()))
+        refreshing = false
     end
 
     return instance
