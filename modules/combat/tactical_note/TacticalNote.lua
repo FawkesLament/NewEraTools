@@ -60,6 +60,7 @@ local VALID_ROLES = {
 ---@field scopeClassFile string|nil
 ---@field scopeSpecID integer|nil
 ---@field text string
+---@field synced boolean|nil
 
 ---@class TacticalNoteResolved
 ---@field raid TacticalNoteEntry|nil
@@ -141,6 +142,21 @@ local activeContext = {
 local contextListeners = {}
 ---@type { callback: fun(), active: boolean }[]
 local settingsListeners = {}
+---@type { callback: fun(entry: TacticalNoteEntry, sender: string|nil), active: boolean }[]
+local syncedNoteListeners = {}
+
+local function NotifySyncedNoteApplied(entry, sender)
+    local snapshot = {}
+    for index = 1, #syncedNoteListeners do
+        snapshot[index] = syncedNoteListeners[index]
+    end
+    for index = 1, #snapshot do
+        local listener = snapshot[index]
+        if listener.active then
+            listener.callback(entry, sender)
+        end
+    end
+end
 
 local function NotifySettingsChanged()
     local snapshot = {}
@@ -845,7 +861,8 @@ end
 ---@field scopeRole PlayerRole|nil
 ---@field scopeClassFile string|nil
 ---@field scopeSpecID integer|nil
----@field text string|nil
+---@field text string
+---@field synced boolean|nil|nil
 
 ---@param encounterID integer
 ---@param options TacticalNoteCreateOptions|nil
@@ -1212,6 +1229,86 @@ function TacticalNote.SetSyncHandler(_, handler)
     syncHandler = handler
 end
 
+---Subscribes to incoming synced Raid notes being applied locally.
+---@param callback fun(entry: TacticalNoteEntry, sender: string|nil)
+---@return fun() unsubscribe
+function TacticalNote.OnSyncedNoteApplied(_, callback)
+    assert(type(callback) == "function", "Bad synced note listener")
+    local entry = { callback = callback, active = true }
+    syncedNoteListeners[#syncedNoteListeners + 1] = entry
+    return function()
+        if not entry.active then
+            return
+        end
+        entry.active = false
+        for index, candidate in ipairs(syncedNoteListeners) do
+            if candidate == entry then
+                table.remove(syncedNoteListeners, index)
+                break
+            end
+        end
+    end
+end
+
+---Creates or updates the synced Raid plan for `(encounterID, difficulty)`, enables it,
+---and demotes any other active local Raid plan in that slot to standby without modifying local plans.
+---@param encounterID integer
+---@param difficulty integer
+---@param name string|nil
+---@param text string|nil
+---@param sender string|nil
+---@return TacticalNoteEntry|nil
+function TacticalNote:ApplySyncedRaidNote(encounterID, difficulty, name, text, sender)
+    if type(encounterID) ~= "number" or not self:IsKnownEncounter(encounterID) then
+        return nil
+    end
+    local normalizedDiff = NormalizeDifficulty(difficulty)
+    local cleanName = type(name) == "string" and name:match("^%s*(.-)%s*$") or ""
+    if cleanName == "" then
+        cleanName = L.TACTICAL_NOTE_DEFAULT_RAID_NAME
+    end
+    local cleanText = type(text) == "string" and text or ""
+
+    local bucket = self:GetEncounterNoteBucket(encounterID, true)
+    local target = nil
+    for _, candidate in ipairs(bucket) do
+        if candidate.kind == KIND_RAID and candidate.difficulty == normalizedDiff and candidate.synced == true then
+            target = candidate
+            break
+        end
+    end
+
+    if target then
+        target.name = cleanName
+        target.text = cleanText
+        target.enabled = true
+    else
+        local ctx = Player.GetActivationContext()
+        target = {
+            id = self:AllocateNoteID(),
+            encounterID = encounterID,
+            kind = KIND_RAID,
+            name = cleanName,
+            enabled = true,
+            difficulty = normalizedDiff,
+            scopeType = SCOPE_ALWAYS,
+            scopeRole = ctx.role or "DAMAGER",
+            scopeClassFile = ctx.classFile,
+            scopeSpecID = ctx.specializationId,
+            text = cleanText,
+            synced = true,
+        }
+        bucket[#bucket + 1] = target
+    end
+
+    self:EnforceSlotExclusivity(encounterID, target)
+    self:OnNoteSaved(encounterID, target.text, target.id)
+    NotifySettingsChanged()
+    self:RefreshActiveContext()
+    NotifySyncedNoteApplied(target, sender)
+    return target
+end
+
 ---Syncs the active Raid note for `(encounterID, difficulty)` to the raid via the registered handler.
 ---@param encounterID integer
 ---@param difficulty integer
@@ -1278,6 +1375,7 @@ function TacticalNote:SanitizeNoteEntry(entry, encounterID)
         scopeClassFile = NormalizeClassFile(entry.scopeClassFile),
         scopeSpecID = NormalizeSpecID(entry.scopeSpecID),
         text = type(entry.text) == "string" and entry.text or "",
+        synced = entry.synced == true or nil,
     }
 end
 

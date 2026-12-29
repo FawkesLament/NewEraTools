@@ -22,6 +22,7 @@ local TacticalNote = ns.Modules.Get("TacticalNote")
 local Internals = ns.Modules.Internals("TacticalNote")
 local Diagnostics = Internals.Diagnostics
 local Runner = Internals.Runner
+local Sync = Internals.Sync
 local Syntax = Internals.Syntax
 local Editor = Internals.Editor
 local NameDialog = Internals.NameDialog
@@ -1472,6 +1473,22 @@ function TacticalNote:OnEnable()
     Syntax.SetPlayerColorResolver(TacticalNote.ResolveRosterPlayerColor)
     self:EnableContextTracking()
     Runner.Enable()
+    Sync.Enable()
+    self:OnSyncedNoteApplied(function(entry)
+        if not ui.container or not ui.container:IsVisible() then
+            return
+        end
+        if
+            state.tab == TAB_RAID
+            and state.encounterID == entry.encounterID
+            and state.difficulty == entry.difficulty
+        then
+            state.noteID = entry.id
+            RefreshAll(true)
+        else
+            RefreshAll(false)
+        end
+    end)
     Runner.OnTestStateChanged(function(testState)
         if ui.testButton then
             StyleTestButton(ui.testButton, testState.active, GetCurrentSelectedNote() ~= nil)
