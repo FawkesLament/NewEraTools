@@ -1,0 +1,137 @@
+local Loader = require("helpers.loader")
+
+describe("TacticalNote Parser", function()
+    local ns, Parser
+
+    before_each(function()
+        ns = Loader.Load()
+        ns.Modules.Start(ns.Database.Load(nil))
+        Parser = ns.Modules.Internals("TacticalNote").Parser
+    end)
+
+    describe("distance classification", function()
+        it("classifies tanks and melee healers as melee and ranged healers as ranged", function()
+            -- Tanks
+            assert.equals("melee", Parser.ResolveDistance(73, "TANK", "WARRIOR"))
+            assert.equals("melee", Parser.ResolveDistance(250, "TANK", "DEATHKNIGHT"))
+            -- Melee healers (Holy Paladin, Mistweaver Monk)
+            assert.equals("melee", Parser.ResolveDistance(65, "HEALER", "PALADIN"))
+            assert.equals("melee", Parser.ResolveDistance(270, "HEALER", "MONK"))
+            -- Ranged healers
+            assert.equals("ranged", Parser.ResolveDistance(105, "HEALER", "DRUID"))
+            assert.equals("ranged", Parser.ResolveDistance(256, "HEALER", "PRIEST"))
+            assert.equals("ranged", Parser.ResolveDistance(1468, "HEALER", "EVOKER"))
+            -- Melee vs ranged DPS
+            assert.equals("melee", Parser.ResolveDistance(255, "DAMAGER", "HUNTER"))
+            assert.equals("ranged", Parser.ResolveDistance(253, "DAMAGER", "HUNTER"))
+            assert.equals("melee", Parser.ResolveDistance(263, "DAMAGER", "SHAMAN"))
+            assert.equals("ranged", Parser.ResolveDistance(262, "DAMAGER", "SHAMAN"))
+            assert.equals("ranged", Parser.ResolveDistance(1480, "DAMAGER", "DEMONHUNTER"))
+        end)
+    end)
+
+    describe("line compilation and audience matching", function()
+        it("skips comments, non-time lines, lines without @ tags, and time <= 0", function()
+            local raw = table.concat({
+                "-- comment",
+                "# another comment",
+                "@soak = Alice Bob",
+                "plain text line",
+                "{time:0:00} @all 开怪零秒跳过",
+                "{time:0:30} 无标签不弹大字",
+                "{time:0:45} @all 有效提醒",
+            }, "\n")
+
+            local events = Parser.ParseNote(raw, {
+                playerContext = { fullName = "Alice-Realm", role = "DAMAGER", specializationId = 62 },
+            })
+            assert.equals(1, #events)
+            assert.equals(45, events[1].seconds)
+            assert.is_nil(events[1].phaseId)
+            assert.is_false(events[1].persistPhase)
+            assert.equals(5, events[1].leadSeconds)
+            assert.equals("有效提醒", events[1].text)
+        end)
+
+        it("parses phase, persistPhase (+), and lead overrides", function()
+            local coiledAltar = ns.EncounterCatalog.ID.COILED_ALTAR
+            local raw = table.concat({
+                "{time:0:30} @all 整场计时",
+                "{time:1:12,p2,lead:8} @all P2 阶段计时",
+                "{time:0:20,i2+,l:2.5} @all 转阶段延续",
+            }, "\n")
+
+            local events = Parser.ParseNote(raw, {
+                encounterID = coiledAltar,
+                defaultLeadTime = 6,
+                playerContext = { fullName = "Alice-Realm", role = "HEALER", specializationId = 105 },
+            })
+            assert.equals(3, #events)
+
+            assert.is_nil(events[1].phaseId)
+            assert.is_false(events[1].persistPhase)
+            assert.equals(6, events[1].leadSeconds)
+
+            assert.equals("p2", events[2].phaseId)
+            assert.is_false(events[2].persistPhase)
+            assert.equals(8, events[2].leadSeconds)
+
+            assert.equals("i2", events[3].phaseId)
+            assert.is_true(events[3].persistPhase)
+            assert.equals(2.5, events[3].leadSeconds)
+        end)
+
+        it("matches roles, melee/ranged, subgroups, placeholders, player names, and exclusions", function()
+            local raw = table.concat({
+                "@分摊 = Alice Bob",
+                "{time:0:10} @tank 换嘲",
+                "{time:0:20} @healer @melee 治疗或近战",
+                "{time:0:30} @ranged 远程分散",
+                "{time:0:40} @g2 二队集合",
+                "{time:0:50} @g3 三队集合",
+                "{time:1:00} @分摊 去分摊",
+                "{time:1:10} !@Alice 除了Alice都要动",
+                "{time:1:20} !@Bob 除了Bob都要动",
+                "{time:1:30} @healer !@Alice 非Alice治疗",
+                "{time:1:40} @Alice-Realm 全名精准匹配",
+            }, "\n")
+
+            local events = Parser.ParseNote(raw, {
+                playerContext = {
+                    fullName = "Alice-Realm",
+                    role = "HEALER",
+                    specializationId = 65, -- Holy Paladin = melee healer
+                    classFile = "PALADIN",
+                    subgroup = 2,
+                },
+            })
+
+            local texts = {}
+            for _, e in ipairs(events) do
+                texts[#texts + 1] = e.text
+            end
+            assert.same({
+                "治疗或近战",
+                "二队集合",
+                "去分摊",
+                "除了Bob都要动",
+                "全名精准匹配",
+            }, texts)
+        end)
+
+        it("merges multiple matching segments on the same line with ' / '", function()
+            local raw = "{time:0:45} @tank 换嘲 @healer 抬血 @Alice 交大招 @g2 二队站位"
+            local events = Parser.ParseNote(raw, {
+                playerContext = {
+                    fullName = "Alice-Realm",
+                    role = "HEALER",
+                    specializationId = 105,
+                    subgroup = 2,
+                },
+            })
+
+            assert.equals(1, #events)
+            assert.equals("抬血 / 交大招 / 二队站位", events[1].text)
+        end)
+    end)
+end)

@@ -21,6 +21,7 @@ local Spacing = Theme.Spacing
 local TacticalNote = ns.Modules.Get("TacticalNote")
 local Internals = ns.Modules.Internals("TacticalNote")
 local Diagnostics = Internals.Diagnostics
+local Runner = Internals.Runner
 local Syntax = Internals.Syntax
 local Editor = Internals.Editor
 local NameDialog = Internals.NameDialog
@@ -50,6 +51,7 @@ local CFG = {
 }
 
 local ACTIVE_BUTTON_FILL = Theme.Mix(Colors.Surface.RAISED, Colors.Status.SUCCESS, 0.22)
+local TESTING_BUTTON_FILL = Theme.Mix(Colors.Surface.RAISED, Colors.Status.WARNING, 0.24)
 local NOTICE_BG = Theme.Mix(Colors.Surface.WELL, Colors.Status.WARNING, 0.12)
 local NOTICE_BORDER = Theme.WithAlpha(Colors.Status.WARNING, 0.45)
 local ERROR_BG = Theme.Mix(Colors.Surface.WELL, Colors.Status.ERROR, 0.14)
@@ -85,6 +87,7 @@ local ui = {
     planDropdown = nil,
     newButton = nil,
     moreButton = nil,
+    testButton = nil,
     activateButton = nil,
     syncButton = nil,
     phaseSlot = nil,
@@ -519,6 +522,30 @@ local function StyleActivateButton(button, isActive, hasEntry)
     end
 end
 
+---@param button Button
+---@param isTesting boolean
+---@param hasEntry boolean
+local function StyleTestButton(button, isTesting, hasEntry)
+    if isTesting then
+        button:SetEnabled(true)
+        Widgets.ApplyBackdrop(button, TESTING_BUTTON_FILL, Colors.Status.WARNING)
+        button:SetText(L.TACTICAL_NOTE_BTN_STOP_TEST)
+        local label = button:GetFontString()
+        if label then
+            label:SetTextColor(Widgets.UnpackColor(Colors.Status.WARNING))
+        end
+        return
+    end
+    local canStart = hasEntry and not Runner.IsLiveActive()
+    button:SetEnabled(canStart)
+    Widgets.ApplyBackdrop(button, Colors.Surface.RAISED, Colors.Border.DEFAULT)
+    button:SetText(L.TACTICAL_NOTE_BTN_TEST)
+    local label = button:GetFontString()
+    if label then
+        label:SetTextColor(Widgets.UnpackColor(canStart and Colors.Text.HEADING or Colors.Text.MUTED))
+    end
+end
+
 ---@param selectedEntry TacticalNoteEntry|nil
 ---@return string|nil
 local function ComputeNoticeText(selectedEntry)
@@ -625,8 +652,11 @@ local function RefreshPlanRowLayout()
         ui.activateButton:SetPoint("RIGHT", ui.planRow, "RIGHT")
     end
 
+    ui.testButton:ClearAllPoints()
+    ui.testButton:SetPoint("RIGHT", ui.activateButton, "LEFT", -Spacing.TINY, 0)
+
     ui.moreButton:ClearAllPoints()
-    ui.moreButton:SetPoint("RIGHT", ui.activateButton, "LEFT", -Spacing.TINY, 0)
+    ui.moreButton:SetPoint("RIGHT", ui.testButton, "LEFT", -Spacing.TINY, 0)
 
     ui.newButton:ClearAllPoints()
     ui.newButton:SetPoint("RIGHT", ui.moreButton, "LEFT", -Spacing.TINY, 0)
@@ -750,19 +780,28 @@ local function PopulateDiagnosticsTooltip(tooltip)
 end
 
 ---@param index integer
----@return Frame
+---@return Button
 local function EnsurePhasePill(index)
     local pill = ui.phasePills[index]
     if pill then
         return pill
     end
-    pill = CreateFrame("Frame", nil, ui.phaseBar, "BackdropTemplate")
+    pill = CreateFrame("Button", nil, ui.phaseBar, "BackdropTemplate")
     pill:SetHeight(CFG.PHASE_PILL_HEIGHT)
     pill:EnableMouse(true)
     local label = Widgets.CreateLabel(pill, Fonts.SMALL_MUTED, "")
     label:SetJustifyH("CENTER")
     label:SetPoint("CENTER", pill, "CENTER", 0, 0)
     pill.label = label
+    pill:SetScript("OnClick", function(self)
+        if not self.phaseInfo then
+            return
+        end
+        local testState = Runner.GetTestState()
+        if testState.active and testState.encounterID == state.encounterID then
+            Runner.EnterTestPhase(self.phaseInfo.id)
+        end
+    end)
     Widgets.AttachTooltip(pill, "ANCHOR_TOP", function(tooltip)
         local info = pill.phaseInfo
         if not info then
@@ -794,18 +833,28 @@ local function RefreshPhaseReferenceBar()
         end
         ui.phaseBar:Hide()
     else
+        local testState = Runner.GetTestState()
+        local isTestingEncounter = testState.active and testState.encounterID == state.encounterID
+        ui.phaseTitleLabel:SetText(
+            isTestingEncounter and L.TACTICAL_NOTE_PHASES_TEST_LABEL or L.TACTICAL_NOTE_PHASES_LABEL
+        )
+        ui.phaseTitleLabel:SetTextColor(
+            Widgets.UnpackColor(isTestingEncounter and Colors.Status.WARNING or Colors.Text.MUTED)
+        )
+
         local anchor = ui.phaseTitleLabel
         for index, info in ipairs(phaseInfos) do
             local pill = EnsurePhasePill(index)
             local rgb = Syntax.GetPhaseRgb(info.id) or Colors.Text.HEADING
+            local isCurrentTestPhase = isTestingEncounter and testState.currentPhase == info.id
             pill.phaseInfo = info
             pill.phaseRgb = rgb
-            pill.label:SetText(info.id)
+            pill.label:SetText(isCurrentTestPhase and ("● " .. info.id) or info.id)
             pill.label:SetTextColor(rgb.r, rgb.g, rgb.b)
             Widgets.ApplyBackdrop(
                 pill,
-                Theme.Mix(Colors.Surface.WELL, rgb, 0.16),
-                Theme.WithAlpha(rgb, 0.55)
+                Theme.Mix(Colors.Surface.WELL, rgb, isCurrentTestPhase and 0.36 or 0.16),
+                Theme.WithAlpha(rgb, isCurrentTestPhase and 1.0 or 0.55)
             )
             local width = math.max(math.ceil(pill.label:GetStringWidth()) + CFG.PHASE_PILL_PAD_X * 2, 26)
             pill:SetWidth(width)
@@ -897,6 +946,7 @@ local function RefreshEditorHeaderAndNotice()
     end
 
     ui.moreButton:SetEnabled(selectedEntry ~= nil)
+    StyleTestButton(ui.testButton, Runner.IsTestActive(), selectedEntry ~= nil)
     StyleActivateButton(ui.activateButton, selectedEntry ~= nil and selectedEntry.enabled == true, selectedEntry ~= nil)
 
     if state.tab == TAB_RAID then
@@ -1121,6 +1171,38 @@ local function Build(container)
         )
     end)
 
+    ui.testButton = Widgets.CreateFlatButton(ui.planRow, "secondary", function()
+        if Runner.IsTestActive() then
+            Runner.StopTest()
+            return
+        end
+        if ui.editor then
+            ui.editor:Flush()
+        end
+        local entry = GetCurrentSelectedNote()
+        if not entry then
+            return
+        end
+        Runner.StartTest({
+            encounterID = state.encounterID,
+            noteID = entry.id,
+            text = entry.text,
+        })
+    end)
+    ui.testButton:SetText(L.TACTICAL_NOTE_BTN_TEST)
+    local testStartWidth = ui.testButton:GetTextWidth()
+    ui.testButton:SetText(L.TACTICAL_NOTE_BTN_STOP_TEST)
+    local testStopWidth = ui.testButton:GetTextWidth()
+    ui.testButton:SetSize(
+        math.max(testStartWidth, testStopWidth) + Sizes.BUTTON_TEXT_PADDING,
+        Sizes.CONTROL_HEIGHT
+    )
+    Widgets.AttachTooltip(ui.testButton, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(
+            Runner.IsTestActive() and L.TACTICAL_NOTE_BTN_STOP_TEST_TOOLTIP or L.TACTICAL_NOTE_BTN_TEST_TOOLTIP
+        )
+    end)
+
     ui.actionMenu = ActionMenu.Create()
     ui.moreButton = Widgets.CreateButton(ui.planRow, "...", function(btn)
         local entry = GetCurrentSelectedNote()
@@ -1331,6 +1413,19 @@ end
 function TacticalNote:OnEnable()
     Syntax.SetPlayerColorResolver(TacticalNote.ResolveRosterPlayerColor)
     self:EnableContextTracking()
+    Runner.Enable()
+    Runner.OnTestStateChanged(function(testState)
+        if ui.testButton then
+            StyleTestButton(ui.testButton, testState.active, GetCurrentSelectedNote() ~= nil)
+        end
+        RefreshPhaseReferenceBar()
+        if testState.active then
+            TacticalNote:UpdateStatusBar(L.TACTICAL_NOTE_STATUS_TESTING, false)
+        else
+            local entry = GetCurrentSelectedNote()
+            TacticalNote:UpdateStatusBar(TacticalNote.FormatSavedStatus(entry and entry.text or ""), false)
+        end
+    end)
     Group.OnRosterChanged(function()
         TacticalNote.InvalidateRosterColorCache()
         Syntax.ClearCache()

@@ -100,7 +100,7 @@ function TimeBlock.ParsePhaseParam(core)
     return phaseId, plus == "+"
 end
 
----Parses a `lead:<n>` / `l:<n>` token (case-insensitive) and validates against `[LEAD_TIME_MIN, LEAD_TIME_MAX]`.
+---Parses a `lead:<n>` / `l:<n>` token (case-insensitive) and validates against `(LEAD_TIME_MIN, LEAD_TIME_MAX]`.
 ---@param core string
 ---@return boolean isLead, number|nil leadSeconds, string|nil errCode
 function TimeBlock.ParseLeadParam(core)
@@ -114,7 +114,7 @@ function TimeBlock.ParseLeadParam(core)
     end
     if rawValue:match("^%d+$") or rawValue:match("^%d+%.%d+$") then
         local value = tonumber(rawValue)
-        if value and value >= TacticalNote.LEAD_TIME_MIN and value <= TacticalNote.LEAD_TIME_MAX then
+        if value and value > TacticalNote.LEAD_TIME_MIN and value <= TacticalNote.LEAD_TIME_MAX then
             return true, value, nil
         end
     end

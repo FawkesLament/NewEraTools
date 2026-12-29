@@ -139,6 +139,21 @@ local activeContext = {
 }
 ---@type { callback: fun(ctx: TacticalNoteActiveContext), active: boolean }[]
 local contextListeners = {}
+---@type { callback: fun(), active: boolean }[]
+local settingsListeners = {}
+
+local function NotifySettingsChanged()
+    local snapshot = {}
+    for index = 1, #settingsListeners do
+        snapshot[index] = settingsListeners[index]
+    end
+    for index = 1, #snapshot do
+        local listener = snapshot[index]
+        if listener.active then
+            listener.callback()
+        end
+    end
+end
 
 ---@param color { r: number, g: number, b: number }
 ---@return string
@@ -221,7 +236,7 @@ local function IsValidLeadTime(value)
         and value == value
         and value ~= math.huge
         and value ~= -math.huge
-        and value >= LEAD_TIME_MIN
+        and value > LEAD_TIME_MIN
         and value <= LEAD_TIME_MAX
 end
 
@@ -444,6 +459,7 @@ end
 function TacticalNote:SetEnabled(enabled)
     self.db.enabled = enabled == true
     self:RefreshActiveContext()
+    NotifySettingsChanged()
 end
 
 ---@return boolean
@@ -454,6 +470,28 @@ end
 ---@param enabled boolean
 function TacticalNote:SetCalloutEnabled(enabled)
     self.db.enableCallout = enabled == true
+    NotifySettingsChanged()
+end
+
+---Subscribes to module/callout enable toggle changes.
+---@param callback fun()
+---@return fun() unsubscribe
+function TacticalNote.OnSettingsChanged(_, callback)
+    assert(type(callback) == "function", "Bad settings listener")
+    local entry = { callback = callback, active = true }
+    settingsListeners[#settingsListeners + 1] = entry
+    return function()
+        if not entry.active then
+            return
+        end
+        entry.active = false
+        for index, candidate in ipairs(settingsListeners) do
+            if candidate == entry then
+                table.remove(settingsListeners, index)
+                break
+            end
+        end
+    end
 end
 
 ---@return boolean
@@ -505,6 +543,7 @@ function TacticalNote:SetDefaultLeadTime(raw)
         return false, fallback
     end
     self.db.defaultLeadTime = parsed
+    NotifySettingsChanged()
     return true, parsed
 end
 
@@ -852,6 +891,7 @@ function TacticalNote:UpdateNote(encounterID, noteID, patch)
 
     if textChanged then
         self:OnNoteSaved(encounterID, entry.text, entry.id)
+        NotifySettingsChanged()
     end
     self:RefreshActiveContext()
     return entry
