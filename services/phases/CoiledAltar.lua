@@ -7,6 +7,7 @@
 -- - p3: Zul'jan casts Defilement of the Coiled Altar
 --       (https://www.wowhead.com/spell=1298381).
 local _, ns = ...
+local L = ns.L
 local EncounterCatalog = ns.EncounterCatalog
 local EncounterPhases = ns.EncounterPhases
 local EncounterTimeline = ns.Api.EncounterTimeline
@@ -102,5 +103,22 @@ end
 EncounterPhases.Register({
     encounterID = EncounterCatalog.ID.COILED_ALTAR,
     phases = { "p1", "p2", "i2", "p3" },
+    phaseMeta = {
+        p1 = {
+            label = L.PHASE_COILED_ALTAR_P1_LABEL,
+        },
+        p2 = {
+            label = L.PHASE_COILED_ALTAR_P2_LABEL,
+            description = L.PHASE_COILED_ALTAR_P2_DESC,
+        },
+        i2 = {
+            label = L.PHASE_COILED_ALTAR_I2_LABEL,
+            description = L.PHASE_COILED_ALTAR_I2_DESC,
+        },
+        p3 = {
+            label = L.PHASE_COILED_ALTAR_P3_LABEL,
+            description = L.PHASE_COILED_ALTAR_P3_DESC,
+        },
+    },
     attach = Attach,
 })

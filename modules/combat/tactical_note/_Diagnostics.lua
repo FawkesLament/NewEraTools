@@ -1,8 +1,11 @@
 -- Tactical Note unified diagnostics engine: extensible rule pipeline for note errors, warnings, and notices.
 local _, ns = ...
 local L = ns.L
+local EncounterPhases = ns.EncounterPhases
+local TacticalNote = ns.Modules.Get("TacticalNote")
 local Internals = ns.Modules.Internals("TacticalNote")
 local Placeholders = Internals.Placeholders
+local TimeBlock = Internals.TimeBlock
 
 local Diagnostics = {}
 Internals.Diagnostics = Diagnostics
@@ -242,7 +245,163 @@ local function RuleAudienceTags(ctx, out)
     end
 end
 
+---Built-in rule: validates `{time:...}` blocks and encounter phase tags.
+---@param ctx TacticalNoteDiagnosticContext
+---@param out TacticalNoteDiagnostic[]
+local function RuleTimeBlocks(ctx, out)
+    local seenPhaseCodes = {}
+    local supportedListText = nil
+    if type(ctx.encounterID) == "number" and EncounterPhases.HasRules(ctx.encounterID) then
+        local phases = EncounterPhases.GetPhases(ctx.encounterID)
+        if phases then
+            supportedListText = table.concat(phases, ", ")
+        end
+    end
+
+    for lineIndex, line in ipairs(ctx.lines) do
+        local parsed = TimeBlock.ParseLine(line, ctx.encounterID)
+        if parsed then
+            local lineStart = ctx.lineStarts[lineIndex]
+            if parsed.unclosed then
+                out[#out + 1] = {
+                    severity = "error",
+                    code = "UNCLOSED_TIME",
+                    line = lineIndex,
+                    byteStart = lineStart + parsed.openStart - 1,
+                    byteEnd = lineStart + #line,
+                    token = parsed.openTag,
+                    message = string.format(L.TACTICAL_NOTE_DIAG_UNCLOSED_TIME, lineIndex),
+                }
+            else
+                for _, param in ipairs(parsed.params) do
+                    if not param.valid and param.errorCode then
+                        local byteStart = lineStart + (param.core ~= "" and param.coreStart or param.rawStart) - 1
+                        local byteEnd = param.core ~= "" and (lineStart + param.coreEnd) or byteStart
+                        local token = param.core ~= "" and param.core or ","
+
+                        if param.errorCode == "UNSUPPORTED_PHASE" then
+                            local key = "UNSUPPORTED:" .. param.phaseId
+                            if not seenPhaseCodes[key] then
+                                seenPhaseCodes[key] = true
+                                out[#out + 1] = {
+                                    severity = "error",
+                                    code = "UNSUPPORTED_PHASE",
+                                    line = lineIndex,
+                                    byteStart = byteStart,
+                                    byteEnd = byteEnd,
+                                    token = param.core,
+                                    message = string.format(
+                                        L.TACTICAL_NOTE_DIAG_UNSUPPORTED_PHASE,
+                                        lineIndex,
+                                        param.phaseId,
+                                        supportedListText or ""
+                                    ),
+                                }
+                            end
+                        elseif param.errorCode == "UNREGISTERED_ENCOUNTER_PHASE" then
+                            local key = "UNREGISTERED:" .. param.phaseId
+                            if not seenPhaseCodes[key] then
+                                seenPhaseCodes[key] = true
+                                out[#out + 1] = {
+                                    severity = "warning",
+                                    code = "UNREGISTERED_ENCOUNTER_PHASE",
+                                    line = lineIndex,
+                                    byteStart = byteStart,
+                                    byteEnd = byteEnd,
+                                    token = param.core,
+                                    message = string.format(
+                                        L.TACTICAL_NOTE_DIAG_UNREGISTERED_PHASE,
+                                        lineIndex,
+                                        param.phaseId
+                                    ),
+                                }
+                            end
+                        elseif param.errorCode == "MISSING_TIME" then
+                            out[#out + 1] = {
+                                severity = "error",
+                                code = "MISSING_TIME",
+                                line = lineIndex,
+                                byteStart = param.core ~= "" and byteStart or (lineStart + parsed.openStart - 1),
+                                byteEnd = param.core ~= "" and byteEnd or (lineStart + parsed.closePos),
+                                token = param.core ~= "" and param.core or parsed.openTag,
+                                message = string.format(L.TACTICAL_NOTE_DIAG_MISSING_TIME, lineIndex),
+                            }
+                        elseif param.errorCode == "INVALID_TIME" then
+                            out[#out + 1] = {
+                                severity = "error",
+                                code = "INVALID_TIME",
+                                line = lineIndex,
+                                byteStart = byteStart,
+                                byteEnd = byteEnd,
+                                token = token,
+                                message = string.format(L.TACTICAL_NOTE_DIAG_INVALID_TIME, lineIndex, token),
+                            }
+                        elseif param.errorCode == "DUPLICATE_TIME" then
+                            out[#out + 1] = {
+                                severity = "error",
+                                code = "DUPLICATE_TIME",
+                                line = lineIndex,
+                                byteStart = byteStart,
+                                byteEnd = byteEnd,
+                                token = token,
+                                message = string.format(L.TACTICAL_NOTE_DIAG_DUPLICATE_TIME, lineIndex, token),
+                            }
+                        elseif param.errorCode == "DUPLICATE_PHASE" then
+                            out[#out + 1] = {
+                                severity = "error",
+                                code = "DUPLICATE_PHASE",
+                                line = lineIndex,
+                                byteStart = byteStart,
+                                byteEnd = byteEnd,
+                                token = token,
+                                message = string.format(L.TACTICAL_NOTE_DIAG_DUPLICATE_PHASE, lineIndex, token),
+                            }
+                        elseif param.errorCode == "DUPLICATE_LEAD" then
+                            out[#out + 1] = {
+                                severity = "error",
+                                code = "DUPLICATE_LEAD",
+                                line = lineIndex,
+                                byteStart = byteStart,
+                                byteEnd = byteEnd,
+                                token = token,
+                                message = string.format(L.TACTICAL_NOTE_DIAG_DUPLICATE_LEAD, lineIndex, token),
+                            }
+                        elseif param.errorCode == "INVALID_LEAD" then
+                            out[#out + 1] = {
+                                severity = "error",
+                                code = "INVALID_LEAD",
+                                line = lineIndex,
+                                byteStart = byteStart,
+                                byteEnd = byteEnd,
+                                token = token,
+                                message = string.format(
+                                    L.TACTICAL_NOTE_DIAG_INVALID_LEAD,
+                                    lineIndex,
+                                    token,
+                                    TacticalNote.LEAD_TIME_MIN,
+                                    TacticalNote.LEAD_TIME_MAX
+                                ),
+                            }
+                        else
+                            out[#out + 1] = {
+                                severity = "error",
+                                code = "UNKNOWN_PARAM",
+                                line = lineIndex,
+                                byteStart = byteStart,
+                                byteEnd = byteEnd,
+                                token = token,
+                                message = string.format(L.TACTICAL_NOTE_DIAG_UNKNOWN_PARAM, lineIndex, token),
+                            }
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
 local BUILTIN_RULES = {
+    RuleTimeBlocks,
     RuleBuiltinRedefinition,
     RulePlaceholderDefinitions,
     RuleAudienceTags,

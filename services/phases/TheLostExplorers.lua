@@ -16,6 +16,7 @@
 --
 -- Full encounter phase sequence: p1 -> pi -> pj -> pk where {i, j, k} = {2, 3, 4}.
 local _, ns = ...
+local L = ns.L
 local EncounterCatalog = ns.EncounterCatalog
 local EncounterPhases = ns.EncounterPhases
 local EncounterTimeline = ns.Api.EncounterTimeline
@@ -111,5 +112,22 @@ end
 EncounterPhases.Register({
     encounterID = EncounterCatalog.ID.THE_LOST_EXPLORERS,
     phases = { "p1", "p2", "p3", "p4" },
+    phaseMeta = {
+        p1 = {
+            label = L.PHASE_LOST_EXPLORERS_P1_LABEL,
+        },
+        p2 = {
+            label = L.PHASE_LOST_EXPLORERS_P2_LABEL,
+            description = L.PHASE_LOST_EXPLORERS_EMPOWERED_DESC,
+        },
+        p3 = {
+            label = L.PHASE_LOST_EXPLORERS_P3_LABEL,
+            description = L.PHASE_LOST_EXPLORERS_EMPOWERED_DESC,
+        },
+        p4 = {
+            label = L.PHASE_LOST_EXPLORERS_P4_LABEL,
+            description = L.PHASE_LOST_EXPLORERS_EMPOWERED_DESC,
+        },
+    },
     attach = Attach,
 })

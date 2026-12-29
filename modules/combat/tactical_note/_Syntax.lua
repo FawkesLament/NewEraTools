@@ -3,6 +3,7 @@ local _, ns = ...
 local EncounterPhases = ns.EncounterPhases
 local Internals = ns.Modules.Internals("TacticalNote")
 local Placeholders = Internals.Placeholders
+local TimeBlock = Internals.TimeBlock
 
 local Syntax = {}
 Internals.Syntax = Syntax
@@ -15,10 +16,6 @@ local COLORS = {
     COMMENT = "5c6370",
     PUNCTUATION = "6e7681",
     TIME_VALUE = "e0b450",
-    PHASE_1 = "688fa0",
-    PHASE_2 = "b0825c",
-    PHASE_3_PLUS = "8d78a1",
-    PHASE_INTERMISSION = "a87b82",
     LEAD = "7d9384",
     ALL = "7d8590",
     EXCLUDE = "cc6666",
@@ -32,6 +29,23 @@ local COLORS = {
     BODY = "dce1e7",
 }
 Syntax.COLORS = COLORS
+
+-- Indexed low-saturation palettes so every p<N> and i<N> within an encounter gets a distinct hue.
+local PHASE_PALETTE = {
+    "688fa0", -- p1: steel blue
+    "b0825c", -- p2: terracotta
+    "8d78a1", -- p3: lavender
+    "73a67c", -- p4: sage green
+    "a69864", -- p5: muted olive-gold
+    "7b84b3", -- p6: slate indigo
+}
+
+local INTERMISSION_PALETTE = {
+    "a87b82", -- i1: dusty rose
+    "b57995", -- i2: muted mauve
+    "9e8476", -- i3: warm taupe
+    "6e9999", -- i4: muted teal
+}
 
 -- RGB tuple for EditBox default text color (#dce1e7), matching BODY so plain text needs no escape wrapper.
 Syntax.BODY_RGB = { 0xdc / 255, 0xe1 / 255, 0xe7 / 255 }
@@ -202,18 +216,6 @@ local function Wrap(hex, rawText)
     return "|cff" .. hex .. Syntax.Encode(rawText) .. "|r"
 end
 
----@param text string
----@return boolean
-local function IsTimeValue(text)
-    if text:match("^%d+:%d+$") or text:match("^%d+:%d+%.%d+$") then
-        return true
-    end
-    if text:match("^%d+$") or text:match("^%d+%.%d+$") then
-        return true
-    end
-    return false
-end
-
 ---Normalizes a phase tag (`p<N>` / `i<N>`, case-insensitive, N >= 1) to a lowercase phase key (`"p1"`, `"i1"`, ...).
 ---@param text string
 ---@return string|nil
@@ -221,24 +223,35 @@ function Syntax.NormalizePhaseKey(text)
     return EncounterPhases.NormalizePhaseId(text)
 end
 
+---Returns the 6-char hex RGB color for a canonical or case-insensitive phase tag, or nil if invalid.
 ---@param text string
 ---@return string|nil
-local function MatchPhaseColor(text)
+function Syntax.GetPhaseColor(text)
     local phaseKey = Syntax.NormalizePhaseKey(text)
     if not phaseKey then
         return nil
     end
-    if phaseKey:sub(1, 1) == "i" then
-        return COLORS.PHASE_INTERMISSION
+    local number = tonumber(phaseKey:sub(2))
+    if not number or number < 1 then
+        return nil
     end
-    local phase = tonumber(phaseKey:sub(2))
-    if phase == 1 then
-        return COLORS.PHASE_1
+    local palette = phaseKey:sub(1, 1) == "i" and INTERMISSION_PALETTE or PHASE_PALETTE
+    return palette[((number - 1) % #palette) + 1]
+end
+
+---Returns the `{ r, g, b }` color table for a phase tag, or nil if invalid.
+---@param text string
+---@return { r: number, g: number, b: number }|nil
+function Syntax.GetPhaseRgb(text)
+    local hex = Syntax.GetPhaseColor(text)
+    if not hex then
+        return nil
     end
-    if phase == 2 then
-        return COLORS.PHASE_2
-    end
-    return COLORS.PHASE_3_PLUS
+    return {
+        r = tonumber(hex:sub(1, 2), 16) / 255,
+        g = tonumber(hex:sub(3, 4), 16) / 255,
+        b = tonumber(hex:sub(5, 6), 16) / 255,
+    }
 end
 
 ---@param text string
@@ -251,50 +264,35 @@ local function IsLeadParam(text)
         or lower:match("^l:%d+%.%d+$") ~= nil
 end
 
----@param param string
+---@param parsed TacticalNoteTimeBlock
 ---@return string
-local function ColorTimeParam(param)
-    local leadSpaces, core, trailSpaces = param:match("^(%s*)(.-)(%s*)$")
-    if core == "" then
-        return Syntax.Encode(param)
-    end
-    local color
-    if IsTimeValue(core) then
-        color = COLORS.TIME_VALUE
-    else
-        color = MatchPhaseColor(core)
-        if not color and IsLeadParam(core) then
-            color = COLORS.LEAD
-        end
-    end
-    if not color then
-        return Syntax.Encode(param)
-    end
-    return Syntax.Encode(leadSpaces) .. Wrap(color, core) .. Syntax.Encode(trailSpaces)
-end
-
----@param inner string
----@return string
-local function ColorTimeInner(inner)
+local function ColorTimeParams(parsed)
     local parts = {}
-    local pos = 1
-    local len = #inner
-    while pos <= len do
-        local enPos = inner:find(",", pos, true)
-        local zhPos = inner:find(CHINESE_COMMA, pos, true)
-        local sepPos, sepLen
-        if enPos and (not zhPos or enPos < zhPos) then
-            sepPos, sepLen = enPos, 1
-        elseif zhPos then
-            sepPos, sepLen = zhPos, #CHINESE_COMMA
+    for _, param in ipairs(parsed.params) do
+        if param.core == "" then
+            parts[#parts + 1] = Syntax.Encode(param.raw)
+        else
+            local color
+            if not param.valid then
+                color = COLORS.WARNING
+            elseif param.kind == "time" then
+                color = COLORS.TIME_VALUE
+            elseif param.kind == "phase" then
+                color = Syntax.GetPhaseColor(param.phaseId) or COLORS.WARNING
+            elseif param.kind == "lead" then
+                color = COLORS.LEAD
+            end
+            if color then
+                parts[#parts + 1] = Syntax.Encode(param.leadSpaces)
+                    .. Wrap(color, param.core)
+                    .. Syntax.Encode(param.trailSpaces)
+            else
+                parts[#parts + 1] = Syntax.Encode(param.raw)
+            end
         end
-        if not sepPos then
-            parts[#parts + 1] = ColorTimeParam(inner:sub(pos))
-            break
+        if param.sep then
+            parts[#parts + 1] = Wrap(COLORS.PUNCTUATION, param.sep)
         end
-        parts[#parts + 1] = ColorTimeParam(inner:sub(pos, sepPos - 1))
-        parts[#parts + 1] = Wrap(COLORS.PUNCTUATION, inner:sub(sepPos, sepPos + sepLen - 1))
-        pos = sepPos + sepLen
     end
     return table.concat(parts)
 end
@@ -440,15 +438,18 @@ end
 ---@param rawLine string
 ---@param resolvePlayerColor TacticalNotePlayerColorResolver|nil
 ---@param placeholderMap TacticalNotePlaceholderMap|nil
+---@param encounterID integer|nil
 ---@return string
-function Syntax.ColorLine(rawLine, resolvePlayerColor, placeholderMap)
+function Syntax.ColorLine(rawLine, resolvePlayerColor, placeholderMap, encounterID)
     if type(rawLine) ~= "string" or rawLine == "" then
         return ""
     end
     local hasPlaceholders = type(placeholderMap) == "table" and next(placeholderMap.byKey or {}) ~= nil
     local useCache = resolvePlayerColor == nil and not hasPlaceholders
+    local cacheKey
     if useCache then
-        local cached = lineColorCache[rawLine]
+        cacheKey = tostring(encounterID or 0) .. "\0" .. rawLine
+        local cached = lineColorCache[cacheKey]
         if cached ~= nil then
             return cached
         end
@@ -463,17 +464,17 @@ function Syntax.ColorLine(rawLine, resolvePlayerColor, placeholderMap)
         if mapping then
             colored = ColorMappingLine(rawLine, mapping, resolver)
         else
-            local leadingSpace, openTag, inner, closePos = MatchLeadingTimeBlock(rawLine)
-            if not openTag then
+            local parsedTime = TimeBlock.ParseLine(rawLine, encounterID)
+            if not parsedTime or parsedTime.unclosed then
                 colored = Syntax.Encode(rawLine)
             else
                 local parts = {
-                    Syntax.Encode(leadingSpace),
-                    Wrap(COLORS.PUNCTUATION, openTag),
-                    ColorTimeInner(inner),
+                    Syntax.Encode(parsedTime.leadingSpace),
+                    Wrap(COLORS.PUNCTUATION, parsedTime.openTag),
+                    ColorTimeParams(parsedTime),
                     Wrap(COLORS.PUNCTUATION, "}"),
                 }
-                local pos = closePos + 1
+                local pos = parsedTime.closePos + 1
                 local plainStart = pos
                 local len = #rawLine
                 while pos <= len do
@@ -507,7 +508,7 @@ function Syntax.ColorLine(rawLine, resolvePlayerColor, placeholderMap)
             lineColorCache = {}
             lineColorCacheSize = 0
         end
-        lineColorCache[rawLine] = colored
+        lineColorCache[cacheKey] = colored
         lineColorCacheSize = lineColorCacheSize + 1
     end
     return colored
@@ -517,15 +518,16 @@ end
 ---@param rawText string
 ---@param exemptLine integer|nil
 ---@param resolvePlayerColor TacticalNotePlayerColorResolver|nil
+---@param encounterID integer|nil
 ---@return string
-function Syntax.RenderText(rawText, exemptLine, resolvePlayerColor)
+function Syntax.RenderText(rawText, exemptLine, resolvePlayerColor, encounterID)
     local placeholderMap = Placeholders.ParseNote(rawText)
     local lines = Syntax.SplitLines(rawText)
     for index, line in ipairs(lines) do
         if index == exemptLine then
             lines[index] = Syntax.Encode(line)
         else
-            lines[index] = Syntax.ColorLine(line, resolvePlayerColor, placeholderMap)
+            lines[index] = Syntax.ColorLine(line, resolvePlayerColor, placeholderMap, encounterID)
         end
     end
     return table.concat(lines, "\n")

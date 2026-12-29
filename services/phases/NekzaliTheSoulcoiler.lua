@@ -6,6 +6,7 @@
 -- - p2: Nek'zali finishes casting Uncoiling — exactly 8s before Nek'zali starts
 --       casting the first Invoke (https://www.wowhead.com/spell=1299673).
 local _, ns = ...
+local L = ns.L
 local EncounterCatalog = ns.EncounterCatalog
 local EncounterPhases = ns.EncounterPhases
 local EncounterTimeline = ns.Api.EncounterTimeline
@@ -96,5 +97,18 @@ end
 EncounterPhases.Register({
     encounterID = EncounterCatalog.ID.NEKZALI_THE_SOULCOILER,
     phases = { "p1", "i1", "p2" },
+    phaseMeta = {
+        p1 = {
+            label = L.PHASE_NEKZALI_P1_LABEL,
+        },
+        i1 = {
+            label = L.PHASE_NEKZALI_I1_LABEL,
+            description = L.PHASE_NEKZALI_I1_DESC,
+        },
+        p2 = {
+            label = L.PHASE_NEKZALI_P2_LABEL,
+            description = L.PHASE_NEKZALI_P2_DESC,
+        },
+    },
     attach = Attach,
 })

@@ -82,10 +82,103 @@ describe("TacticalNote Diagnostics", function()
         end)
     end)
 
+    describe("time block and phase rules", function()
+        it("accepts valid pull-relative, phase-scoped, and flexible-order phase/lead timers", function()
+            local coiledAltar = ns.EncounterCatalog.ID.COILED_ALTAR
+            local raw = table.concat({
+                "{time:0:00} 开怪",
+                "{time:0:30,p1} P1 减伤",
+                "{time:0:30,p2,lead:5} P2 减伤",
+                "{time:1:05.5,l:0,i2} 易伤爆发",
+                "{time:90,lead:30,P3} P3 减伤",
+            }, "\n")
+
+            local report = Diagnostics.Collect(raw, { encounterID = coiledAltar })
+            assert.equals(0, #report.items)
+        end)
+
+        it("reports syntax errors per line for malformed {time:...} blocks", function()
+            local raw = table.concat({
+                "{time:0:30 缺少右括号",
+                "{time:} 空时间",
+                "{time:p2,0:30} 阶段在前",
+                "{time:1:75} 秒数越界",
+                "{time:0:30,p1,p2} 重复阶段",
+                "{time:0:30,lead:5,l:3} 重复提前量",
+                "{time:0:30,lead:35} 提前量超限",
+                "{time:0:30,foo} 未知参数",
+                "{time:0:30,} 尾部逗号",
+            }, "\n")
+
+            local report = Diagnostics.Collect(raw, { encounterID = 0 })
+            assert.equals(0, report.warningCount)
+            assert.equals(10, report.errorCount)
+
+            local codes = {}
+            for index, item in ipairs(report.items) do
+                codes[index] = item.line .. ":" .. item.code
+            end
+            assert.same({
+                "1:UNCLOSED_TIME",
+                "2:MISSING_TIME",
+                "3:MISSING_TIME",
+                "3:DUPLICATE_TIME",
+                "4:INVALID_TIME",
+                "5:DUPLICATE_PHASE",
+                "6:DUPLICATE_LEAD",
+                "7:INVALID_LEAD",
+                "8:UNKNOWN_PARAM",
+                "9:UNKNOWN_PARAM",
+            }, codes)
+        end)
+
+        it("reports unsupported phases on registered bosses as deduplicated errors", function()
+            local coiledAltar = ns.EncounterCatalog.ID.COILED_ALTAR
+            local raw = table.concat({
+                "{time:0:20,p2} OK",
+                "{time:0:30,i1} 不存在的转阶段",
+                "{time:0:45,I1} 重复的不存在转阶段",
+                "{time:1:00,p4} 不存在的P4",
+            }, "\n")
+
+            local report = Diagnostics.Collect(raw, { encounterID = coiledAltar })
+            assert.equals(2, report.errorCount)
+            assert.equals(0, report.warningCount)
+            assert.equals("UNSUPPORTED_PHASE", report.items[1].code)
+            assert.equals(2, report.items[1].line)
+            assert.equals("i1", report.items[1].token)
+            assert.equals("UNSUPPORTED_PHASE", report.items[2].code)
+            assert.equals(4, report.items[2].line)
+            assert.equals("p4", report.items[2].token)
+        end)
+
+        it("warns once per non-p1 phase on unregistered bosses, while allowing p1 and General silently", function()
+            local raw = table.concat({
+                "{time:0:20,p1} P1 OK",
+                "{time:0:30,p2} P2 1",
+                "{time:0:45,P2} P2 2",
+                "{time:1:00,i1} I1",
+            }, "\n")
+
+            local unregistered = Diagnostics.Collect(raw, { encounterID = 999999 })
+            assert.equals(0, unregistered.errorCount)
+            assert.equals(2, unregistered.warningCount)
+            assert.equals("UNREGISTERED_ENCOUNTER_PHASE", unregistered.items[1].code)
+            assert.equals(2, unregistered.items[1].line)
+            assert.equals("p2", unregistered.items[1].token)
+            assert.equals("UNREGISTERED_ENCOUNTER_PHASE", unregistered.items[2].code)
+            assert.equals(4, unregistered.items[2].line)
+            assert.equals("i1", unregistered.items[2].token)
+
+            local general = Diagnostics.Collect(raw, { encounterID = 0 })
+            assert.equals(0, #general.items)
+        end)
+    end)
+
     describe("extensible rules and severity sorting", function()
         it("runs registered rules alongside extra notices and sorts error > warning > info", function()
             Diagnostics.RegisterRule("test_phase_rule", function(ctx, out)
-                if ctx.encounterID == 9999 and ctx.rawText:find(",p2}", 1, true) then
+                if ctx.encounterID == 0 and ctx.rawText:find(",p2}", 1, true) then
                     out[#out + 1] = {
                         severity = "error",
                         code = "INVALID_PHASE",
@@ -100,7 +193,7 @@ describe("TacticalNote Diagnostics", function()
 
             local raw = "@orb1 =\n{time:0:30,p2} @orb1 集合"
             local report = Diagnostics.Collect(raw, {
-                encounterID = 9999,
+                encounterID = 0,
                 extraNotices = {
                     {
                         severity = "info",

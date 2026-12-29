@@ -43,22 +43,73 @@ describe("TacticalNote Syntax", function()
         end)
 
         it("colors time block punctuation, time values, phases (pN & iN), and lead params (EN & ZH commas)", function()
-            local raw = "{time:2:39，P1,p2,P3,p4,i1,I2,i3,lead:5,L:2.5,unknown} 开减伤"
-            local rendered = Syntax.ColorLine(raw)
-            assert.is_true(rendered:find("|cff6e7681{time:|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cffe0b4502:39|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cff6e7681，|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cff688fa0P1|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cffb0825cp2|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cff8d78a1P3|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cff8d78a1p4|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cffa87b82i1|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cffa87b82I2|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cffa87b82i3|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cff7d9384lead:5|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cff7d9384L:2.5|r", 1, true) ~= nil)
-            assert.is_true(rendered:find("|cff6e7681,|runknown|cff6e7681}|r", 1, true) ~= nil)
-            assert.equals(raw, Syntax.Decode(rendered))
+            local cases = {
+                {
+                    raw = "{time:2:39，P1,lead:5} 开减伤",
+                    expected = {
+                        "|cff6e7681{time:|r",
+                        "|cffe0b4502:39|r",
+                        "|cff6e7681，|r",
+                        "|cff688fa0P1|r",
+                        "|cff7d9384lead:5|r",
+                    },
+                },
+                {
+                    raw = "{time:0:30,L:2.5,p2} 开减伤",
+                    expected = { "|cffe0b4500:30|r", "|cff7d9384L:2.5|r", "|cffb0825cp2|r" },
+                },
+                { raw = "{time:0:40,P3} 开减伤", expected = { "|cff8d78a1P3|r" } },
+                { raw = "{time:0:40,p4} 开减伤", expected = { "|cff73a67cp4|r" } },
+                { raw = "{time:0:40,i1} 开减伤", expected = { "|cffa87b82i1|r" } },
+                { raw = "{time:0:40,I2} 开减伤", expected = { "|cffb57995I2|r" } },
+                { raw = "{time:0:40,i3} 开减伤", expected = { "|cff9e8476i3|r" } },
+            }
+            for _, item in ipairs(cases) do
+                local rendered = Syntax.ColorLine(item.raw)
+                for _, token in ipairs(item.expected) do
+                    assert.is_true(rendered:find(token, 1, true) ~= nil, "Missing " .. token .. " in " .. rendered)
+                end
+                assert.equals(item.raw, Syntax.Decode(rendered))
+            end
+
+            -- Distinct colors across all phases in each registered encounter.
+            local ids = { "p1", "p2", "p3", "p4", "i1", "i2", "i3" }
+            local seenColors = {}
+            for _, id in ipairs(ids) do
+                local hex = Syntax.GetPhaseColor(id)
+                assert.is_nil(seenColors[hex], "Duplicate phase color for " .. id .. ": " .. tostring(hex))
+                seenColors[hex] = id
+            end
+        end)
+
+        it("highlights invalid/unknown time params and encounter-invalid phases in WARNING color", function()
+            local coiledAltar = ns.EncounterCatalog.ID.COILED_ALTAR
+
+            -- Invalid/unknown params highlight in WARNING.
+            local invalidParams = "{time:1:75,p1,p2,lead:40,unknown} 开减伤"
+            local renderedInvalid = Syntax.ColorLine(invalidParams)
+            assert.is_true(renderedInvalid:find("|cffff5c8a1:75|r", 1, true) ~= nil)
+            assert.is_true(renderedInvalid:find("|cff688fa0p1|r", 1, true) ~= nil)
+            assert.is_true(renderedInvalid:find("|cffff5c8ap2|r", 1, true) ~= nil)
+            assert.is_true(renderedInvalid:find("|cffff5c8alead:40|r", 1, true) ~= nil)
+            assert.is_true(renderedInvalid:find("|cffff5c8aunknown|r", 1, true) ~= nil)
+            assert.equals(invalidParams, Syntax.Decode(renderedInvalid))
+
+            -- Encounter-aware phase highlighting and cache isolation across encounters.
+            local phaseLine = "{time:0:30,i1} 转阶段"
+            local onGeneral = Syntax.ColorLine(phaseLine, nil, nil, 0)
+            local onCoiledAltar = Syntax.ColorLine(phaseLine, nil, nil, coiledAltar)
+            local onUnregistered = Syntax.ColorLine(phaseLine, nil, nil, 999999)
+            assert.is_true(onGeneral:find("|cffa87b82i1|r", 1, true) ~= nil)
+            assert.is_true(onCoiledAltar:find("|cffff5c8ai1|r", 1, true) ~= nil)
+            assert.is_true(onUnregistered:find("|cffff5c8ai1|r", 1, true) ~= nil)
+
+            local p2OnCoiled = Syntax.ColorLine("{time:0:30,p2} P2", nil, nil, coiledAltar)
+            local p2OnUnregistered = Syntax.ColorLine("{time:0:30,p2} P2", nil, nil, 999999)
+            local p1OnUnregistered = Syntax.ColorLine("{time:0:30,p1} P1", nil, nil, 999999)
+            assert.is_true(p2OnCoiled:find("|cffb0825cp2|r", 1, true) ~= nil)
+            assert.is_true(p2OnUnregistered:find("|cffff5c8ap2|r", 1, true) ~= nil)
+            assert.is_true(p1OnUnregistered:find("|cff688fa0p1|r", 1, true) ~= nil)
         end)
 
         it("leaves unclosed time blocks as plain body text", function()

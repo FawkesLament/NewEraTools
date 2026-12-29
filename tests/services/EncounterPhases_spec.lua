@@ -49,17 +49,36 @@ describe("EncounterPhases", function()
             local id = EncounterCatalog.ID.COILED_ALTAR
             assert.is_true(EncounterPhases.HasRules(id))
             assert.equals("p1", EncounterPhases.GetInitialPhase(id))
+            assert.is_true(EncounterPhases.HasPhase(id, "p2"))
+            assert.is_true(EncounterPhases.HasPhase(id, "I2"))
+            assert.is_false(EncounterPhases.HasPhase(id, "i1"))
+            assert.is_false(EncounterPhases.HasPhase(id, "p4"))
 
             local phases = EncounterPhases.GetPhases(id)
             assert.same({ "p1", "p2", "i2", "p3" }, phases)
 
             phases[1] = "mutated"
             assert.same({ "p1", "p2", "i2", "p3" }, EncounterPhases.GetPhases(id))
+
+            local infos = EncounterPhases.GetPhaseInfos(id)
+            assert.equals(4, #infos)
+            assert.equals("p1", infos[1].id)
+            assert.is_true(type(infos[1].label) == "string" and infos[1].label ~= "")
+            assert.is_nil(infos[1].description)
+            assert.is_true(type(infos[2].description) == "string" and infos[2].description ~= "")
+            infos[1].label = "mutated"
+            assert.is_true(EncounterPhases.GetPhaseInfo(id, "p1").label ~= "mutated")
+            assert.is_nil(EncounterPhases.GetPhaseInfo(id, "i1"))
         end)
 
         it("falls back to single p1 phase for unregistered encounters", function()
             assert.is_false(EncounterPhases.HasRules(999999))
             assert.is_nil(EncounterPhases.GetPhases(999999))
+            assert.is_nil(EncounterPhases.GetPhaseInfos(999999))
+            assert.is_nil(EncounterPhases.GetPhaseInfo(999999, "p1"))
+            assert.is_true(EncounterPhases.HasPhase(999999, "p1"))
+            assert.is_true(EncounterPhases.HasPhase(999999, "P1"))
+            assert.is_false(EncounterPhases.HasPhase(999999, "p2"))
             assert.equals("p1", EncounterPhases.GetInitialPhase(999999))
 
             local pull, phases, handle = StartPull(999999)
@@ -70,7 +89,7 @@ describe("EncounterPhases", function()
             assert.is_nil(phases:GetPhase())
         end)
 
-        it("validates Register arguments and rejects duplicate or non-canonical specs", function()
+        it("validates Register arguments and rejects duplicate, non-canonical, or bad phaseMeta specs", function()
             assert.is_false(pcall(EncounterPhases.Register, {
                 encounterID = EncounterCatalog.ID.COILED_ALTAR,
                 phases = { "p1" },
@@ -84,6 +103,18 @@ describe("EncounterPhases", function()
             assert.is_false(pcall(EncounterPhases.Register, {
                 encounterID = 99002,
                 phases = { "p1", "p1" },
+                attach = function() end,
+            }))
+            assert.is_false(pcall(EncounterPhases.Register, {
+                encounterID = 99003,
+                phases = { "p1" },
+                phaseMeta = { p2 = { label = "Unknown" } },
+                attach = function() end,
+            }))
+            assert.is_false(pcall(EncounterPhases.Register, {
+                encounterID = 99004,
+                phases = { "p1" },
+                phaseMeta = { p1 = { label = "" } },
                 attach = function() end,
             }))
         end)

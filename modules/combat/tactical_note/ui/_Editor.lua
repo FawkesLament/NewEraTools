@@ -32,7 +32,7 @@ local CFG = {
 ---@field onCommit fun(rawText: string)
 
 ---@class TacticalNoteEditor
----@field LoadText fun(self: TacticalNoteEditor, rawText: string, enabled: boolean)
+---@field LoadText fun(self: TacticalNoteEditor, rawText: string, enabled: boolean, encounterID: integer|nil)
 ---@field Flush fun(self: TacticalNoteEditor)
 ---@field FinalizeAndFlush fun(self: TacticalNoteEditor)
 ---@field SyncGeometry fun(self: TacticalNoteEditor)
@@ -48,6 +48,7 @@ local CFG = {
 function Editor.Create(editorSurface, opts)
     local state = {
         enabled = false,
+        encounterID = 0,
         hasPendingChanges = false,
         suppressTextChanged = false,
         isRenderingHighlight = false,
@@ -231,7 +232,7 @@ function Editor.Create(editorSurface, opts)
             rawText, rawCaret, normalizedChanged = Syntax.NormalizeLineInText(rawText, normalizeLine, rawCaret)
         end
 
-        local rendered = Syntax.RenderText(rawText, exemptLine)
+        local rendered = Syntax.RenderText(rawText, exemptLine, nil, state.encounterID)
         local currentDisplay = nativeGetText(editorBox) or ""
         if currentDisplay == rendered and not normalizedChanged then
             return
@@ -322,7 +323,7 @@ function Editor.Create(editorSurface, opts)
         state.dismissedTokenKey = nil
 
         state.activeEditLine = Syntax.GetLineIndexAtByte(nextText, nextCaret)
-        local rendered = Syntax.RenderText(nextText, state.activeEditLine)
+        local rendered = Syntax.RenderText(nextText, state.activeEditLine, nil, state.encounterID)
         state.isRenderingHighlight = true
         state.suppressCursorScroll = true
         state.renderingRawText = nextText
@@ -575,8 +576,9 @@ function Editor.Create(editorSurface, opts)
     ---@type TacticalNoteEditor
     local instance = {}
 
-    instance.LoadText = function(_, rawText, enabled)
+    instance.LoadText = function(_, rawText, enabled, encounterID)
         state.enabled = enabled == true
+        state.encounterID = type(encounterID) == "number" and encounterID or 0
         DetachHighlightUpdate()
         DismissAutocomplete(false)
         state.dismissedTokenKey = nil
@@ -590,7 +592,7 @@ function Editor.Create(editorSurface, opts)
         end
 
         state.suppressTextChanged = true
-        local rendered = Syntax.RenderText(rawText or "", nil)
+        local rendered = Syntax.RenderText(rawText or "", nil, nil, state.encounterID)
         state.isRenderingHighlight = true
         state.suppressCursorScroll = true
         state.renderingRawText = rawText or ""

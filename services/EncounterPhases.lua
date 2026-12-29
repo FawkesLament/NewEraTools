@@ -9,12 +9,29 @@ ns.EncounterPhases = EncounterPhases
 
 EncounterPhases.DEFAULT_INITIAL_PHASE = DEFAULT_INITIAL_PHASE
 
+---@class EncounterPhaseMeta
+---@field label string
+---@field description string|nil
+
+---@class EncounterPhaseInfo
+---@field id string
+---@field label string|nil
+---@field description string|nil
+
 ---@class EncounterPhaseRuleSpec
 ---@field encounterID integer
 ---@field phases string[]
+---@field phaseMeta table<string, EncounterPhaseMeta>|nil
 ---@field attach fun(pull: EncounterPull, machine: PhaseMachine)
 
----@type table<integer, EncounterPhaseRuleSpec>
+---@class EncounterPhaseRuleEntry
+---@field encounterID integer
+---@field phases string[]
+---@field phaseSet table<string, boolean>
+---@field phaseMeta table<string, EncounterPhaseMeta>
+---@field attach fun(pull: EncounterPull, machine: PhaseMachine)
+
+---@type table<integer, EncounterPhaseRuleEntry>
 local rulesByEncounterID = {}
 
 ---Normalizes a phase tag (`p<N>` / `i<N>`, case-insensitive, N >= 1) to a canonical lowercase phase ID.
@@ -71,9 +88,35 @@ function EncounterPhases.Register(spec)
     end
     assert(count == 0, "EncounterPhases.Register phases must be a contiguous array")
 
+    local phaseMeta = {}
+    if spec.phaseMeta ~= nil then
+        assert(type(spec.phaseMeta) == "table", "EncounterPhases.Register phaseMeta must be a table or nil")
+        for phaseId, meta in pairs(spec.phaseMeta) do
+            assert(
+                seen[phaseId],
+                "EncounterPhases.Register phaseMeta key must be in phases: " .. tostring(phaseId)
+            )
+            assert(type(meta) == "table", "EncounterPhases.Register phaseMeta entry must be a table")
+            assert(
+                type(meta.label) == "string" and meta.label ~= "",
+                "EncounterPhases.Register phaseMeta.label must be a non-empty string: " .. tostring(phaseId)
+            )
+            assert(
+                meta.description == nil or type(meta.description) == "string",
+                "EncounterPhases.Register phaseMeta.description must be a string or nil: " .. tostring(phaseId)
+            )
+            phaseMeta[phaseId] = {
+                label = meta.label,
+                description = meta.description,
+            }
+        end
+    end
+
     rulesByEncounterID[spec.encounterID] = {
         encounterID = spec.encounterID,
         phases = phases,
+        phaseSet = seen,
+        phaseMeta = phaseMeta,
         attach = spec.attach,
     }
 end
@@ -83,6 +126,25 @@ end
 ---@return boolean
 function EncounterPhases.HasRules(encounterID)
     return type(encounterID) == "number" and rulesByEncounterID[encounterID] ~= nil
+end
+
+---Whether `phaseId` is supported for `encounterID`.
+---For unregistered encounters, only `"p1"` is supported.
+---@param encounterID any
+---@param phaseId any
+---@return boolean
+function EncounterPhases.HasPhase(encounterID, phaseId)
+    local normalized = EncounterPhases.NormalizePhaseId(phaseId)
+    if not normalized then
+        return false
+    end
+    if type(encounterID) == "number" then
+        local rule = rulesByEncounterID[encounterID]
+        if rule then
+            return rule.phaseSet[normalized] == true
+        end
+    end
+    return normalized == DEFAULT_INITIAL_PHASE
 end
 
 ---Returns a copy of the ordered canonical phase IDs for `encounterID`, or nil if no rules are registered.
@@ -101,6 +163,54 @@ function EncounterPhases.GetPhases(encounterID)
         copy[index] = rule.phases[index]
     end
     return copy
+end
+
+---Returns metadata for a single phase of a registered `encounterID`, or nil if unavailable.
+---@param encounterID any
+---@param phaseId any
+---@return EncounterPhaseInfo|nil
+function EncounterPhases.GetPhaseInfo(encounterID, phaseId)
+    if type(encounterID) ~= "number" then
+        return nil
+    end
+    local rule = rulesByEncounterID[encounterID]
+    if not rule then
+        return nil
+    end
+    local normalized = EncounterPhases.NormalizePhaseId(phaseId)
+    if not normalized or not rule.phaseSet[normalized] then
+        return nil
+    end
+    local meta = rule.phaseMeta[normalized]
+    return {
+        id = normalized,
+        label = meta and meta.label or nil,
+        description = meta and meta.description or nil,
+    }
+end
+
+---Returns ordered phase metadata entries for a registered `encounterID`, or nil if no rules are registered.
+---@param encounterID any
+---@return EncounterPhaseInfo[]|nil
+function EncounterPhases.GetPhaseInfos(encounterID)
+    if type(encounterID) ~= "number" then
+        return nil
+    end
+    local rule = rulesByEncounterID[encounterID]
+    if not rule then
+        return nil
+    end
+    local result = {}
+    for index = 1, #rule.phases do
+        local phaseId = rule.phases[index]
+        local meta = rule.phaseMeta[phaseId]
+        result[index] = {
+            id = phaseId,
+            label = meta and meta.label or nil,
+            description = meta and meta.description or nil,
+        }
+    end
+    return result
 end
 
 ---Returns the initial phase ID (`phases[1]`) for `encounterID`, defaulting to `"p1"` when no rules are registered.

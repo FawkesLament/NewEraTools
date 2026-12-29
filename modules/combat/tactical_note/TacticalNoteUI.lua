@@ -1,6 +1,7 @@
 -- Tactical Note settings UI: top-level Raid/Personal/Settings tabs, flat 2-row header, notice bar, and syntax editor.
 local _, ns = ...
 local L = ns.L
+local EncounterPhases = ns.EncounterPhases
 local Theme = ns.Theme
 local Util = ns.Util
 local Group = ns.Api.Group
@@ -32,6 +33,9 @@ local TAB_SETTINGS = "settings"
 
 local CFG = {
     MIN_EDITOR_HEIGHT = 240,
+    PHASE_BAR_HEIGHT = 22,
+    PHASE_PILL_HEIGHT = 18,
+    PHASE_PILL_PAD_X = 7,
     MESSAGE_ROW_HEIGHT = 20,
     MESSAGE_PAD_Y = 2,
     MAX_VISIBLE_MESSAGES = 3,
@@ -58,6 +62,7 @@ local state = {
     pendingDeleteNoteID = nil,
     lastMatchSummary = "",
     diagnostics = {},
+    phaseBarHeight = 0,
     messageBarHeight = 0,
 }
 
@@ -78,6 +83,10 @@ local ui = {
     moreButton = nil,
     activateButton = nil,
     syncButton = nil,
+    phaseSlot = nil,
+    phaseBar = nil,
+    phaseTitleLabel = nil,
+    phasePills = nil,
     noticeSlot = nil,
     noticeBar = nil,
     messageRows = nil,
@@ -296,7 +305,7 @@ local function LoadNoteIntoEditor(entry)
     TacticalNote:SetSelectedNoteID(state.noteID)
     local rawText = entry and entry.text or ""
     if ui.editor then
-        ui.editor:LoadText(rawText, entry ~= nil)
+        ui.editor:LoadText(rawText, entry ~= nil, state.encounterID)
     end
     TacticalNote:UpdateStatusBar(TacticalNote.FormatSavedStatus(rawText), false)
 end
@@ -736,9 +745,89 @@ local function PopulateDiagnosticsTooltip(tooltip)
     end
 end
 
+---@param index integer
+---@return Frame
+local function EnsurePhasePill(index)
+    local pill = ui.phasePills[index]
+    if pill then
+        return pill
+    end
+    pill = CreateFrame("Frame", nil, ui.phaseBar, "BackdropTemplate")
+    pill:SetHeight(CFG.PHASE_PILL_HEIGHT)
+    pill:EnableMouse(true)
+    local label = Widgets.CreateLabel(pill, Fonts.SMALL_MUTED, "")
+    label:SetJustifyH("CENTER")
+    label:SetPoint("CENTER", pill, "CENTER", 0, 0)
+    pill.label = label
+    Widgets.AttachTooltip(pill, "ANCHOR_TOP", function(tooltip)
+        local info = pill.phaseInfo
+        if not info then
+            return
+        end
+        local rgb = pill.phaseRgb or Colors.Text.HEADING
+        local header = info.label or info.id
+        tooltip:SetText(header, rgb.r, rgb.g, rgb.b)
+        if type(info.description) == "string" and info.description ~= "" then
+            local body = Colors.Text.BODY
+            tooltip:AddLine(info.description, body.r, body.g, body.b, true)
+        end
+    end)
+    ui.phasePills[index] = pill
+    return pill
+end
+
+local function RefreshPhaseReferenceBar()
+    if not ui.phaseBar or not ui.phasePills then
+        return
+    end
+    local prevHeight = state.phaseBarHeight
+    local phaseInfos = EncounterPhases.GetPhaseInfos(state.encounterID)
+    if not phaseInfos or #phaseInfos == 0 then
+        state.phaseBarHeight = 0
+        for _, pill in ipairs(ui.phasePills) do
+            pill.phaseInfo = nil
+            pill:Hide()
+        end
+        ui.phaseBar:Hide()
+    else
+        local anchor = ui.phaseTitleLabel
+        for index, info in ipairs(phaseInfos) do
+            local pill = EnsurePhasePill(index)
+            local rgb = Syntax.GetPhaseRgb(info.id) or Colors.Text.HEADING
+            pill.phaseInfo = info
+            pill.phaseRgb = rgb
+            pill.label:SetText(info.id)
+            pill.label:SetTextColor(rgb.r, rgb.g, rgb.b)
+            Widgets.ApplyBackdrop(
+                pill,
+                Theme.Mix(Colors.Surface.WELL, rgb, 0.16),
+                Theme.WithAlpha(rgb, 0.55)
+            )
+            local width = math.max(math.ceil(pill.label:GetStringWidth()) + CFG.PHASE_PILL_PAD_X * 2, 26)
+            pill:SetWidth(width)
+            pill:ClearAllPoints()
+            local gap = index == 1 and Spacing.SMALL or Spacing.TINY
+            pill:SetPoint("LEFT", anchor, "RIGHT", gap, 0)
+            pill:Show()
+            anchor = pill
+        end
+        for index = #phaseInfos + 1, #ui.phasePills do
+            ui.phasePills[index].phaseInfo = nil
+            ui.phasePills[index]:Hide()
+        end
+        state.phaseBarHeight = CFG.PHASE_BAR_HEIGHT
+        ui.phaseBar:Show()
+    end
+
+    if state.phaseBarHeight ~= prevHeight and ui.refreshLayoutHeights then
+        ui.refreshLayoutHeights()
+    end
+end
+
 local function RefreshEditorHeaderAndNotice()
     RefreshLocationRowLayout()
     RefreshPlanRowLayout()
+    RefreshPhaseReferenceBar()
 
     ui.encounterDropdown:SetSelected(state.encounterID)
     ui.diffDropdown:SetSelected(state.difficulty)
@@ -1058,6 +1147,16 @@ local function Build(container)
     ui.planDropdown:SetAutoWidth(false)
     ui.planDropdown:SetJustifyH("LEFT")
 
+    -- Compact encounter phase reference strip (hidden with 0 height when encounter has no registered phase rules).
+    ui.phaseSlot = CreateFrame("Frame", nil, ui.editorView)
+    editorStack:Add(ui.phaseSlot, 0, 0)
+    ui.phaseBar = CreateFrame("Frame", nil, ui.phaseSlot)
+    ui.phaseBar:SetAllPoints(ui.phaseSlot)
+    ui.phaseTitleLabel = Widgets.CreateLabel(ui.phaseBar, Fonts.SMALL_MUTED, L.TACTICAL_NOTE_PHASES_LABEL)
+    ui.phaseTitleLabel:SetPoint("LEFT", ui.phaseBar, "LEFT", 0, 0)
+    ui.phasePills = {}
+    ui.phaseBar:Hide()
+
     -- Unified stacked message bar (errors, warnings, and activation notices; 0 height when hidden).
     ui.noticeSlot = CreateFrame("Frame", nil, ui.editorView)
     editorStack:Add(ui.noticeSlot, 0, 0)
@@ -1152,6 +1251,9 @@ local function Build(container)
             local settingsHeight = ui.settingsTab and ui.settingsTab:GetHeight() or 0
             outerStack:SetEntryHeight(viewHost, settingsHeight)
         else
+            local phaseHeight = ui.phaseBar:IsShown() and state.phaseBarHeight or 0
+            editorStack:SetEntryHeight(ui.phaseSlot, phaseHeight)
+
             local noticeHeight = ui.noticeBar:IsShown() and state.messageBarHeight or 0
             editorStack:SetEntryHeight(ui.noticeSlot, noticeHeight)
 

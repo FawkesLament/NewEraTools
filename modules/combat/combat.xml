@@ -30,6 +30,7 @@
     <Script file="interrupt_claim\InterruptClaimUI.lua"/>
     <Script file="tactical_note\TacticalNote.lua"/>
     <Script file="tactical_note\_Placeholders.lua"/>
+    <Script file="tactical_note\_TimeBlock.lua"/>
     <Script file="tactical_note\_Diagnostics.lua"/>
     <Script file="tactical_note\_Syntax.lua"/>
     <Script file="tactical_note\_Autocomplete.lua"/>
