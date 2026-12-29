@@ -382,6 +382,26 @@ local function RuleTimeBlocks(ctx, out)
                                     TacticalNote.LEAD_TIME_MAX
                                 ),
                             }
+                        elseif param.errorCode == "DUPLICATE_COUNTDOWN" then
+                            out[#out + 1] = {
+                                severity = "error",
+                                code = "DUPLICATE_COUNTDOWN",
+                                line = lineIndex,
+                                byteStart = byteStart,
+                                byteEnd = byteEnd,
+                                token = token,
+                                message = string.format(L.TACTICAL_NOTE_DIAG_DUPLICATE_COUNTDOWN, lineIndex, token),
+                            }
+                        elseif param.errorCode == "INVALID_COUNTDOWN" then
+                            out[#out + 1] = {
+                                severity = "error",
+                                code = "INVALID_COUNTDOWN",
+                                line = lineIndex,
+                                byteStart = byteStart,
+                                byteEnd = byteEnd,
+                                token = token,
+                                message = string.format(L.TACTICAL_NOTE_DIAG_INVALID_COUNTDOWN, lineIndex, token),
+                            }
                         else
                             out[#out + 1] = {
                                 severity = "error",

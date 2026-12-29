@@ -732,12 +732,14 @@ L.TACTICAL_NOTE_HELP_TIME_PHASE = "- Phases: Add a comma and phase name (p = pha
     .. "e.g. p2, i1); pending alerts cancel on phase change unless you add + (e.g. p2+)."
 L.TACTICAL_NOTE_HELP_TIME_LEAD = "- Early warning: Large Callouts appear 5s early by default "
     .. "(configurable in General); add lead:8 or l:8 to override for that line."
+L.TACTICAL_NOTE_HELP_TIME_COUNTDOWN = "- Voice countdown: Add countdown or cnt for a 5s voice countdown; "
+    .. "use countdown:3 or cnt:3 to choose 3, 4, or 5 seconds."
 L.TACTICAL_NOTE_HELP_TIME_COMMENT = "- Notes: Start a line with -- or # for headings or notes (will not trigger)."
 L.TACTICAL_NOTE_HELP_TIME_EXAMPLE = [[
 -- Pull phase example
-{time:0:30} @all Raid-wide reminder 30s after pull
+{time:0:30,cnt} @all Raid-wide reminder 30s after pull (5s voice countdown)
 {time:1:12,p2} @healer 1:12 into P2 (cancels on phase change)
-{time:1:12,p2+,lead:8} @tank 1:12 after P2 starts (keeps going, 8s early)]]
+{time:1:12,p2+,lead:8,countdown:3} @tank 1:12 after P2 starts (keeps going, 8s early, 3s countdown)]]
 L.TACTICAL_NOTE_HELP_AUDIENCE_TITLE = "@ Large Callout Targets"
 L.TACTICAL_NOTE_HELP_AUDIENCE_SCOPE_NOTE =
     "Note: @ only decides who sees Large Callouts and does not affect Scrolling Preview."
@@ -807,6 +809,8 @@ L.TACTICAL_NOTE_DIAG_DUPLICATE_TIME = "Line %d: Duplicate time parameter %s in {
 L.TACTICAL_NOTE_DIAG_DUPLICATE_PHASE = "Line %d: Duplicate phase parameter %s in {time:...}"
 L.TACTICAL_NOTE_DIAG_DUPLICATE_LEAD = "Line %d: Duplicate lead parameter %s in {time:...}"
 L.TACTICAL_NOTE_DIAG_INVALID_LEAD = "Line %d: Invalid lead time %s (must be > %d and <= %d seconds)"
+L.TACTICAL_NOTE_DIAG_DUPLICATE_COUNTDOWN = "Line %d: Duplicate voice countdown parameter %s in {time:...}"
+L.TACTICAL_NOTE_DIAG_INVALID_COUNTDOWN = "Line %d: Invalid voice countdown %s (must be 3, 4, or 5 seconds)"
 L.TACTICAL_NOTE_DIAG_UNKNOWN_PARAM = "Line %d: Unrecognized parameter %s in {time:...}"
 L.TACTICAL_NOTE_DIAG_UNSUPPORTED_PHASE = "Line %d: Phase %s is not supported by this encounter (supported: %s)"
 L.TACTICAL_NOTE_DIAG_UNREGISTERED_PHASE =

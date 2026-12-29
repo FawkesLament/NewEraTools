@@ -104,6 +104,7 @@ local RANGED_CLASSES = {
 ---@field phaseId string|nil
 ---@field persistPhase boolean
 ---@field leadSeconds number
+---@field voiceCountdown 3|4|5|nil
 ---@field text string
 
 ---@class TacticalNoteParseOptions
@@ -393,6 +394,7 @@ function Parser.ParseNote(rawText, opts)
                 local phaseId = nil
                 local persistPhase = false
                 local leadSeconds = defaultLeadTime
+                local voiceCountdown = nil
 
                 for index = 2, #parsed.params do
                     local param = parsed.params[index]
@@ -402,6 +404,8 @@ function Parser.ParseNote(rawText, opts)
                             persistPhase = param.persistPhase == true
                         elseif param.kind == "lead" and param.leadSeconds ~= nil then
                             leadSeconds = param.leadSeconds
+                        elseif param.kind == "countdown" and param.voiceCountdown ~= nil then
+                            voiceCountdown = param.voiceCountdown
                         end
                     end
                 end
@@ -422,6 +426,7 @@ function Parser.ParseNote(rawText, opts)
                             phaseId = phaseId,
                             persistPhase = persistPhase,
                             leadSeconds = leadSeconds,
+                            voiceCountdown = voiceCountdown,
                             text = table.concat(matchedTexts, SEGMENT_JOINER),
                         }
                     end

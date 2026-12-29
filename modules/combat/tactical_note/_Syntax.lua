@@ -20,6 +20,7 @@ local COLORS = {
     PUNCTUATION = "6e7681",
     TIME_VALUE = "e0b450",
     LEAD = "7d9384",
+    COUNTDOWN = "72a8b8",
     ALL = "7d8590",
     EXCLUDE = "cc6666",
     TANK = "6c9bc9",
@@ -267,6 +268,13 @@ local function IsLeadParam(text)
         or lower:match("^l:%d+%.%d+$") ~= nil
 end
 
+---@param text string
+---@return boolean
+local function IsCountdownParam(text)
+    local isCountdown, _, errCode = TimeBlock.ParseCountdownParam(text)
+    return isCountdown and errCode == nil
+end
+
 ---@param parsed TacticalNoteTimeBlock
 ---@return string
 local function ColorTimeParams(parsed)
@@ -284,6 +292,8 @@ local function ColorTimeParams(parsed)
                 color = Syntax.GetPhaseColor(param.phaseId) or COLORS.WARNING
             elseif param.kind == "lead" then
                 color = COLORS.LEAD
+            elseif param.kind == "countdown" then
+                color = COLORS.COUNTDOWN
             end
             if color then
                 parts[#parts + 1] = Syntax.Encode(param.leadSpaces)
@@ -557,7 +567,7 @@ local function NormalizeTimeParam(param)
     if phaseKey then
         return leadSpaces .. phaseKey .. (persistPhase and "+" or "") .. trailSpaces
     end
-    if IsLeadParam(core) then
+    if IsLeadParam(core) or IsCountdownParam(core) then
         return leadSpaces .. core:lower() .. trailSpaces
     end
     return param

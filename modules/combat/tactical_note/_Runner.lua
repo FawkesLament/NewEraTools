@@ -155,7 +155,8 @@ end
 ---@param tag string|nil
 ---@param text string
 ---@param expiresAt number
-local function ShowAlert(key, tag, text, expiresAt)
+---@param voiceCountdown 3|4|5|nil
+local function ShowAlert(key, tag, text, expiresAt, voiceCountdown)
     if expiresAt <= Timer.GetTime() then
         return
     end
@@ -166,6 +167,7 @@ local function ShowAlert(key, tag, text, expiresAt)
         expiresAt = expiresAt,
         appendTimer = true,
         priority = CALLOUT_PRIORITY,
+        voiceCountdown = voiceCountdown,
     })
 end
 
@@ -184,7 +186,7 @@ local function ScheduleEventGroups(pull, machine, groups)
                 local slotKey = prefix .. ":" .. tostring(index)
                 local triggerAt = math.max(0, event.seconds - event.leadSeconds)
                 pull:At(triggerAt, function()
-                    ShowAlert(slotKey, nil, event.text, pull:ToWallTime(event.seconds))
+                    ShowAlert(slotKey, nil, event.text, pull:ToWallTime(event.seconds), event.voiceCountdown)
                 end)
             else
                 local bucket = byPhase[event.phaseId]
@@ -220,10 +222,10 @@ local function ScheduleEventGroups(pull, machine, groups)
                     local expiresAt = phase:ToWallTime(event.seconds)
                     local delay = math.max(0, phase:ToRealDelay(triggerAt - phase:GetElapsed()))
                     if delay <= 0 then
-                        ShowAlert(slotKey, nil, event.text, expiresAt)
+                        ShowAlert(slotKey, nil, event.text, expiresAt, event.voiceCountdown)
                     else
                         pull.scope:After(delay, function()
-                            ShowAlert(slotKey, nil, event.text, expiresAt)
+                            ShowAlert(slotKey, nil, event.text, expiresAt, event.voiceCountdown)
                         end)
                     end
                 else
@@ -234,7 +236,7 @@ local function ScheduleEventGroups(pull, machine, groups)
                         end)
                     end
                     phase:At(triggerAt, function()
-                        ShowAlert(slotKey, phaseTag, event.text, phase:ToWallTime(event.seconds))
+                        ShowAlert(slotKey, phaseTag, event.text, phase:ToWallTime(event.seconds), event.voiceCountdown)
                     end)
                 end
             end

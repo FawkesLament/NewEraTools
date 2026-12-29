@@ -92,6 +92,65 @@ describe("TacticalNote Runner", function()
         Encounter.FireEnd(encID, "Boss", TacticalNote.DIFF_HEROIC, 20, 0)
     end)
 
+    it("forwards syntax-specified voiceCountdown for pull, phase, persistPhase, and test alerts", function()
+        local testEncID = 999902
+        local capturedMachine = nil
+        EncounterPhases.Register({
+            encounterID = testEncID,
+            phases = { "p1", "p2" },
+            attach = function(_, machine)
+                capturedMachine = machine
+            end,
+        })
+
+        TacticalNote:CreateNote(testEncID, {
+            kind = TacticalNote.KIND_RAID,
+            difficulty = TacticalNote.DIFF_ANY,
+            enabled = true,
+            text = table.concat({
+                "{time:0:10,cnt} @all 开怪默认五秒",
+                "{time:0:12,p1+,countdown:3} @all P1延续三秒",
+                "{time:0:08,p2,lead:4,cnt:4} @all P2四秒",
+            }, "\n"),
+        })
+
+        Encounter.FireStart(testEncID, "TestBoss", TacticalNote.DIFF_MYTHIC)
+        Timer.Advance(5)
+        local active = CalloutManager.GetActive()
+        assert.equals(1, #active)
+        assert.equals("开怪默认五秒", active[1].text)
+        assert.equals(5, active[1].voiceCountdown)
+
+        capturedMachine:Enter("p2")
+        Timer.Advance(2)
+        active = CalloutManager.GetActive()
+        assert.equals(2, #active)
+        assert.equals("开怪默认五秒", active[1].text)
+        assert.equals(5, active[1].voiceCountdown)
+        assert.equals("P1延续三秒", active[2].text)
+        assert.equals(3, active[2].voiceCountdown)
+
+        Timer.Advance(2)
+        active = CalloutManager.GetActive()
+        assert.equals(3, #active)
+        assert.equals("P2四秒", active[3].text)
+        assert.equals(4, active[3].voiceCountdown)
+
+        Encounter.FireEnd(testEncID, "TestBoss", TacticalNote.DIFF_MYTHIC, 20, 0)
+
+        assert.is_true(Runner.StartTest({
+            encounterID = testEncID,
+            noteID = "n1",
+            text = "{time:0:08,countdown:3} @all 测试倒数",
+        }))
+        Timer.Advance(3)
+        active = CalloutManager.GetActive()
+        assert.equals(1, #active)
+        assert.equals("测试倒数", active[1].text)
+        assert.equals(3, active[1].voiceCountdown)
+        Runner.StopTest()
+    end)
+
     it("cancels phase-scoped alerts on phase change while preserving pull-relative and pN+ alerts", function()
         local testEncID = 999901
         local capturedMachine = nil

@@ -53,12 +53,15 @@ describe("TacticalNote Parser", function()
             assert.equals("有效提醒", events[1].text)
         end)
 
-        it("parses phase, persistPhase (+), and lead overrides", function()
+        it("parses phase, persistPhase (+), lead overrides, and voice countdown", function()
             local coiledAltar = ns.EncounterCatalog.ID.COILED_ALTAR
             local raw = table.concat({
                 "{time:0:30} @all 整场计时",
-                "{time:1:12,p2,lead:8} @all P2 阶段计时",
-                "{time:0:20,i2+,l:2.5} @all 转阶段延续",
+                "{time:1:12,p2,lead:8,countdown:3} @all P2 阶段计时",
+                "{time:0:20,i2+,l:2.5,CNT:4} @all 转阶段延续",
+                "{time:0:45,countdown} @all 默认五秒",
+                "{time:0:55,CNT} @all 简写五秒",
+                "{time:1:05,cnt:9} @all 非法倒数忽略",
             }, "\n")
 
             local events = Parser.ParseNote(raw, {
@@ -66,19 +69,26 @@ describe("TacticalNote Parser", function()
                 defaultLeadTime = 6,
                 playerContext = { fullName = "Alice-Realm", role = "HEALER", specializationId = 105 },
             })
-            assert.equals(3, #events)
+            assert.equals(6, #events)
 
             assert.is_nil(events[1].phaseId)
             assert.is_false(events[1].persistPhase)
             assert.equals(6, events[1].leadSeconds)
+            assert.is_nil(events[1].voiceCountdown)
 
             assert.equals("p2", events[2].phaseId)
             assert.is_false(events[2].persistPhase)
             assert.equals(8, events[2].leadSeconds)
+            assert.equals(3, events[2].voiceCountdown)
 
             assert.equals("i2", events[3].phaseId)
             assert.is_true(events[3].persistPhase)
             assert.equals(2.5, events[3].leadSeconds)
+            assert.equals(4, events[3].voiceCountdown)
+
+            assert.equals(5, events[4].voiceCountdown)
+            assert.equals(5, events[5].voiceCountdown)
+            assert.is_nil(events[6].voiceCountdown)
         end)
 
         it("matches roles, melee/ranged, subgroups, placeholders, player names, and exclusions", function()

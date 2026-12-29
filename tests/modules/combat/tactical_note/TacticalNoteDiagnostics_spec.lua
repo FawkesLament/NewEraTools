@@ -90,8 +90,10 @@ describe("TacticalNote Diagnostics", function()
                 "{time:0:30,p1} P1 减伤",
                 "{time:0:30,p2,lead:5} P2 减伤",
                 "{time:1:12,p2+} P2 跨阶段提醒",
-                "{time:1:05.5,l:0.5,i2+} 易伤爆发",
-                "{time:90,lead:30,P3+} P3 减伤",
+                "{time:1:05.5,l:0.5,i2+,countdown:3} 易伤爆发",
+                "{time:90,lead:30,P3+,CNT:4} P3 减伤",
+                "{time:1:30,countdown} 默认五秒倒数",
+                "{time:1:45,lead:3,cnt} 倒数长于提前量不报错",
             }, "\n")
 
             local report = Diagnostics.Collect(raw, { encounterID = coiledAltar })
@@ -120,11 +122,17 @@ describe("TacticalNote Diagnostics", function()
                 "{time:0:30,l:0} 提前量为零",
                 "{time:0:30,foo} 未知参数",
                 "{time:0:30,} 尾部逗号",
+                "{time:cnt:3,0:30} 倒数在前",
+                "{time:0:30,countdown:3,cnt:5} 重复倒数",
+                "{time:0:30,countdown:2} 倒数过小",
+                "{time:0:30,cnt:6} 倒数过大",
+                "{time:0:30,cnt:3.5} 倒数小数",
+                "{time:0:30,countdown:} 倒数空值",
             }, "\n")
 
             local report = Diagnostics.Collect(raw, { encounterID = 0 })
             assert.equals(0, report.warningCount)
-            assert.equals(13, report.errorCount)
+            assert.equals(20, report.errorCount)
 
             local codes = {}
             for index, item in ipairs(report.items) do
@@ -144,6 +152,13 @@ describe("TacticalNote Diagnostics", function()
                 "10:INVALID_LEAD",
                 "11:UNKNOWN_PARAM",
                 "12:UNKNOWN_PARAM",
+                "13:MISSING_TIME",
+                "13:DUPLICATE_TIME",
+                "14:DUPLICATE_COUNTDOWN",
+                "15:INVALID_COUNTDOWN",
+                "16:INVALID_COUNTDOWN",
+                "17:INVALID_COUNTDOWN",
+                "18:INVALID_COUNTDOWN",
             }, codes)
         end)
 

@@ -133,6 +133,7 @@ function HelpTab.Build(container, onHeightChanged)
             AddParagraph(cardStack, L.TACTICAL_NOTE_HELP_TIME_FORMAT, Fonts.SMALL_MUTED, Colors.Text.MUTED),
             AddParagraph(cardStack, L.TACTICAL_NOTE_HELP_TIME_PHASE, Fonts.SMALL_MUTED, Colors.Text.MUTED),
             AddParagraph(cardStack, L.TACTICAL_NOTE_HELP_TIME_LEAD, Fonts.SMALL_MUTED, Colors.Text.MUTED),
+            AddParagraph(cardStack, L.TACTICAL_NOTE_HELP_TIME_COUNTDOWN, Fonts.SMALL_MUTED, Colors.Text.MUTED),
             AddParagraph(cardStack, L.TACTICAL_NOTE_HELP_TIME_COMMENT, Fonts.SMALL_MUTED, Colors.Text.MUTED),
             AddBox(
                 cardStack,

@@ -9,7 +9,7 @@ Internals.TimeBlock = TimeBlock
 
 local CHINESE_COMMA = "\239\188\140"
 
----@alias TacticalNoteTimeParamKind "time"|"phase"|"lead"|"empty"|"unknown"
+---@alias TacticalNoteTimeParamKind "time"|"phase"|"lead"|"countdown"|"empty"|"unknown"
 ---@alias TacticalNoteTimeErrorCode
 ---| "MISSING_TIME"
 ---| "INVALID_TIME"
@@ -17,6 +17,8 @@ local CHINESE_COMMA = "\239\188\140"
 ---| "DUPLICATE_PHASE"
 ---| "DUPLICATE_LEAD"
 ---| "INVALID_LEAD"
+---| "DUPLICATE_COUNTDOWN"
+---| "INVALID_COUNTDOWN"
 ---| "UNKNOWN_PARAM"
 ---| "UNSUPPORTED_PHASE"
 ---| "UNREGISTERED_ENCOUNTER_PHASE"
@@ -39,6 +41,7 @@ local CHINESE_COMMA = "\239\188\140"
 ---@field phaseId string|nil
 ---@field persistPhase boolean|nil
 ---@field leadSeconds number|nil
+---@field voiceCountdown 3|4|5|nil
 
 ---@class TacticalNoteTimeBlock
 ---@field unclosed boolean
@@ -121,6 +124,30 @@ function TimeBlock.ParseLeadParam(core)
     return true, nil, "INVALID_LEAD"
 end
 
+local DEFAULT_VOICE_COUNTDOWN = 5
+
+---Parses a `countdown[:<n>]` / `cnt[:<n>]` token (case-insensitive).
+---Bare `countdown` / `cnt` defaults to 5 seconds; explicit `<n>` must be 3, 4, or 5.
+---@param core string
+---@return boolean isCountdown, 3|4|5|nil voiceCountdown, string|nil errCode
+function TimeBlock.ParseCountdownParam(core)
+    if type(core) ~= "string" or core == "" then
+        return false, nil, nil
+    end
+    local lower = core:lower()
+    if lower == "countdown" or lower == "cnt" then
+        return true, DEFAULT_VOICE_COUNTDOWN, nil
+    end
+    local rawValue = lower:match("^countdown:(.*)$") or lower:match("^cnt:(.*)$")
+    if rawValue == nil then
+        return false, nil, nil
+    end
+    if rawValue == "3" or rawValue == "4" or rawValue == "5" then
+        return true, tonumber(rawValue) --[[@as 3|4|5]], nil
+    end
+    return true, nil, "INVALID_COUNTDOWN"
+end
+
 ---@param inner string
 ---@param innerStart integer
 ---@return { raw: string, rawStart: integer, sep: string|nil }[]
@@ -197,6 +224,7 @@ function TimeBlock.ParseLine(rawLine, encounterID)
     local params = {}
     local seenPhase = false
     local seenLead = false
+    local seenCountdown = false
     local hasEncounter = type(encounterID) == "number" and encounterID ~= TacticalNote.DEFAULT_ENCOUNTER_ID
     local hasRules = hasEncounter and EncounterPhases.HasRules(encounterID)
 
@@ -224,6 +252,7 @@ function TimeBlock.ParseLine(rawLine, encounterID)
             phaseId = nil,
             persistPhase = nil,
             leadSeconds = nil,
+            voiceCountdown = nil,
         }
 
         if index == 1 then
@@ -241,7 +270,11 @@ function TimeBlock.ParseLine(rawLine, encounterID)
                     param.kind = "time"
                     param.errorCode = "INVALID_TIME"
                     param.severity = "error"
-                elseif TimeBlock.ParsePhaseParam(core) ~= nil or TimeBlock.ParseLeadParam(core) then
+                elseif
+                    TimeBlock.ParsePhaseParam(core) ~= nil
+                    or TimeBlock.ParseLeadParam(core)
+                    or TimeBlock.ParseCountdownParam(core)
+                then
                     param.kind = "time"
                     param.errorCode = "MISSING_TIME"
                     param.severity = "error"
@@ -303,15 +336,33 @@ function TimeBlock.ParseLine(rawLine, encounterID)
                             end
                         end
                     else
-                        local seconds, timeErr = TimeBlock.ParseTimeValue(core)
-                        if seconds ~= nil or timeErr == "INVALID_TIME" then
-                            param.kind = "time"
-                            param.errorCode = "DUPLICATE_TIME"
-                            param.severity = "error"
+                        local isCountdown, voiceCountdown, countdownErr = TimeBlock.ParseCountdownParam(core)
+                        if isCountdown then
+                            param.kind = "countdown"
+                            if seenCountdown then
+                                param.errorCode = "DUPLICATE_COUNTDOWN"
+                                param.severity = "error"
+                            else
+                                seenCountdown = true
+                                if countdownErr then
+                                    param.errorCode = "INVALID_COUNTDOWN"
+                                    param.severity = "error"
+                                else
+                                    param.valid = true
+                                    param.voiceCountdown = voiceCountdown
+                                end
+                            end
                         else
-                            param.kind = "unknown"
-                            param.errorCode = "UNKNOWN_PARAM"
-                            param.severity = "error"
+                            local seconds, timeErr = TimeBlock.ParseTimeValue(core)
+                            if seconds ~= nil or timeErr == "INVALID_TIME" then
+                                param.kind = "time"
+                                param.errorCode = "DUPLICATE_TIME"
+                                param.severity = "error"
+                            else
+                                param.kind = "unknown"
+                                param.errorCode = "UNKNOWN_PARAM"
+                                param.severity = "error"
+                            end
                         end
                     end
                 end

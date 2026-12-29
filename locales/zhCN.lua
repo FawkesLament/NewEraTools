@@ -722,12 +722,14 @@ L.TACTICAL_NOTE_HELP_TIME_PHASE =
     "- 按阶段计时：用逗号加上阶段名（p 为阶段、i 为转阶段，如 p2、i1），换阶段后未触发的提醒会自动取消；加 +（如 p2+）则换阶段后仍继续计时。"
 L.TACTICAL_NOTE_HELP_TIME_LEAD =
     "- 提前弹出：大字警报默认提前 5 秒提醒（可在「通用设置」修改）；加 lead:8 或 l:8 可为该行单独设置提前秒数。"
+L.TACTICAL_NOTE_HELP_TIME_COUNTDOWN =
+    "- 语音倒数：加 countdown 或 cnt 开启 5 秒语音倒数；加 countdown:3 或 cnt:3 可指定倒数秒数（支持 3、4、5 秒）。"
 L.TACTICAL_NOTE_HELP_TIME_COMMENT = "- 备注行：行首写 -- 或 # 可写标题或备忘，战斗中不会触发。"
 L.TACTICAL_NOTE_HELP_TIME_EXAMPLE = [[
 -- 开怪阶段示例
-{time:0:30} @all 开怪 30 秒全团提醒
+{time:0:30,cnt} @all 开怪 30 秒全团提醒（最后 5 秒语音倒数）
 {time:1:12,p2} @healer P2 第 1:12 提醒（换阶段自动取消）
-{time:1:12,p2+,lead:8} @tank P2 起 1:12 提醒（换阶段继续，提前 8 秒）]]
+{time:1:12,p2+,lead:8,countdown:3} @tank P2 起 1:12 提醒（换阶段继续，提前 8 秒，最后 3 秒倒数）]]
 L.TACTICAL_NOTE_HELP_AUDIENCE_TITLE = "@ 指定大字警报提醒对象"
 L.TACTICAL_NOTE_HELP_AUDIENCE_SCOPE_NOTE =
     "注意：@ 只决定谁会看到大字警报，不影响滚动预览窗。"
@@ -795,6 +797,8 @@ L.TACTICAL_NOTE_DIAG_DUPLICATE_TIME = "第 %d 行：{time:...} 中包含重复�
 L.TACTICAL_NOTE_DIAG_DUPLICATE_PHASE = "第 %d 行：{time:...} 中包含重复的阶段参数 %s"
 L.TACTICAL_NOTE_DIAG_DUPLICATE_LEAD = "第 %d 行：{time:...} 中包含重复的提前量参数 %s"
 L.TACTICAL_NOTE_DIAG_INVALID_LEAD = "第 %d 行：提前量 %s 无效（需大于 %d 且不超过 %d 秒）"
+L.TACTICAL_NOTE_DIAG_DUPLICATE_COUNTDOWN = "第 %d 行：{time:...} 中包含重复的语音倒数参数 %s"
+L.TACTICAL_NOTE_DIAG_INVALID_COUNTDOWN = "第 %d 行：语音倒数 %s 无效（仅支持 3、4 或 5 秒）"
 L.TACTICAL_NOTE_DIAG_UNKNOWN_PARAM = "第 %d 行：{time:...} 中包含无法识别的参数 %s"
 L.TACTICAL_NOTE_DIAG_UNSUPPORTED_PHASE = "第 %d 行：当前首领不支持阶段 %s（可用：%s）"
 L.TACTICAL_NOTE_DIAG_UNREGISTERED_PHASE = "第 %d 行：当前首领暂无阶段切换检测，阶段 %s 计时器不会自动触发"

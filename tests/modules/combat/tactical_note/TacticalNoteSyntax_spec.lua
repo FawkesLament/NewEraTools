@@ -65,6 +65,13 @@ describe("TacticalNote Syntax", function()
                 { raw = "{time:0:40,i3} 开减伤", expected = { "|cff9e8476i3|r" } },
                 { raw = "{time:1:12,p2+} 开减伤", expected = { "|cffb0825cp2+|r" } },
                 { raw = "{time:0:40,I1+,lead:5} 开减伤", expected = { "|cffa87b82I1+|r", "|cff7d9384lead:5|r" } },
+                {
+                    raw = "{time:0:40,countdown:3,lead:8} 开减伤",
+                    expected = { "|cff72a8b8countdown:3|r", "|cff7d9384lead:8|r" },
+                },
+                { raw = "{time:0:40,CNT:4} 开减伤", expected = { "|cff72a8b8CNT:4|r" } },
+                { raw = "{time:0:40,countdown} 开减伤", expected = { "|cff72a8b8countdown|r" } },
+                { raw = "{time:0:40,CNT} 开减伤", expected = { "|cff72a8b8CNT|r" } },
             }
             for _, item in ipairs(cases) do
                 local rendered = Syntax.ColorLine(item.raw)
@@ -88,12 +95,14 @@ describe("TacticalNote Syntax", function()
             local coiledAltar = ns.EncounterCatalog.ID.COILED_ALTAR
 
             -- Invalid/unknown params highlight in WARNING.
-            local invalidParams = "{time:1:75,p1,p2,lead:40,unknown} 开减伤"
+            local invalidParams = "{time:1:75,p1,p2,lead:40,countdown:2,cnt:5,unknown} 开减伤"
             local renderedInvalid = Syntax.ColorLine(invalidParams)
             assert.is_true(renderedInvalid:find("|cffff5c8a1:75|r", 1, true) ~= nil)
             assert.is_true(renderedInvalid:find("|cff688fa0p1|r", 1, true) ~= nil)
             assert.is_true(renderedInvalid:find("|cffff5c8ap2|r", 1, true) ~= nil)
             assert.is_true(renderedInvalid:find("|cffff5c8alead:40|r", 1, true) ~= nil)
+            assert.is_true(renderedInvalid:find("|cffff5c8acountdown:2|r", 1, true) ~= nil)
+            assert.is_true(renderedInvalid:find("|cffff5c8acnt:5|r", 1, true) ~= nil)
             assert.is_true(renderedInvalid:find("|cffff5c8aunknown|r", 1, true) ~= nil)
             assert.equals(invalidParams, Syntax.Decode(renderedInvalid))
 
@@ -284,17 +293,17 @@ describe("TacticalNote Syntax", function()
         end)
 
         it("normalizes Chinese commas and time block keywords without touching body or player names", function()
-            local line = "  {TIME:2:39，P1，I2+，LEAD:5,L:3} @PlayerName 提醒，注意"
+            local line = "  {TIME:2:39，P1，I2+，LEAD:5,L:3,COUNTDOWN:3,CNT} @PlayerName 提醒，注意"
             local normalized, changed = Syntax.NormalizeLine(line)
             assert.is_true(changed)
-            assert.equals("  {time:2:39,p1,i2+,lead:5,l:3} @PlayerName 提醒，注意", normalized)
+            assert.equals("  {time:2:39,p1,i2+,lead:5,l:3,countdown:3,cnt} @PlayerName 提醒，注意", normalized)
         end)
 
         it("normalizes full-width colons inside {time:...} without touching colons in body", function()
-            local line = "{TIME：1：30，LEAD：5，L：2.5} @tank 注意：躲技能"
+            local line = "{TIME：1：30，LEAD：5，L：2.5，CNT：4} @tank 注意：躲技能"
             local normalized, changed = Syntax.NormalizeLine(line)
             assert.is_true(changed)
-            assert.equals("{time:1:30,lead:5,l:2.5} @tank 注意：躲技能", normalized)
+            assert.equals("{time:1:30,lead:5,l:2.5,cnt:4} @tank 注意：躲技能", normalized)
         end)
 
         it("normalizes full-width exclamation before @-tags without touching isolated, embedded, or body !", function()
