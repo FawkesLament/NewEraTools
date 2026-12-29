@@ -44,8 +44,8 @@ local CFG = {
     MAX_VISIBLE_MESSAGES = 3,
     MAX_TOOLTIP_MESSAGES = 12,
     STATUS_BAR_HEIGHT = 24,
-    DIFF_DROPDOWN_WIDTH = 82,
-    SPEC_DROPDOWN_WIDTH = 104,
+    DIFF_DROPDOWN_WIDTH = 96,
+    SPEC_DROPDOWN_WIDTH = 120,
     ICON_BUTTON_WIDTH = 26,
     MORE_BUTTON_WIDTH = 28,
 }
@@ -80,8 +80,11 @@ local ui = {
     helpTab = nil,
     locationRow = nil,
     encounterDropdown = nil,
+    encounterItems = nil,
     diffDropdown = nil,
+    diffItems = nil,
     specDropdown = nil,
+    specItems = nil,
     currentSpecButton = nil,
     planRow = nil,
     planDropdown = nil,
@@ -184,8 +187,41 @@ local function FormatSpecDisplayName(specID)
     return specName or tostring(specID)
 end
 
+---@param count integer|nil
+---@return string
+local function FormatCountSuffix(count)
+    if type(count) ~= "number" or count < 1 then
+        return ""
+    end
+    return string.format(" |cff%s(%d)|r", ColorToHex(Colors.Text.MUTED), count)
+end
+
+---@param a DropdownItem[]|nil
+---@param b DropdownItem[]
+---@return boolean
+local function DropdownItemsEqual(a, b)
+    if type(a) ~= "table" or #a ~= #b then
+        return false
+    end
+    for index = 1, #a do
+        local left = a[index]
+        local right = b[index]
+        if
+            left.value ~= right.value
+            or left.text ~= right.text
+            or left.menuText ~= right.menuText
+            or left.isHeader ~= right.isHeader
+        then
+            return false
+        end
+    end
+    return true
+end
+
+---@param kind "raid"|"personal"
 ---@return DropdownItem[]
-local function BuildEncounterDropdownItems()
+local function BuildEncounterDropdownItems(kind)
+    local counts = TacticalNote:CountNotesByEncounter(kind)
     local items = {}
     local bodyHex = ColorToHex(Colors.Text.BODY)
     local primaryHex = ColorToHex(Colors.Text.PRIMARY)
@@ -197,6 +233,7 @@ local function BuildEncounterDropdownItems()
         local instanceName = encounter.instanceName
         local bossName = encounter.bossName or encounter.name
         local order = encounter.order
+        local countSuffix = FormatCountSuffix(counts[encounter.id])
         if type(instanceName) == "string" and instanceName ~= "" then
             if instanceName ~= lastInstanceName then
                 lastInstanceName = instanceName
@@ -217,9 +254,10 @@ local function BuildEncounterDropdownItems()
                     bossName
                 )
                 menuText = string.format("|cff%s#%d|r  |cff%s%s|r", mutedHex, order, headingHex, bossName)
+                    .. countSuffix
             else
                 triggerText = string.format("|cff%s%s · |r|cff%s%s|r", bodyHex, instanceName, primaryHex, bossName)
-                menuText = string.format("|cff%s%s|r", headingHex, bossName)
+                menuText = string.format("|cff%s%s|r", headingHex, bossName) .. countSuffix
             end
             items[#items + 1] = {
                 value = encounter.id,
@@ -231,24 +269,40 @@ local function BuildEncounterDropdownItems()
             items[#items + 1] = {
                 value = encounter.id,
                 text = encounter.name,
+                menuText = encounter.name .. countSuffix,
             }
         end
     end
     return items
 end
 
+---@param encounterID integer
+---@param kind "raid"|"personal"
 ---@return DropdownItem[]
-local function BuildDifficultyDropdownItems()
-    return {
-        { value = TacticalNote.DIFF_MYTHIC, text = L.DIFFICULTY_MYTHIC },
-        { value = TacticalNote.DIFF_HEROIC, text = L.DIFFICULTY_HEROIC },
-        { value = TacticalNote.DIFF_NORMAL, text = L.DIFFICULTY_NORMAL },
-        { value = TacticalNote.DIFF_ANY, text = L.DIFFICULTY_ANY },
+local function BuildDifficultyDropdownItems(encounterID, kind)
+    local counts = TacticalNote:CountNotesByDifficulty(encounterID, kind)
+    local entries = {
+        { value = TacticalNote.DIFF_MYTHIC, label = L.DIFFICULTY_MYTHIC },
+        { value = TacticalNote.DIFF_HEROIC, label = L.DIFFICULTY_HEROIC },
+        { value = TacticalNote.DIFF_NORMAL, label = L.DIFFICULTY_NORMAL },
+        { value = TacticalNote.DIFF_ANY, label = L.DIFFICULTY_ANY },
     }
+    local items = {}
+    for _, entry in ipairs(entries) do
+        items[#items + 1] = {
+            value = entry.value,
+            text = entry.label,
+            menuText = entry.label .. FormatCountSuffix(counts[entry.value]),
+        }
+    end
+    return items
 end
 
+---@param encounterID integer
+---@param difficulty integer
 ---@return DropdownItem[]
-local function BuildSpecDropdownItems()
+local function BuildSpecDropdownItems(encounterID, difficulty)
+    local counts = TacticalNote:CountPersonalNotesBySpec(encounterID, difficulty)
     local items = {}
     for _, cls in ipairs(Player.ListAllClasses()) do
         local specs = Player.ListSpecializationsForClass(cls.classFile)
@@ -263,7 +317,7 @@ local function BuildSpecDropdownItems()
                 items[#items + 1] = {
                     value = spec.id,
                     text = spec.name,
-                    menuText = spec.name,
+                    menuText = spec.name .. FormatCountSuffix(counts[spec.id]),
                     color = classColor,
                     indent = Spacing.SMALL,
                 }
@@ -867,9 +921,26 @@ local function RefreshEditorHeaderAndNotice()
     RefreshPlanRowLayout()
     RefreshPhaseReferenceBar()
 
+    local encounterItems = BuildEncounterDropdownItems(state.tab)
+    if not DropdownItemsEqual(ui.encounterItems, encounterItems) then
+        ui.encounterItems = encounterItems
+        ui.encounterDropdown:SetItems(encounterItems)
+    end
     ui.encounterDropdown:SetSelected(state.encounterID)
+
+    local diffItems = BuildDifficultyDropdownItems(state.encounterID, state.tab)
+    if not DropdownItemsEqual(ui.diffItems, diffItems) then
+        ui.diffItems = diffItems
+        ui.diffDropdown:SetItems(diffItems)
+    end
     ui.diffDropdown:SetSelected(state.difficulty)
+
     if state.tab == TAB_PERSONAL then
+        local specItems = BuildSpecDropdownItems(state.encounterID, state.difficulty)
+        if not DropdownItemsEqual(ui.specItems, specItems) then
+            ui.specItems = specItems
+            ui.specDropdown:SetItems(specItems)
+        end
         if not state.specID then
             state.specID = GetFallbackSpecID()
         end
@@ -1060,7 +1131,8 @@ local function Build(container)
         tooltip:SetText(L.TACTICAL_NOTE_BTN_CURRENT_TOOLTIP)
     end)
 
-    ui.specDropdown = Dropdown.Create(ui.locationRow, BuildSpecDropdownItems(), function(nextSpecID)
+    ui.specItems = BuildSpecDropdownItems(state.encounterID, state.difficulty)
+    ui.specDropdown = Dropdown.Create(ui.locationRow, ui.specItems, function(nextSpecID)
         if nextSpecID == state.specID then
             return
         end
@@ -1076,7 +1148,8 @@ local function Build(container)
     ui.specDropdown:SetJustifyH("LEFT")
     ui.specDropdown:SetMaxVisibleRows(14)
 
-    ui.diffDropdown = Dropdown.Create(ui.locationRow, BuildDifficultyDropdownItems(), function(nextDiff)
+    ui.diffItems = BuildDifficultyDropdownItems(state.encounterID, state.tab)
+    ui.diffDropdown = Dropdown.Create(ui.locationRow, ui.diffItems, function(nextDiff)
         if nextDiff == state.difficulty then
             return
         end
@@ -1091,7 +1164,8 @@ local function Build(container)
     ui.diffDropdown:SetWidth(CFG.DIFF_DROPDOWN_WIDTH)
     ui.diffDropdown:SetJustifyH("CENTER")
 
-    ui.encounterDropdown = Dropdown.Create(ui.locationRow, BuildEncounterDropdownItems(), function(nextEncounterID)
+    ui.encounterItems = BuildEncounterDropdownItems(state.tab)
+    ui.encounterDropdown = Dropdown.Create(ui.locationRow, ui.encounterItems, function(nextEncounterID)
         if nextEncounterID == state.encounterID then
             return
         end

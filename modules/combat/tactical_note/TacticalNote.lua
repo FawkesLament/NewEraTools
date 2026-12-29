@@ -678,6 +678,92 @@ function TacticalNote:ListNotesForSlot(encounterID, kind, difficulty, specID)
     return result
 end
 
+---@param entry TacticalNoteEntry
+---@param kind "raid"|"personal"
+---@return boolean
+local function IsCountableNoteForKind(entry, kind)
+    if entry.kind ~= kind then
+        return false
+    end
+    if kind == KIND_PERSONAL then
+        return entry.scopeType == SCOPE_SPEC and entry.scopeSpecID ~= nil
+    end
+    return true
+end
+
+---Counts notes of `kind` per encounterID across all difficulties and specializations.
+---Excludes legacy non-spec Personal notes so counts match selectable UI slots.
+---@param kind "raid"|"personal"
+---@return table<integer, integer>
+function TacticalNote:CountNotesByEncounter(kind)
+    local normalizedKind = NormalizeKind(kind)
+    local counts = {}
+    if type(self.db.notes) ~= "table" then
+        return counts
+    end
+    for encounterID, bucket in pairs(self.db.notes) do
+        if type(encounterID) == "number" and type(bucket) == "table" then
+            local total = 0
+            for _, entry in ipairs(bucket) do
+                if IsCountableNoteForKind(entry, normalizedKind) then
+                    total = total + 1
+                end
+            end
+            if total > 0 then
+                counts[encounterID] = total
+            end
+        end
+    end
+    return counts
+end
+
+---Counts notes of `kind` for `encounterID` grouped by difficulty (across all specs for Personal).
+---@param encounterID integer
+---@param kind "raid"|"personal"
+---@return table<integer, integer>
+function TacticalNote:CountNotesByDifficulty(encounterID, kind)
+    assert(type(encounterID) == "number", "Bad encounterID")
+    local normalizedKind = NormalizeKind(kind)
+    local counts = {}
+    local bucket = self:GetEncounterNoteBucket(encounterID, false)
+    if not bucket then
+        return counts
+    end
+    for _, entry in ipairs(bucket) do
+        if IsCountableNoteForKind(entry, normalizedKind) then
+            local diff = entry.difficulty
+            counts[diff] = (counts[diff] or 0) + 1
+        end
+    end
+    return counts
+end
+
+---Counts Personal notes for `(encounterID, difficulty)` grouped by specialization ID.
+---@param encounterID integer
+---@param difficulty integer
+---@return table<integer, integer>
+function TacticalNote:CountPersonalNotesBySpec(encounterID, difficulty)
+    assert(type(encounterID) == "number", "Bad encounterID")
+    local normalizedDiff = NormalizeDifficulty(difficulty)
+    local counts = {}
+    local bucket = self:GetEncounterNoteBucket(encounterID, false)
+    if not bucket then
+        return counts
+    end
+    for _, entry in ipairs(bucket) do
+        if
+            entry.kind == KIND_PERSONAL
+            and entry.difficulty == normalizedDiff
+            and entry.scopeType == SCOPE_SPEC
+            and entry.scopeSpecID ~= nil
+        then
+            local specID = entry.scopeSpecID
+            counts[specID] = (counts[specID] or 0) + 1
+        end
+    end
+    return counts
+end
+
 ---Returns the currently enabled note for a binding slot, or nil if none is enabled.
 ---@param encounterID integer
 ---@param kind "raid"|"personal"

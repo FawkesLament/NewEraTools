@@ -328,6 +328,102 @@ describe("TacticalNote", function()
             assert.equals(p2.id, activeArcane.id)
         end)
 
+        it("cascades note counts by encounter, difficulty, and spec while excluding legacy personal notes", function()
+            local r1 = TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_RAID,
+                name = "M1",
+                difficulty = TacticalNote.DIFF_MYTHIC,
+            })
+            TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_RAID,
+                name = "M2",
+                difficulty = TacticalNote.DIFF_MYTHIC,
+            })
+            TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_RAID,
+                name = "H1",
+                difficulty = TacticalNote.DIFF_HEROIC,
+            })
+            TacticalNote:CreateNote(TacticalNote.DEFAULT_ENCOUNTER_ID, {
+                kind = TacticalNote.KIND_RAID,
+                name = "通用1",
+                difficulty = TacticalNote.DIFF_ANY,
+            })
+
+            TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_PERSONAL,
+                name = "奥法M1",
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                scopeSpecID = 62,
+            })
+            TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_PERSONAL,
+                name = "奥法M2",
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                scopeSpecID = 62,
+            })
+            TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_PERSONAL,
+                name = "火法M1",
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                scopeSpecID = 63,
+            })
+            TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_PERSONAL,
+                name = "奥法H1",
+                difficulty = TacticalNote.DIFF_HEROIC,
+                scopeSpecID = 62,
+            })
+            -- Legacy non-spec Personal note must not inflate selectable slot counts.
+            TacticalNote:CreateNote(3420, {
+                kind = TacticalNote.KIND_PERSONAL,
+                name = "旧版职业轴",
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                scopeType = TacticalNote.SCOPE_CLASS,
+                scopeClassFile = "MAGE",
+            })
+
+            assert.same({
+                [3420] = 3,
+                [TacticalNote.DEFAULT_ENCOUNTER_ID] = 1,
+            }, TacticalNote:CountNotesByEncounter(TacticalNote.KIND_RAID))
+
+            assert.same({
+                [3420] = 4,
+            }, TacticalNote:CountNotesByEncounter(TacticalNote.KIND_PERSONAL))
+
+            assert.same({
+                [TacticalNote.DIFF_MYTHIC] = 2,
+                [TacticalNote.DIFF_HEROIC] = 1,
+            }, TacticalNote:CountNotesByDifficulty(3420, TacticalNote.KIND_RAID))
+
+            assert.same({
+                [TacticalNote.DIFF_MYTHIC] = 3,
+                [TacticalNote.DIFF_HEROIC] = 1,
+            }, TacticalNote:CountNotesByDifficulty(3420, TacticalNote.KIND_PERSONAL))
+
+            assert.same({
+                [62] = 2,
+                [63] = 1,
+            }, TacticalNote:CountPersonalNotesBySpec(3420, TacticalNote.DIFF_MYTHIC))
+
+            assert.same({
+                [62] = 1,
+            }, TacticalNote:CountPersonalNotesBySpec(3420, TacticalNote.DIFF_HEROIC))
+
+            assert.same({}, TacticalNote:CountPersonalNotesBySpec(3421, TacticalNote.DIFF_MYTHIC))
+
+            TacticalNote:DeleteNote(3420, r1.id)
+            assert.same({
+                [3420] = 2,
+                [TacticalNote.DEFAULT_ENCOUNTER_ID] = 1,
+            }, TacticalNote:CountNotesByEncounter(TacticalNote.KIND_RAID))
+            assert.same({
+                [TacticalNote.DIFF_MYTHIC] = 1,
+                [TacticalNote.DIFF_HEROIC] = 1,
+            }, TacticalNote:CountNotesByDifficulty(3420, TacticalNote.KIND_RAID))
+        end)
+
         it("syncs only the active Raid note for the current slot when in a raid", function()
             local ok, msg = TacticalNote:SyncActiveRaidNote(3420, TacticalNote.DIFF_MYTHIC)
             assert.is_false(ok)
