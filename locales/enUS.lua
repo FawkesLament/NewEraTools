@@ -6,7 +6,7 @@ end
 
 local L = ns.L
 
-L.MAIN_PANEL_WELCOME = "Welcome to NewEraTools. Developer: RD"
+L.MAIN_PANEL_WELCOME = "Developed by RD"
 L.MAIN_PANEL_SCALE = "Scale"
 L.PERCENT_SUFFIX = "%"
 L.DEGREE_SUFFIX = "°"

@@ -3,7 +3,7 @@ local L = ns.L
 
 -- Base locale: every key must be defined here. Other locales override a subset.
 
-L.MAIN_PANEL_WELCOME = "欢迎使用 NewEraTools. 开发者: RD"
+L.MAIN_PANEL_WELCOME = "开发者: RD"
 L.MAIN_PANEL_SCALE = "窗口缩放"
 L.PERCENT_SUFFIX = "%"
 L.DEGREE_SUFFIX = "°"
