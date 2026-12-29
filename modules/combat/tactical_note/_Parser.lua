@@ -395,6 +395,7 @@ function Parser.ParseNote(rawText, opts)
                 local persistPhase = false
                 local leadSeconds = defaultLeadTime
                 local voiceCountdown = nil
+                local skipLine = false
 
                 for index = 2, #parsed.params do
                     local param = parsed.params[index]
@@ -407,28 +408,40 @@ function Parser.ParseNote(rawText, opts)
                         elseif param.kind == "countdown" and param.voiceCountdown ~= nil then
                             voiceCountdown = param.voiceCountdown
                         end
+                    elseif
+                        param.kind == "phase"
+                        and (
+                            param.errorCode == "UNSUPPORTED_PHASE"
+                            or param.errorCode == "UNREGISTERED_ENCOUNTER_PHASE"
+                        )
+                    then
+                        -- Never fall back to pull-relative timing when a phase tag is unsupported or unregistered.
+                        skipLine = true
+                        break
                     end
                 end
 
-                local body = line:sub(parsed.closePos + 1)
-                local segments = ParseAudienceSegments(body)
-                if #segments > 0 then
-                    local matchedTexts = {}
-                    for _, segment in ipairs(segments) do
-                        if MatchesSegment(segment, playerCtx, placeholderMap) then
-                            matchedTexts[#matchedTexts + 1] = segment.text
+                if not skipLine then
+                    local body = line:sub(parsed.closePos + 1)
+                    local segments = ParseAudienceSegments(body)
+                    if #segments > 0 then
+                        local matchedTexts = {}
+                        for _, segment in ipairs(segments) do
+                            if MatchesSegment(segment, playerCtx, placeholderMap) then
+                                matchedTexts[#matchedTexts + 1] = segment.text
+                            end
                         end
-                    end
-                    if #matchedTexts > 0 then
-                        events[#events + 1] = {
-                            line = lineIndex,
-                            seconds = timeParam.seconds,
-                            phaseId = phaseId,
-                            persistPhase = persistPhase,
-                            leadSeconds = leadSeconds,
-                            voiceCountdown = voiceCountdown,
-                            text = table.concat(matchedTexts, SEGMENT_JOINER),
-                        }
+                        if #matchedTexts > 0 then
+                            events[#events + 1] = {
+                                line = lineIndex,
+                                seconds = timeParam.seconds,
+                                phaseId = phaseId,
+                                persistPhase = persistPhase,
+                                leadSeconds = leadSeconds,
+                                voiceCountdown = voiceCountdown,
+                                text = table.concat(matchedTexts, SEGMENT_JOINER),
+                            }
+                        end
                     end
                 end
             end

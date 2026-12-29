@@ -289,6 +289,28 @@ describe("TacticalNote Runner", function()
         unsub()
     end)
 
+    it("does not fire unsupported phase alerts during P1 in simulation test", function()
+        local nekzali = ns.EncounterCatalog.ID.NEKZALI_THE_SOULCOILER
+        assert.is_true(Runner.StartTest({
+            encounterID = nekzali,
+            noteID = "nekzali-test",
+            text = table.concat({
+                "{time:0:14,p1,countdown} @all 贴边放水",
+                "{time:0:18,i2} @all 火圈",
+            }, "\n"),
+        }))
+
+        -- At t = 13s: 贴边放水 (14 - 5 = 9) is active; unsupported i2 火圈 must NOT fire on pull timer.
+        Timer.Advance(13)
+        local active = CalloutManager.GetActive()
+        assert.equals(1, #active)
+        assert.equals("贴边放水", active[1].text)
+
+        Timer.Advance(5)
+        assert.equals(0, #CalloutManager.GetActive())
+        Runner.StopTest()
+    end)
+
     it("does not leak timers across repeated pull lifecycles", function()
         local encID = ns.EncounterCatalog.ID.COILED_ALTAR
         TacticalNote:CreateNote(encID, {

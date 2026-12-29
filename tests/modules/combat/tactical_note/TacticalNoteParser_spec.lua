@@ -91,6 +91,40 @@ describe("TacticalNote Parser", function()
             assert.is_nil(events[6].voiceCountdown)
         end)
 
+        it("skips lines with unsupported or unregistered phases instead of falling back to pull start", function()
+            local nekzali = ns.EncounterCatalog.ID.NEKZALI_THE_SOULCOILER
+            local raw = table.concat({
+                "{time:0:14,p1,countdown} @all 贴边放水",
+                "{time:0:18,i2} @all 火圈",
+                "{time:0:28,i1} @all 转阶段火圈",
+            }, "\n")
+
+            local events = Parser.ParseNote(raw, {
+                encounterID = nekzali,
+                playerContext = { fullName = "Dragonglass-Realm", role = "DAMAGER", specializationId = 63 },
+            })
+            assert.equals(2, #events)
+            assert.equals("p1", events[1].phaseId)
+            assert.equals("贴边放水", events[1].text)
+            assert.equals("i1", events[2].phaseId)
+            assert.equals("转阶段火圈", events[2].text)
+
+            -- Unregistered encounter: p1 works, non-p1 phases are skipped rather than treated as pull-relative.
+            local unregisteredEvents = Parser.ParseNote(
+                table.concat({
+                    "{time:0:10,p1} @all 初始阶段",
+                    "{time:0:15,p2} @all 未注册阶段",
+                }, "\n"),
+                {
+                    encounterID = 999998,
+                    playerContext = { fullName = "Dragonglass-Realm", role = "DAMAGER", specializationId = 63 },
+                }
+            )
+            assert.equals(1, #unregisteredEvents)
+            assert.equals("p1", unregisteredEvents[1].phaseId)
+            assert.equals("初始阶段", unregisteredEvents[1].text)
+        end)
+
         it("matches roles, melee/ranged, subgroups, placeholders, player names, and exclusions", function()
             local raw = table.concat({
                 "@分摊 = Alice Bob",
