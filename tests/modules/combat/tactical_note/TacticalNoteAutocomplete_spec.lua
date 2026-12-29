@@ -120,10 +120,68 @@ describe("TacticalNote Autocomplete", function()
             assert.equals("@tank", zhTag[1].displayText)
         end)
 
-        it("returns built-in tags when solo", function()
+        it("returns built-in tags when roster override is empty", function()
             local candidates = Autocomplete.GetCandidates("", "@", {})
             assert.is_true(#candidates >= 14)
             assert.equals("@tank", candidates[1].displayText)
+        end)
+
+        it("includes the player's own name when not in a group", function()
+            ns.Api.Player.fullName = "小明-白银之手"
+            ns.Api.Player.classFile = "DRUID"
+            ns.Api.Player.role = "HEALER"
+            ns.Api.Unit.GetClassColor = function(classFile)
+                if classFile == "DRUID" then
+                    return { r = 1.0, g = 0.49, b = 0.04 }
+                end
+            end
+
+            -- Audience line: solo player appears ahead of built-in tags with class color and role badge.
+            local audience = Autocomplete.GetCandidates("", "@", nil)
+            assert.equals("member", audience[1].kind)
+            assert.equals("小明", audience[1].insertValue)
+            assert.equals("@小明", audience[1].displayText)
+            assert.equals(ns.L.ROLE_HEALER, audience[1].badge)
+            assert.equals(1.0, audience[1].r)
+            assert.equals("tag", audience[2].kind)
+            assert.equals("@tank", audience[2].displayText)
+
+            -- Mapping-line RHS: returns the solo player without @ prefix.
+            local rhs = Autocomplete.GetCandidates("", "", nil)
+            assert.equals(1, #rhs)
+            assert.equals("小明", rhs[1].insertValue)
+            assert.equals("小明", rhs[1].displayText)
+
+            -- Querying by player name or !@ prefix matches the solo player.
+            local queried = Autocomplete.GetCandidates("小", "!@", nil)
+            assert.equals(1, #queried)
+            assert.equals("!@小明", queried[1].displayText)
+
+            -- Placeholders mapped to other players stay neutral while a single mapping to self gets class color.
+            local withPlaceholder = Autocomplete.GetCandidates(
+                "",
+                "@",
+                nil,
+                "@orbCarrier1 = Alice\n@selfRole = 小明\n{time:0:30} @"
+            )
+            assert.equals("placeholder", withPlaceholder[1].kind)
+            assert.equals("@orbCarrier1", withPlaceholder[1].displayText)
+            assert.equals(0xc9 / 255, withPlaceholder[1].r)
+            assert.equals(0xbd / 255, withPlaceholder[1].g)
+            assert.equals(0x8c / 255, withPlaceholder[1].b)
+            assert.equals("placeholder", withPlaceholder[2].kind)
+            assert.equals("@selfRole", withPlaceholder[2].displayText)
+            assert.equals(1.0, withPlaceholder[2].r)
+            assert.equals(0.49, withPlaceholder[2].g)
+            assert.equals(0.04, withPlaceholder[2].b)
+            assert.equals("member", withPlaceholder[3].kind)
+            assert.equals("@小明", withPlaceholder[3].displayText)
+
+            -- Gracefully falls back to built-in tags if player name is unavailable.
+            ns.Api.Player.fullName = nil
+            local noName = Autocomplete.GetCandidates("", "@", nil)
+            assert.equals("tag", noName[1].kind)
+            assert.equals("@tank", noName[1].displayText)
         end)
 
         it("ranks placeholders ahead of members on audience lines and returns members on mapping RHS", function()

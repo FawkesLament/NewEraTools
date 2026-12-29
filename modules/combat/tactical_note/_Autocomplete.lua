@@ -2,6 +2,7 @@
 local _, ns = ...
 local L = ns.L
 local Group = ns.Api.Group
+local Player = ns.Api.Player
 local Unit = ns.Api.Unit
 local Internals = ns.Modules.Internals("TacticalNote")
 local Placeholders = Internals.Placeholders
@@ -231,18 +232,48 @@ function Autocomplete.ExtractContext(rawText, rawCaret)
     }
 end
 
+---@return table[]
+local function BuildSoloPlayerMembers()
+    local fullName = Player.GetFullName()
+    if type(fullName) ~= "string" or fullName == "" then
+        return {}
+    end
+    local shortName = fullName:match("^([^%-]+)") or fullName
+    return {
+        {
+            name = shortName,
+            fullName = fullName,
+            classFile = Player.GetClassFile(),
+            role = Player.GetRole(),
+            subgroup = nil,
+        },
+    }
+end
+
 ---Builds filtered and ranked autocomplete candidates from note placeholders, group members, and built-in tags.
+---When solo (not in a group and no `membersOverride`), includes the player themselves as a member candidate.
 ---When `prefix == ""` (mapping-line RHS), returns roster members only.
 ---@param query string|nil
 ---@param prefix "@"| "!@"| ""|nil
----@param membersOverride table[]|nil  Optional roster list for testing; defaults to `Group.GetGroupMembers()`.
+---@param membersOverride table[]|nil  Optional roster list for testing; defaults to group or solo player.
 ---@param rawText string|nil  Optional raw note text for resolving note-defined placeholders.
 ---@return TacticalNoteAutocompleteCandidate[]
 function Autocomplete.GetCandidates(query, prefix, membersOverride, rawText)
     local activePrefix = (prefix == "!@" or prefix == "") and prefix or "@"
     local queryLower = type(query) == "string" and query:lower() or ""
     local hasQuery = queryLower ~= ""
-    local members = membersOverride or Group.GetGroupMembers()
+    local members
+    local hasRoster
+    if membersOverride ~= nil then
+        members = membersOverride
+        hasRoster = #members > 0
+    else
+        members = Group.GetGroupMembers()
+        hasRoster = #members > 0
+        if not hasRoster then
+            members = BuildSoloPlayerMembers()
+        end
+    end
 
     local shortCounts = {}
     for _, member in ipairs(members) do
@@ -337,7 +368,6 @@ function Autocomplete.GetCandidates(query, prefix, membersOverride, rawText)
     local placeholderEntries = {}
     if type(rawText) == "string" and rawText ~= "" then
         local placeholderMap = Placeholders.ParseNote(rawText)
-        local hasRoster = #members > 0
         for _, def in ipairs(placeholderMap.ordered) do
             local tier = 1
             if hasQuery then
@@ -355,7 +385,11 @@ function Autocomplete.GetCandidates(query, prefix, membersOverride, rawText)
                 else
                     badge = table.concat(def.players, " ")
                     if not hasRoster then
-                        color = COLOR_RGB.PLAYER
+                        if #def.players == 1 then
+                            color = memberColorByKey[def.players[1]:lower()] or COLOR_RGB.PLAYER
+                        else
+                            color = COLOR_RGB.PLAYER
+                        end
                     elseif #def.players == 1 then
                         color = memberColorByKey[def.players[1]:lower()] or COLOR_RGB.WARNING
                     else

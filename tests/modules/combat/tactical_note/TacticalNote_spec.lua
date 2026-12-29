@@ -573,8 +573,9 @@ describe("TacticalNote", function()
     end)
 
     describe("roster player class color resolution", function()
-        it("resolves raid and party members to WoW native class colors and returns nil when solo or missing", function()
+        it("resolves raid, party, and solo self to class colors while keeping HasRoster false when solo", function()
             local classColors = {
+                DRUID = { r = 1.0, g = 0.49, b = 0.04 },
                 MAGE = { r = 0.25, g = 0.78, b = 0.92 },
                 PRIEST = { r = 1.0, g = 1.0, b = 1.0 },
                 WARRIOR = { r = 0.78, g = 0.61, b = 0.43 },
@@ -582,9 +583,16 @@ describe("TacticalNote", function()
             ns.Api.Unit.GetClassColor = function(classFile)
                 return classColors[classFile]
             end
+            ns.Api.Player.fullName = "小明-白银之手"
+            ns.Api.Player.classFile = "DRUID"
+            TacticalNote.InvalidateRosterColorCache()
 
-            -- Solo: no roster members match.
+            -- Solo: player's own name resolves to class color, other names return nil, HasRoster stays false.
+            assert.is_false(TacticalNote.HasRoster())
+            assert.equals("ff7d0a", TacticalNote.ResolveRosterPlayerColor("小明"))
+            assert.equals("ff7d0a", TacticalNote.ResolveRosterPlayerColor("小明-白银之手"))
             assert.is_nil(TacticalNote.ResolveRosterPlayerColor("张三"))
+            assert.is_false(TacticalNote.IsRosterPlayerPresent("小明"))
 
             -- Party roster: matches short name, full name, and case-insensitive ASCII.
             ns.Api.Group.inGroup = true
@@ -594,11 +602,13 @@ describe("TacticalNote", function()
             }
             TacticalNote.InvalidateRosterColorCache()
 
+            assert.is_true(TacticalNote.HasRoster())
             assert.equals("40c7eb", TacticalNote.ResolveRosterPlayerColor("张三"))
             assert.equals("40c7eb", TacticalNote.ResolveRosterPlayerColor("张三-白银之手"))
             assert.equals("ffffff", TacticalNote.ResolveRosterPlayerColor("alice"))
             assert.equals("ffffff", TacticalNote.ResolveRosterPlayerColor("ALICE-STORMRAGE"))
             assert.is_nil(TacticalNote.ResolveRosterPlayerColor("未进组"))
+            assert.is_true(TacticalNote.IsRosterPlayerPresent("张三"))
 
             -- Raid roster update after cache invalidation reflects new members.
             ns.Api.Group.inRaid = true

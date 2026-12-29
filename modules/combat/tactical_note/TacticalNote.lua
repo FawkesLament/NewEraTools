@@ -124,7 +124,7 @@ TacticalNote.SCOPE_SPEC = SCOPE_SPEC
 local noteSavedHandler = nil
 ---@type fun(entry: TacticalNoteEntry): boolean, string|nil
 local syncHandler = nil
----@type { byExact: table<string, string>, byShort: table<string, string> }|nil
+---@type { byExact: table<string, string>, byShort: table<string, string>, hasRoster: boolean }|nil
 local rosterColorCache = nil
 
 local contextTrackingEnabled = false
@@ -166,33 +166,59 @@ local function FormatRgbHex(color)
     )
 end
 
----@return { byExact: table<string, string>, byShort: table<string, string> }
+---@param byExact table<string, string>
+---@param byShort table<string, string>
+---@param name string|nil
+---@param fullName string|nil
+---@param classFile string|nil
+local function AddMemberColorToCache(byExact, byShort, name, fullName, classFile)
+    local color = Unit.GetClassColor(classFile)
+    if not color then
+        return
+    end
+    local hex = FormatRgbHex(color)
+    if type(fullName) == "string" and fullName ~= "" then
+        local lowerFull = fullName:lower()
+        byExact[lowerFull] = hex
+        local shortFromFull = lowerFull:match("^([^%-]+)")
+        if shortFromFull and byShort[shortFromFull] == nil then
+            byShort[shortFromFull] = hex
+        end
+    end
+    if type(name) == "string" and name ~= "" then
+        local lowerName = name:lower()
+        byExact[lowerName] = hex
+        local shortName = lowerName:match("^([^%-]+)")
+        if shortName and byShort[shortName] == nil then
+            byShort[shortName] = hex
+        end
+    end
+end
+
+---@return { byExact: table<string, string>, byShort: table<string, string>, hasRoster: boolean }
 local function EnsureRosterColorCache()
     if rosterColorCache then
         return rosterColorCache
     end
     local byExact = {}
     local byShort = {}
-    for _, member in ipairs(Group.GetGroupMembers()) do
-        local color = Unit.GetClassColor(member.classFile)
-        if color then
-            local hex = FormatRgbHex(color)
-            if type(member.fullName) == "string" and member.fullName ~= "" then
-                byExact[member.fullName:lower()] = hex
-            end
-            if type(member.name) == "string" and member.name ~= "" then
-                local lowerName = member.name:lower()
-                byExact[lowerName] = hex
-                local shortName = lowerName:match("^([^%-]+)")
-                if shortName and byShort[shortName] == nil then
-                    byShort[shortName] = hex
-                end
-            end
+    local groupMembers = Group.GetGroupMembers()
+    local hasRoster = #groupMembers > 0
+    if hasRoster then
+        for _, member in ipairs(groupMembers) do
+            AddMemberColorToCache(byExact, byShort, member.name, member.fullName, member.classFile)
+        end
+    else
+        local fullName = Player.GetFullName()
+        if type(fullName) == "string" and fullName ~= "" then
+            local shortName = fullName:match("^([^%-]+)") or fullName
+            AddMemberColorToCache(byExact, byShort, shortName, fullName, Player.GetClassFile())
         end
     end
     rosterColorCache = {
         byExact = byExact,
         byShort = byShort,
+        hasRoster = hasRoster,
     }
     return rosterColorCache
 end
@@ -202,8 +228,8 @@ function TacticalNote.InvalidateRosterColorCache()
     rosterColorCache = nil
 end
 
----Resolves a `@player` name against the current raid/party roster to a 6-char WoW native class color hex.
----Returns nil when solo or when no matching member is found.
+---Resolves a `@player` name against the current raid/party roster (or the player themselves when solo)
+---to a 6-char WoW native class color hex. Returns nil when no matching player is found.
 ---@param playerName string
 ---@return string|nil
 function TacticalNote.ResolveRosterPlayerColor(playerName)
@@ -219,13 +245,16 @@ end
 ---@return boolean
 function TacticalNote.HasRoster()
     local cache = EnsureRosterColorCache()
-    return next(cache.byExact) ~= nil
+    return cache.hasRoster == true
 end
 
 ---Returns true when `playerName` matches a member of the current party/raid roster.
 ---@param playerName string
 ---@return boolean
 function TacticalNote.IsRosterPlayerPresent(playerName)
+    if not TacticalNote.HasRoster() then
+        return false
+    end
     return TacticalNote.ResolveRosterPlayerColor(playerName) ~= nil
 end
 
