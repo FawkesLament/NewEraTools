@@ -64,11 +64,21 @@ local CALLOUT_MACRO_TEXT = {
     [BOSS_LEFT] = SIGNAL_YELL,
     [BOSS_RIGHT] = SIGNAL_RAID_WARNING,
 }
-local MARKER_MACRO_TEXT = {
-    [4] = SIGNAL_YELL,
-    [5] = SIGNAL_RAID_WARNING,
-    [7] = SIGNAL_RAID,
-}
+---@param corner integer
+---@return string|nil
+local function MarkerMacroText(corner)
+    local corners = Internals.Timeline.GetP25SoakSignalCorners(Ulatek:GetP25SoakEncoding())
+    if corner == corners.yell then
+        return SIGNAL_YELL
+    end
+    if corner == corners.raidWarning then
+        return SIGNAL_RAID_WARNING
+    end
+    if corner == corners.raidLeader then
+        return SIGNAL_RAID
+    end
+    return nil
+end
 local GROUP_HINTS = {
     [GROUP_WAVE] = L.ULATEK_PAD_HINT_WAVE,
     [GROUP_BOSS] = L.ULATEK_PAD_HINT_BOSS,
@@ -311,7 +321,7 @@ local function CreatePadMarkerButton(canvas, corner, options, x, y)
     button.calloutIcon = icon
     button.lockMask = lockMask
     button:RegisterForClicks("AnyDown", "AnyUp")
-    ApplyMacroAttribute(button, MARKER_MACRO_TEXT[corner])
+    ApplyMacroAttribute(button, MarkerMacroText(corner))
     button:HookScript("PostClick", function()
         local group = groupStates[GROUP_MARKERS]
         if not group.active or group.locked then
@@ -836,7 +846,7 @@ function Map.SetCalloutMacroClicksEnabled(enabled)
             end
         end
         for corner, button in pairs(canvas.cornerButtons or {}) do
-            local macroText = MARKER_MACRO_TEXT[corner]
+            local macroText = MarkerMacroText(corner)
             if macroText and button.IsProtected and button:IsProtected() then
                 ApplyMacroAttribute(button, enabled and macroText or nil)
             end

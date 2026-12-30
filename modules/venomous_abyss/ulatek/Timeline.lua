@@ -321,10 +321,16 @@ local Timeline = {
             C = { 3, 7 },
         },
     },
-    -- Corner of Hit 1 for each commander signal. Orders are 8 arena corners.
+    -- Corner of Hit 1 for each commander signal under the default NET encoding. Orders are 8 arena corners.
     P25_SOAK_YELL_CORNER = 4,
     P25_SOAK_RAID_WARNING_CORNER = 5,
     P25_SOAK_RAID_LEADER_CORNER = 7,
+    -- Signal-channel to Hit 1 corner mapping per encoding preset (default = NET, dft = DFT, nsrt = NSRT).
+    P25_SOAK_SIGNAL_CORNERS = {
+        default = { yell = 4, raidWarning = 5, raidLeader = 7 },
+        dft = { yell = 5, raidWarning = 4, raidLeader = 7 },
+        nsrt = { yell = 5, raidWarning = 7, raidLeader = 4 },
+    },
     P25_SOAK_ORDERS = {
         [4] = { 4, 8, 6, 2, 7, 3, 5, 1 },
         [5] = { 5, 8, 7, 3, 2, 6, 4, 1 },
@@ -462,6 +468,13 @@ end
 ---@return UlatekPadWindow|nil
 function Timeline.GetMarkersPadWindow(difficultyID)
     return FirstPadWindow(difficultyID, PAD_MARKERS)
+end
+
+---Signal-channel to Hit 1 corner mapping for `encoding` (falls back to default NET encoding).
+---@param encoding string|nil
+---@return { yell: integer, raidWarning: integer, raidLeader: integer }
+function Timeline.GetP25SoakSignalCorners(encoding)
+    return Timeline.P25_SOAK_SIGNAL_CORNERS[encoding] or Timeline.P25_SOAK_SIGNAL_CORNERS.default
 end
 
 Internals.Timeline = Timeline

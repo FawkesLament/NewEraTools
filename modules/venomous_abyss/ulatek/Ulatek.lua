@@ -18,6 +18,9 @@ local P2_GROUP_RIGHT = "right"
 local P25_SOAK_A = "A"
 local P25_SOAK_B = "B"
 local P25_SOAK_C = "C"
+local P25_SOAK_ENCODING_DEFAULT = "default"
+local P25_SOAK_ENCODING_DFT = "dft"
+local P25_SOAK_ENCODING_NSRT = "nsrt"
 
 local P2_GROUPS = {
     [P2_GROUP_LEFT] = true,
@@ -28,6 +31,12 @@ local P25_SOAK_GROUPS = {
     [P25_SOAK_A] = true,
     [P25_SOAK_B] = true,
     [P25_SOAK_C] = true,
+}
+
+local P25_SOAK_ENCODINGS = {
+    [P25_SOAK_ENCODING_DEFAULT] = true,
+    [P25_SOAK_ENCODING_DFT] = true,
+    [P25_SOAK_ENCODING_NSRT] = true,
 }
 
 local CAUSTIC_WAVE_CUSTOM_MAX_LETTERS = 20
@@ -83,6 +92,8 @@ local P2_BIG_EGGS_PICKUP_AT_DEFAULT = 256
 
 ---@alias UlatekCausticWaveCustomSlot "left_left"|"left_right"|"right_left"|"right_right"
 
+---@alias UlatekP25SoakEncoding "default"|"dft"|"nsrt"
+
 ---@class UlatekSettings
 ---@field mechanicReminder UlatekMechanicReminder
 ---@field causticWaveCustom table<UlatekCausticWaveCustomSlot, string>
@@ -90,6 +101,7 @@ local P2_BIG_EGGS_PICKUP_AT_DEFAULT = 256
 ---@field cornerMarkers table<integer, WorldMarker>
 ---@field p2Group "left"|"right"
 ---@field p25SoakGroup "A"|"B"|"C"
+---@field p25SoakEncoding UlatekP25SoakEncoding
 ---@field p3SoakTasks UlatekP3SoakTasks
 ---@field p25SoakTimelinePosition UlatekPadPosition
 ---@field tacticalPadPosition UlatekPadPosition
@@ -105,6 +117,7 @@ local P2_BIG_EGGS_PICKUP_AT_DEFAULT = 256
 ---@class Ulatek: Module
 ---@field db UlatekSettings
 ---@field OnCornerMarkersChanged fun(self: Ulatek)|nil  Defined by the UI; called after the assignment changes.
+---@field OnP25SoakEncodingChanged fun(self: Ulatek)|nil  Defined by the UI; called after the soak encoding changes.
 ---@field OnEncounterChanged fun(self: Ulatek)|nil  Defined by the UI; fight start/end ends the 3x pad test.
 local Ulatek = ns.Modules.New("Ulatek", {
     defaults = {
@@ -140,6 +153,8 @@ local Ulatek = ns.Modules.New("Ulatek", {
         p2Group = P2_GROUP_LEFT,
         -- Phase 2.5 soak-group assignment.
         p25SoakGroup = P25_SOAK_A,
+        -- Phase 2.5 soak chat-channel encoding ("default" = NET, "dft" = DFT, "nsrt" = NSRT).
+        p25SoakEncoding = P25_SOAK_ENCODING_DEFAULT,
         -- Phase 3 platform soak assignments (Platform 1 / 2 / 4).
         p3SoakTasks = {
             platform1 = false,
@@ -195,6 +210,9 @@ Ulatek.P2_GROUP_RIGHT = P2_GROUP_RIGHT
 Ulatek.P25_SOAK_A = P25_SOAK_A
 Ulatek.P25_SOAK_B = P25_SOAK_B
 Ulatek.P25_SOAK_C = P25_SOAK_C
+Ulatek.P25_SOAK_ENCODING_DEFAULT = P25_SOAK_ENCODING_DEFAULT
+Ulatek.P25_SOAK_ENCODING_DFT = P25_SOAK_ENCODING_DFT
+Ulatek.P25_SOAK_ENCODING_NSRT = P25_SOAK_ENCODING_NSRT
 Ulatek.CAUSTIC_WAVE_CUSTOM_SLOTS = CAUSTIC_WAVE_CUSTOM_SLOT_IDS
 Ulatek.CAUSTIC_WAVE_CUSTOM_MAX_LETTERS = CAUSTIC_WAVE_CUSTOM_MAX_LETTERS
 Ulatek.ADDON_CHECK_MODULE_ID = ADDON_CHECK_MODULE_ID
@@ -417,6 +435,9 @@ function Ulatek:OnInit()
     end
     if not P25_SOAK_GROUPS[self.db.p25SoakGroup] then
         self.db.p25SoakGroup = P25_SOAK_A
+    end
+    if not P25_SOAK_ENCODINGS[self.db.p25SoakEncoding] then
+        self.db.p25SoakEncoding = P25_SOAK_ENCODING_DEFAULT
     end
     self.db.p3SoakTasks = SanitizeP3SoakTasks(self.db.p3SoakTasks)
     if not ns.Position.IsValid(self.db.p25SoakTimelinePosition) then
@@ -722,6 +743,23 @@ end
 function Ulatek:SetP25SoakGroup(group)
     assert(P25_SOAK_GROUPS[group], "Bad P2.5 soak group")
     self.db.p25SoakGroup = group
+end
+
+---@return UlatekP25SoakEncoding
+function Ulatek:GetP25SoakEncoding()
+    return self.db.p25SoakEncoding
+end
+
+---@param encoding UlatekP25SoakEncoding
+function Ulatek:SetP25SoakEncoding(encoding)
+    assert(P25_SOAK_ENCODINGS[encoding], "Bad P2.5 soak encoding")
+    if self.db.p25SoakEncoding == encoding then
+        return
+    end
+    self.db.p25SoakEncoding = encoding
+    if self.OnP25SoakEncodingChanged then
+        self:OnP25SoakEncodingChanged()
+    end
 end
 
 ---@return UlatekPadPosition

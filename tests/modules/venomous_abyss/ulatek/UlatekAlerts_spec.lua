@@ -1324,6 +1324,43 @@ describe("Ulatek alerts", function()
                 Module:SetP25SoakReminderEnabled(false)
                 assert.is_nil(CalloutManager.GetDisplayed())
             end)
+
+            it("decodes signals according to DFT and NSRT encoding presets", function()
+                -- For Group A: corner 4 starts at corner 4, corner 5 starts at corner 5, corner 7 starts at corner 3.
+                local cases = {
+                    {
+                        encoding = Module.P25_SOAK_ENCODING_DFT,
+                        yellCorner = 5,
+                        rwCorner = 4,
+                        rlCorner = 3,
+                    },
+                    {
+                        encoding = Module.P25_SOAK_ENCODING_NSRT,
+                        yellCorner = 5,
+                        rwCorner = 3,
+                        rlCorner = 4,
+                    },
+                }
+                for _, case in ipairs(cases) do
+                    Module:SetP25SoakReminderEnabled(true)
+                    Module:SetP25SoakGroup(Module.P25_SOAK_A)
+                    Module:SetP25SoakEncoding(case.encoding)
+
+                    local signals = {
+                        { fire = Chat.FireYell, expected = case.yellCorner },
+                        { fire = Chat.FireRaidWarning, expected = case.rwCorner },
+                        { fire = Chat.FireRaidLeader, expected = case.rlCorner },
+                    }
+                    for _, signal in ipairs(signals) do
+                        StartMythic()
+                        local pullStart = Timer.GetTime()
+                        AdvanceTo(pullStart + MarkersWindow().openAt)
+                        signal.fire(".")
+                        assert.equals(L.ULATEK_P25_SOAK_GO:format(Rt(signal.expected)), CalloutManager.GetDisplayed())
+                        EndEncounter(Instance.DIFFICULTY_MYTHIC_RAID)
+                    end
+                end
+            end)
         end)
 
         describe("P3 destroy platform", function()

@@ -287,6 +287,28 @@ describe("Ulatek tactical pad callout buttons", function()
         assert.equals("/yell .", soak.attributes.macrotext)
     end)
 
+    it("updates soak marker macros when the P2.5 encoding changes", function()
+        local Ulatek = ns.Modules.Get("Ulatek")
+        local arena = CreatePad()
+        local buttons = arena.canvas.cornerButtons
+
+        assert.equals("/yell .", buttons[4].attributes.macrotext)
+        assert.equals("/rw .", buttons[5].attributes.macrotext)
+        assert.equals("/raid .", buttons[7].attributes.macrotext)
+
+        Ulatek:SetP25SoakEncoding(Ulatek.P25_SOAK_ENCODING_DFT)
+        assert.is_true(Map.SetCalloutMacroClicksEnabled(true))
+        assert.equals("/rw .", buttons[4].attributes.macrotext)
+        assert.equals("/yell .", buttons[5].attributes.macrotext)
+        assert.equals("/raid .", buttons[7].attributes.macrotext)
+
+        Ulatek:SetP25SoakEncoding(Ulatek.P25_SOAK_ENCODING_NSRT)
+        assert.is_true(Map.SetCalloutMacroClicksEnabled(true))
+        assert.equals("/raid .", buttons[4].attributes.macrotext)
+        assert.equals("/yell .", buttons[5].attributes.macrotext)
+        assert.equals("/rw .", buttons[7].attributes.macrotext)
+    end)
+
     it("leaves the settings editor without callout buttons", function()
         local row = MakeRegion("Frame")
         local arena = Map.CreateArenaRow(row, { size = 160, onCornerMarkerClick = function() end })

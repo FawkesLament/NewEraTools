@@ -6,7 +6,7 @@ local L = ns.L
 local Ulatek = ns.Modules.Get("Ulatek")
 
 -- Increment when a new check field is added. Receivers ignore unknown keys; missing older keys still validate.
-local SCHEMA = 1
+local SCHEMA = 2
 
 Ulatek.ADDON_CHECK_SCHEMA = SCHEMA
 
@@ -19,6 +19,12 @@ local P25_SOAK_GROUPS = {
     [Ulatek.P25_SOAK_A] = true,
     [Ulatek.P25_SOAK_B] = true,
     [Ulatek.P25_SOAK_C] = true,
+}
+
+local P25_SOAK_ENCODINGS = {
+    [Ulatek.P25_SOAK_ENCODING_DEFAULT] = true,
+    [Ulatek.P25_SOAK_ENCODING_DFT] = true,
+    [Ulatek.P25_SOAK_ENCODING_NSRT] = true,
 }
 
 ---@class UlatekAddonCheckField
@@ -43,12 +49,20 @@ local SCHEMA_FIELDS = {
             return P25_SOAK_GROUPS[value] == true
         end,
     },
+    {
+        key = "p25SoakEncoding",
+        schema = 2,
+        valid = function(value)
+            return P25_SOAK_ENCODINGS[value] == true
+        end,
+    },
 }
 
 ---@class UlatekAddonCheckConfig
 ---@field schema integer  Snapshot schema; extra keys from newer clients must be ignored.
 ---@field p2Group "left"|"right"
 ---@field p25SoakGroup "A"|"B"|"C"
+---@field p25SoakEncoding UlatekP25SoakEncoding
 
 ---@param value any
 ---@return integer
@@ -71,10 +85,15 @@ function Ulatek:GetAddonCheckConfig()
     if not P25_SOAK_GROUPS[p25SoakGroup] then
         error("Ulatek AddonCheck: invalid p25SoakGroup")
     end
+    local p25SoakEncoding = self.db.p25SoakEncoding
+    if not P25_SOAK_ENCODINGS[p25SoakEncoding] then
+        error("Ulatek AddonCheck: invalid p25SoakEncoding")
+    end
     return {
         schema = SCHEMA,
         p2Group = p2Group,
         p25SoakGroup = p25SoakGroup,
+        p25SoakEncoding = p25SoakEncoding,
     }
 end
 
@@ -131,6 +150,20 @@ function Ulatek.FormatAddonCheckP25Soak(value)
     end
 end
 
+---@param value any
+---@return string|nil
+function Ulatek.FormatAddonCheckP25SoakEncoding(value)
+    if value == Ulatek.P25_SOAK_ENCODING_DEFAULT then
+        return L.COMMON_DEFAULT
+    end
+    if value == Ulatek.P25_SOAK_ENCODING_DFT then
+        return L.ULATEK_P25_SOAK_ENCODING_DFT
+    end
+    if value == Ulatek.P25_SOAK_ENCODING_NSRT then
+        return L.ULATEK_P25_SOAK_ENCODING_NSRT
+    end
+end
+
 ---@return AddonCheckPanelColumn[]
 function Ulatek.AddonCheckColumns()
     return {
@@ -143,6 +176,11 @@ function Ulatek.AddonCheckColumns()
             key = "p25SoakGroup",
             title = L.ULATEK_P25_SOAK_GROUP,
             format = Ulatek.FormatAddonCheckP25Soak,
+        },
+        {
+            key = "p25SoakEncoding",
+            title = L.ULATEK_P25_SOAK_ENCODING,
+            format = Ulatek.FormatAddonCheckP25SoakEncoding,
         },
     }
 end
