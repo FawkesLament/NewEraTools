@@ -504,7 +504,14 @@ function Internals.StartBossSurfaceCapture(pull)
         Consider(Ulatek.P2_GROUP_LEFT)
     end)
     pull.scope:Subscribe(Chat.OnRaidWarningMessage, function()
-        Consider(Ulatek.P2_GROUP_RIGHT)
+        if Ulatek:GetSignalEncoding() ~= Ulatek.SIGNAL_ENCODING_NSRT then
+            Consider(Ulatek.P2_GROUP_RIGHT)
+        end
+    end)
+    pull.scope:Subscribe(Chat.OnRaidLeaderMessage, function()
+        if Ulatek:GetSignalEncoding() == Ulatek.SIGNAL_ENCODING_NSRT then
+            Consider(Ulatek.P2_GROUP_RIGHT)
+        end
     end)
     pull.scope:Add(ResetBossSurfaceSide)
 end
@@ -775,13 +782,13 @@ function Internals.StartP25SoakAlert(pull)
     end
 
     pull.scope:Subscribe(Chat.OnYellMessage, function()
-        Consider(Timeline.GetP25SoakSignalCorners(Ulatek:GetP25SoakEncoding()).yell)
+        Consider(Timeline.GetP25SoakSignalCorners(Ulatek:GetSignalEncoding()).yell)
     end)
     pull.scope:Subscribe(Chat.OnRaidWarningMessage, function()
-        Consider(Timeline.GetP25SoakSignalCorners(Ulatek:GetP25SoakEncoding()).raidWarning)
+        Consider(Timeline.GetP25SoakSignalCorners(Ulatek:GetSignalEncoding()).raidWarning)
     end)
     pull.scope:Subscribe(Chat.OnRaidLeaderMessage, function()
-        Consider(Timeline.GetP25SoakSignalCorners(Ulatek:GetP25SoakEncoding()).raidLeader)
+        Consider(Timeline.GetP25SoakSignalCorners(Ulatek:GetSignalEncoding()).raidLeader)
     end)
     pull.scope:Add(function()
         Internals.HideMechanicCallout(Timeline.P25_SOAK)

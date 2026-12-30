@@ -287,26 +287,33 @@ describe("Ulatek tactical pad callout buttons", function()
         assert.equals("/yell .", soak.attributes.macrotext)
     end)
 
-    it("updates soak marker macros when the P2.5 encoding changes", function()
+    it("updates soak marker and boss-surface macros when the signal encoding changes", function()
         local Ulatek = ns.Modules.Get("Ulatek")
         local arena = CreatePad()
         local buttons = arena.canvas.cornerButtons
+        local callouts = arena.canvas.calloutButtons
 
         assert.equals("/yell .", buttons[4].attributes.macrotext)
         assert.equals("/rw .", buttons[5].attributes.macrotext)
         assert.equals("/raid .", buttons[7].attributes.macrotext)
+        assert.equals("/yell .", callouts.BOSS_LEFT.attributes.macrotext)
+        assert.equals("/rw .", callouts.BOSS_RIGHT.attributes.macrotext)
 
-        Ulatek:SetP25SoakEncoding(Ulatek.P25_SOAK_ENCODING_DFT)
+        Ulatek:SetSignalEncoding(Ulatek.SIGNAL_ENCODING_DFT)
         assert.is_true(Map.SetCalloutMacroClicksEnabled(true))
         assert.equals("/rw .", buttons[4].attributes.macrotext)
         assert.equals("/yell .", buttons[5].attributes.macrotext)
         assert.equals("/raid .", buttons[7].attributes.macrotext)
+        assert.equals("/yell .", callouts.BOSS_LEFT.attributes.macrotext)
+        assert.equals("/rw .", callouts.BOSS_RIGHT.attributes.macrotext)
 
-        Ulatek:SetP25SoakEncoding(Ulatek.P25_SOAK_ENCODING_NSRT)
+        Ulatek:SetSignalEncoding(Ulatek.SIGNAL_ENCODING_NSRT)
         assert.is_true(Map.SetCalloutMacroClicksEnabled(true))
         assert.equals("/raid .", buttons[4].attributes.macrotext)
         assert.equals("/yell .", buttons[5].attributes.macrotext)
         assert.equals("/rw .", buttons[7].attributes.macrotext)
+        assert.equals("/yell .", callouts.BOSS_LEFT.attributes.macrotext)
+        assert.equals("/raid .", callouts.BOSS_RIGHT.attributes.macrotext)
     end)
 
     it("leaves the settings editor without callout buttons", function()

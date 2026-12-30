@@ -21,10 +21,10 @@ local P25_SOAK_GROUPS = {
     [Ulatek.P25_SOAK_C] = true,
 }
 
-local P25_SOAK_ENCODINGS = {
-    [Ulatek.P25_SOAK_ENCODING_DEFAULT] = true,
-    [Ulatek.P25_SOAK_ENCODING_DFT] = true,
-    [Ulatek.P25_SOAK_ENCODING_NSRT] = true,
+local SIGNAL_ENCODINGS = {
+    [Ulatek.SIGNAL_ENCODING_DEFAULT] = true,
+    [Ulatek.SIGNAL_ENCODING_DFT] = true,
+    [Ulatek.SIGNAL_ENCODING_NSRT] = true,
 }
 
 ---@class UlatekAddonCheckField
@@ -50,10 +50,10 @@ local SCHEMA_FIELDS = {
         end,
     },
     {
-        key = "p25SoakEncoding",
+        key = "signalEncoding",
         schema = 2,
         valid = function(value)
-            return P25_SOAK_ENCODINGS[value] == true
+            return SIGNAL_ENCODINGS[value] == true
         end,
     },
 }
@@ -62,7 +62,7 @@ local SCHEMA_FIELDS = {
 ---@field schema integer  Snapshot schema; extra keys from newer clients must be ignored.
 ---@field p2Group "left"|"right"
 ---@field p25SoakGroup "A"|"B"|"C"
----@field p25SoakEncoding UlatekP25SoakEncoding
+---@field signalEncoding UlatekSignalEncoding
 
 ---@param value any
 ---@return integer
@@ -85,15 +85,15 @@ function Ulatek:GetAddonCheckConfig()
     if not P25_SOAK_GROUPS[p25SoakGroup] then
         error("Ulatek AddonCheck: invalid p25SoakGroup")
     end
-    local p25SoakEncoding = self.db.p25SoakEncoding
-    if not P25_SOAK_ENCODINGS[p25SoakEncoding] then
-        error("Ulatek AddonCheck: invalid p25SoakEncoding")
+    local signalEncoding = self.db.signalEncoding
+    if not SIGNAL_ENCODINGS[signalEncoding] then
+        error("Ulatek AddonCheck: invalid signalEncoding")
     end
     return {
         schema = SCHEMA,
         p2Group = p2Group,
         p25SoakGroup = p25SoakGroup,
-        p25SoakEncoding = p25SoakEncoding,
+        signalEncoding = signalEncoding,
     }
 end
 
@@ -152,15 +152,15 @@ end
 
 ---@param value any
 ---@return string|nil
-function Ulatek.FormatAddonCheckP25SoakEncoding(value)
-    if value == Ulatek.P25_SOAK_ENCODING_DEFAULT then
+function Ulatek.FormatAddonCheckSignalEncoding(value)
+    if value == Ulatek.SIGNAL_ENCODING_DEFAULT then
         return L.COMMON_DEFAULT
     end
-    if value == Ulatek.P25_SOAK_ENCODING_DFT then
-        return L.ULATEK_P25_SOAK_ENCODING_DFT
+    if value == Ulatek.SIGNAL_ENCODING_DFT then
+        return L.ULATEK_SIGNAL_ENCODING_DFT
     end
-    if value == Ulatek.P25_SOAK_ENCODING_NSRT then
-        return L.ULATEK_P25_SOAK_ENCODING_NSRT
+    if value == Ulatek.SIGNAL_ENCODING_NSRT then
+        return L.ULATEK_SIGNAL_ENCODING_NSRT
     end
 end
 
@@ -178,9 +178,9 @@ function Ulatek.AddonCheckColumns()
             format = Ulatek.FormatAddonCheckP25Soak,
         },
         {
-            key = "p25SoakEncoding",
-            title = L.ULATEK_P25_SOAK_ENCODING,
-            format = Ulatek.FormatAddonCheckP25SoakEncoding,
+            key = "signalEncoding",
+            title = L.ULATEK_SIGNAL_ENCODING,
+            format = Ulatek.FormatAddonCheckSignalEncoding,
         },
     }
 end

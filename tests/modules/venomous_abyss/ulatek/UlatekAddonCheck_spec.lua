@@ -29,14 +29,14 @@ describe("Ulatek AddonCheck", function()
     end)
 
     describe("assignment snapshot", function()
-        it("reports the selected P2 group, P2.5 soak group, and soak encoding", function()
+        it("reports the selected P2 group, P2.5 soak group, and signal encoding", function()
             Ulatek:SetP2Group(Ulatek.P2_GROUP_RIGHT)
             Ulatek:SetP25SoakGroup(Ulatek.P25_SOAK_C)
-            Ulatek:SetP25SoakEncoding(Ulatek.P25_SOAK_ENCODING_DFT)
+            Ulatek:SetSignalEncoding(Ulatek.SIGNAL_ENCODING_DFT)
             local config = InspectConfig()
             assert.equals(Ulatek.P2_GROUP_RIGHT, config.p2Group)
             assert.equals(Ulatek.P25_SOAK_C, config.p25SoakGroup)
-            assert.equals(Ulatek.P25_SOAK_ENCODING_DFT, config.p25SoakEncoding)
+            assert.equals(Ulatek.SIGNAL_ENCODING_DFT, config.signalEncoding)
         end)
 
         it("does not mutate saved assignments", function()
@@ -58,7 +58,7 @@ describe("Ulatek AddonCheck", function()
             assert.is_nil(config)
             assert.equals("provider_failed", err)
             Ulatek.db.p25SoakGroup = Ulatek.P25_SOAK_A
-            Ulatek.db.p25SoakEncoding = "unknown"
+            Ulatek.db.signalEncoding = "unknown"
             config, err = InspectConfig()
             assert.is_nil(config)
             assert.equals("provider_failed", err)
@@ -213,16 +213,16 @@ describe("Ulatek AddonCheck", function()
             assert.equals(L.ULATEK_P25_SOAK_B, Ulatek.FormatAddonCheckP25Soak(Ulatek.P25_SOAK_B))
             assert.equals(L.ULATEK_P25_SOAK_C, Ulatek.FormatAddonCheckP25Soak(Ulatek.P25_SOAK_C))
             assert.is_nil(Ulatek.FormatAddonCheckP25Soak("D"))
-            assert.equals(L.COMMON_DEFAULT, Ulatek.FormatAddonCheckP25SoakEncoding(Ulatek.P25_SOAK_ENCODING_DEFAULT))
+            assert.equals(L.COMMON_DEFAULT, Ulatek.FormatAddonCheckSignalEncoding(Ulatek.SIGNAL_ENCODING_DEFAULT))
             assert.equals(
-                L.ULATEK_P25_SOAK_ENCODING_DFT,
-                Ulatek.FormatAddonCheckP25SoakEncoding(Ulatek.P25_SOAK_ENCODING_DFT)
+                L.ULATEK_SIGNAL_ENCODING_DFT,
+                Ulatek.FormatAddonCheckSignalEncoding(Ulatek.SIGNAL_ENCODING_DFT)
             )
             assert.equals(
-                L.ULATEK_P25_SOAK_ENCODING_NSRT,
-                Ulatek.FormatAddonCheckP25SoakEncoding(Ulatek.P25_SOAK_ENCODING_NSRT)
+                L.ULATEK_SIGNAL_ENCODING_NSRT,
+                Ulatek.FormatAddonCheckSignalEncoding(Ulatek.SIGNAL_ENCODING_NSRT)
             )
-            assert.is_nil(Ulatek.FormatAddonCheckP25SoakEncoding("other"))
+            assert.is_nil(Ulatek.FormatAddonCheckSignalEncoding("other"))
         end)
 
         it("does not flag personal assignments against the commander", function()
@@ -231,7 +231,7 @@ describe("Ulatek AddonCheck", function()
                 schema = 2,
                 p2Group = Ulatek.P2_GROUP_RIGHT,
                 p25SoakGroup = Ulatek.P25_SOAK_C,
-                p25SoakEncoding = Ulatek.P25_SOAK_ENCODING_NSRT,
+                signalEncoding = Ulatek.SIGNAL_ENCODING_NSRT,
             }, commander))
             assert.same(
                 { "p2Group" },
@@ -250,12 +250,12 @@ describe("Ulatek AddonCheck", function()
                 }, commander)
             )
             assert.same(
-                { "p25SoakEncoding" },
+                { "signalEncoding" },
                 Ulatek.ValidateAddonCheckConfig({
                     schema = 2,
                     p2Group = Ulatek.P2_GROUP_LEFT,
                     p25SoakGroup = Ulatek.P25_SOAK_A,
-                    p25SoakEncoding = "other",
+                    signalEncoding = "other",
                 }, commander)
             )
         end)
@@ -317,7 +317,7 @@ describe("Ulatek AddonCheck", function()
                                 schema = 2,
                                 p2Group = Ulatek.P2_GROUP_RIGHT,
                                 p25SoakGroup = Ulatek.P25_SOAK_B,
-                                p25SoakEncoding = Ulatek.P25_SOAK_ENCODING_DFT,
+                                signalEncoding = Ulatek.SIGNAL_ENCODING_DFT,
                             },
                         },
                     }),
@@ -354,7 +354,7 @@ describe("Ulatek AddonCheck", function()
             assert.equals(AddonCheckPanel.Category.OK, byKey.ok.category)
             assert.equals(L.COMMON_RIGHT, byKey.ok.configValues[1])
             assert.equals(L.ULATEK_P25_SOAK_B, byKey.ok.configValues[2])
-            assert.equals(L.ULATEK_P25_SOAK_ENCODING_DFT, byKey.ok.configValues[3])
+            assert.equals(L.ULATEK_SIGNAL_ENCODING_DFT, byKey.ok.configValues[3])
 
             assert.equals(AddonCheckPanel.Category.NO_RESPONSE, byKey.missing.category)
             assert.equals(L.ADDONCHECK_EM_DASH, byKey.missing.configValues[1])

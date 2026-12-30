@@ -733,6 +733,39 @@ describe("Ulatek alerts", function()
                 assert.equals(L.ULATEK_P2_GATEWAY_OPPOSITE_CALLOUT, CalloutManager.GetDisplayed())
             end)
 
+            it("uses raid leader instead of raid warning for right boss surface under NSRT encoding", function()
+                Module:SetP2GatewayReminderEnabled(true)
+                Module:SetP2Group(Module.P2_GROUP_LEFT)
+                Module:SetSignalEncoding(Module.SIGNAL_ENCODING_NSRT)
+
+                StartMythic()
+                local pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + BossWindow().openAt)
+                -- Raid warning and plain raid chat are ignored under NSRT.
+                Chat.FireRaidWarning(".")
+                ns.Api.GameEvents.Fire("CHAT_MSG_RAID", ".")
+                AdvanceTo(pullStart + Timeline.P2_GATEWAY_AT)
+                assert.equals(L.ULATEK_P2_GATEWAY_FALLBACK_CALLOUT, CalloutManager.GetDisplayed())
+                EndEncounter(Instance.DIFFICULTY_MYTHIC_RAID)
+
+                StartMythic()
+                pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + BossWindow().openAt)
+                Chat.FireRaidLeader(".")
+                AdvanceTo(pullStart + Timeline.P2_GATEWAY_AT)
+                assert.equals(L.ULATEK_P2_GATEWAY_OPPOSITE_CALLOUT, CalloutManager.GetDisplayed())
+                EndEncounter(Instance.DIFFICULTY_MYTHIC_RAID)
+
+                -- Under default encoding, raid leader is ignored for boss surface.
+                Module:SetSignalEncoding(Module.SIGNAL_ENCODING_DEFAULT)
+                StartMythic()
+                pullStart = Timer.GetTime()
+                AdvanceTo(pullStart + BossWindow().openAt)
+                Chat.FireRaidLeader(".")
+                AdvanceTo(pullStart + Timeline.P2_GATEWAY_AT)
+                assert.equals(L.ULATEK_P2_GATEWAY_FALLBACK_CALLOUT, CalloutManager.GetDisplayed())
+            end)
+
             it("keeps the first boss-window signal", function()
                 Module:SetP2GatewayReminderEnabled(true)
                 Module:SetP2Group(Module.P2_GROUP_LEFT)
@@ -1329,13 +1362,13 @@ describe("Ulatek alerts", function()
                 -- For Group A: corner 4 starts at corner 4, corner 5 starts at corner 5, corner 7 starts at corner 3.
                 local cases = {
                     {
-                        encoding = Module.P25_SOAK_ENCODING_DFT,
+                        encoding = Module.SIGNAL_ENCODING_DFT,
                         yellCorner = 5,
                         rwCorner = 4,
                         rlCorner = 3,
                     },
                     {
-                        encoding = Module.P25_SOAK_ENCODING_NSRT,
+                        encoding = Module.SIGNAL_ENCODING_NSRT,
                         yellCorner = 5,
                         rwCorner = 3,
                         rlCorner = 4,
@@ -1344,7 +1377,7 @@ describe("Ulatek alerts", function()
                 for _, case in ipairs(cases) do
                     Module:SetP25SoakReminderEnabled(true)
                     Module:SetP25SoakGroup(Module.P25_SOAK_A)
-                    Module:SetP25SoakEncoding(case.encoding)
+                    Module:SetSignalEncoding(case.encoding)
 
                     local signals = {
                         { fire = Chat.FireYell, expected = case.yellCorner },

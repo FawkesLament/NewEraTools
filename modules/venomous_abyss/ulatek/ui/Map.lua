@@ -64,10 +64,20 @@ local CALLOUT_MACRO_TEXT = {
     [BOSS_LEFT] = SIGNAL_YELL,
     [BOSS_RIGHT] = SIGNAL_RAID_WARNING,
 }
+
+---@param id string
+---@return string|nil
+local function CalloutMacroText(id)
+    if id == BOSS_RIGHT and Ulatek:GetSignalEncoding() == Ulatek.SIGNAL_ENCODING_NSRT then
+        return SIGNAL_RAID
+    end
+    return CALLOUT_MACRO_TEXT[id]
+end
+
 ---@param corner integer
 ---@return string|nil
 local function MarkerMacroText(corner)
-    local corners = Internals.Timeline.GetP25SoakSignalCorners(Ulatek:GetP25SoakEncoding())
+    local corners = Internals.Timeline.GetP25SoakSignalCorners(Ulatek:GetSignalEncoding())
     if corner == corners.yell then
         return SIGNAL_YELL
     end
@@ -637,7 +647,7 @@ local function CreateCalloutButton(canvas, spec)
         PaintCallout(state)
     end)
     button:RegisterForClicks("AnyDown", "AnyUp")
-    ApplyMacroAttribute(button, CALLOUT_MACRO_TEXT[spec.id])
+    ApplyMacroAttribute(button, CalloutMacroText(spec.id))
     button:HookScript("PostClick", function()
         local group = groupStates[state.group]
         if not group.active or group.locked then
@@ -842,7 +852,7 @@ function Map.SetCalloutMacroClicksEnabled(enabled)
     for _, canvas in ipairs(canvases) do
         for id, button in pairs(canvas.calloutButtons or {}) do
             if button.IsProtected and button:IsProtected() then
-                ApplyMacroAttribute(button, enabled and CALLOUT_MACRO_TEXT[id] or nil)
+                ApplyMacroAttribute(button, enabled and CalloutMacroText(id) or nil)
             end
         end
         for corner, button in pairs(canvas.cornerButtons or {}) do

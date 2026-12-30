@@ -621,38 +621,6 @@ local function BuildContent(content)
     Layout.Row(soakCell, { soakLabel, soakControl }, Spacing.LARGE)
 
     tacticsBody:AddRow(Spacing.SMALL, 0)
-    local encodingRow = tacticsBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
-    local encodingLabel = Widgets.CreateLabel(encodingRow, Fonts.BODY, L.ULATEK_P25_SOAK_ENCODING)
-    encodingLabel:SetJustifyH("LEFT")
-    local encodingControl
-    encodingControl = Widgets.CreateSegmentedControl(encodingRow, {
-        {
-            value = Ulatek.P25_SOAK_ENCODING_DEFAULT,
-            text = L.COMMON_DEFAULT,
-            tooltip = L.ULATEK_P25_SOAK_ENCODING_TOOLTIP,
-        },
-        {
-            value = Ulatek.P25_SOAK_ENCODING_DFT,
-            text = L.ULATEK_P25_SOAK_ENCODING_DFT,
-            tooltip = L.ULATEK_P25_SOAK_ENCODING_TOOLTIP,
-        },
-        {
-            value = Ulatek.P25_SOAK_ENCODING_NSRT,
-            text = L.ULATEK_P25_SOAK_ENCODING_NSRT,
-            tooltip = L.ULATEK_P25_SOAK_ENCODING_TOOLTIP,
-        },
-    }, function(encoding)
-        Ulatek:SetP25SoakEncoding(encoding)
-        encodingControl:SetSelected(Ulatek:GetP25SoakEncoding())
-    end)
-    encodingControl:SetSelected(Ulatek:GetP25SoakEncoding())
-    encodingRow:EnableMouse(true)
-    Widgets.AttachTooltip(encodingRow, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(L.ULATEK_P25_SOAK_ENCODING_TOOLTIP)
-    end)
-    Layout.Row(encodingRow, { encodingLabel, encodingControl }, Spacing.LARGE)
-
-    tacticsBody:AddRow(Spacing.SMALL, 0)
     local p3SoakRow = tacticsBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
     local p3SoakLabel = Widgets.CreateLabel(p3SoakRow, Fonts.BODY, L.ULATEK_P3_SOAK_TASKS)
     p3SoakLabel:SetJustifyH("LEFT")
@@ -678,6 +646,38 @@ local function BuildContent(content)
         p3SoakGroups[index]:ClearAllPoints()
         p3SoakGroups[index]:SetPoint("LEFT", p3SoakGroups[index - 1], "RIGHT", PHASE_GROUP_GAP, 0)
     end
+
+    tacticsBody:AddRow(Spacing.SMALL, 0)
+    local encodingRow = tacticsBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
+    local encodingLabel = Widgets.CreateLabel(encodingRow, Fonts.BODY, L.ULATEK_SIGNAL_ENCODING)
+    encodingLabel:SetJustifyH("LEFT")
+    local encodingControl
+    encodingControl = Widgets.CreateSegmentedControl(encodingRow, {
+        {
+            value = Ulatek.SIGNAL_ENCODING_DEFAULT,
+            text = L.COMMON_DEFAULT,
+            tooltip = L.ULATEK_SIGNAL_ENCODING_TOOLTIP,
+        },
+        {
+            value = Ulatek.SIGNAL_ENCODING_DFT,
+            text = L.ULATEK_SIGNAL_ENCODING_DFT,
+            tooltip = L.ULATEK_SIGNAL_ENCODING_TOOLTIP,
+        },
+        {
+            value = Ulatek.SIGNAL_ENCODING_NSRT,
+            text = L.ULATEK_SIGNAL_ENCODING_NSRT,
+            tooltip = L.ULATEK_SIGNAL_ENCODING_TOOLTIP,
+        },
+    }, function(encoding)
+        Ulatek:SetSignalEncoding(encoding)
+        encodingControl:SetSelected(Ulatek:GetSignalEncoding())
+    end)
+    encodingControl:SetSelected(Ulatek:GetSignalEncoding())
+    encodingRow:EnableMouse(true)
+    Widgets.AttachTooltip(encodingRow, "ANCHOR_TOP", function(tooltip)
+        tooltip:SetText(L.ULATEK_SIGNAL_ENCODING_TOOLTIP)
+    end)
+    Layout.Row(encodingRow, { encodingLabel, encodingControl }, Spacing.LARGE)
 
     tacticsBody:AddRow(Spacing.SMALL, 0)
     local autoReleaseRow = tacticsBody:AddRow(Sizes.CONTROL_ROW_HEIGHT, 0)
@@ -1210,6 +1210,6 @@ function Ulatek:OnCornerMarkersChanged()
     UpdateResetButton()
 end
 
-function Ulatek:OnP25SoakEncodingChanged()
+function Ulatek:OnSignalEncodingChanged()
     Window.UpdateMacroClicks()
 end
