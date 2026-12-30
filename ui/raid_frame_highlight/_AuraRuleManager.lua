@@ -34,10 +34,15 @@ local AURA_BUTTON_DEFAULT_REGIONS = {
     "Symbol",
 }
 
+---@class PooledAuraContainerSlot
+---@field button Frame|nil
+---@field onInit (fun(auraButton: Frame))|nil
+
 ---@class PooledAuraContainerEntry
 ---@field host Frame
 ---@field container Frame
 ---@field unit string
+---@field slots table<string, PooledAuraContainerSlot>
 
 ---@class RaidFrameHighlightAuraUnitEntry
 ---@field rule RaidFrameHighlightAuraRule
@@ -224,13 +229,26 @@ end
 
 ---@param container Frame|nil
 ---@param slotKey string
-local function DisableAuraContainer(container, slotKey)
+---@param pooledEntry PooledAuraContainerEntry|nil
+local function DisableAuraContainer(container, slotKey, pooledEntry)
+    if pooledEntry and pooledEntry.slots then
+        local slotState = pooledEntry.slots[slotKey]
+        if slotState then
+            slotState.onInit = nil
+        end
+    end
     if not container then
         return
     end
     pcall(function()
         if container.SetAuraSlotEnabled then
             container:SetAuraSlotEnabled(slotKey, false)
+        end
+        if container.RemoveAuraSlot then
+            container:RemoveAuraSlot(slotKey)
+            if pooledEntry and pooledEntry.slots then
+                pooledEntry.slots[slotKey] = nil
+            end
         end
         if container.SetEnabled then
             container:SetEnabled(false)
@@ -293,6 +311,7 @@ local function AcquirePooledContainer(unit)
         host = host,
         container = container,
         unit = unit,
+        slots = {},
     }
 end
 
@@ -308,7 +327,7 @@ local function DrainPendingContainerCleanups()
             if item.handle then
                 item.handle:Release()
             end
-            DisableAuraContainer(item.container, item.slotKey)
+            DisableAuraContainer(item.container, item.slotKey, item.pooledEntry)
             ReturnPooledContainer(item.pooledEntry)
         end
     end
@@ -654,14 +673,57 @@ function AuraRuleManager.BindAuraRule(ruleKey, slotConfig, options)
             }
             rule.units[unit] = unitEntry
 
-            local unitSlotConfig = BuildUnitSlotConfig(slotConfig, filterString, function(auraButton)
-                AttachToAuraButton(rule, unitEntry, auraButton)
-            end)
-
+            local existingSlot = pooledEntry.slots[ruleKey]
             local auraButton = nil
-            local configured = pcall(function()
-                auraButton = container:AddAuraSlot(ruleKey, filterString, unitSlotConfig)
-            end)
+            local configured
+
+            if existingSlot then
+                existingSlot.onInit = function(button)
+                    existingSlot.button = button
+                    AttachToAuraButton(rule, unitEntry, button)
+                end
+                local unitSlotConfig = BuildUnitSlotConfig(slotConfig, filterString, existingSlot.onInit)
+                configured = pcall(function()
+                    if container.SetAuraSlotFilterString then
+                        container:SetAuraSlotFilterString(ruleKey, filterString)
+                    end
+                    if container.SetAuraSlotCandidateFilters then
+                        container:SetAuraSlotCandidateFilters(ruleKey, unitSlotConfig.candidateFilters)
+                    end
+                    if unitSlotConfig.sortMethod ~= nil and container.SetAuraSlotSortMethod then
+                        container:SetAuraSlotSortMethod(ruleKey, unitSlotConfig.sortMethod)
+                    end
+                    if unitSlotConfig.sortDirection ~= nil and container.SetAuraSlotSortDirection then
+                        container:SetAuraSlotSortDirection(ruleKey, unitSlotConfig.sortDirection)
+                    end
+                end)
+                auraButton = existingSlot.button
+            else
+                ---@type PooledAuraContainerSlot
+                local slotState = {
+                    button = nil,
+                    onInit = nil,
+                }
+                slotState.onInit = function(button)
+                    slotState.button = button
+                    AttachToAuraButton(rule, unitEntry, button)
+                end
+                local unitSlotConfig = BuildUnitSlotConfig(slotConfig, filterString, function(button)
+                    slotState.button = button
+                    if slotState.onInit then
+                        slotState.onInit(button)
+                    end
+                end)
+                configured = pcall(function()
+                    auraButton = container:AddAuraSlot(ruleKey, filterString, unitSlotConfig)
+                end)
+                if configured then
+                    if auraButton then
+                        slotState.button = auraButton
+                    end
+                    pooledEntry.slots[ruleKey] = slotState
+                end
+            end
 
             if configured then
                 if auraButton and not unitEntry.handle then
@@ -694,7 +756,7 @@ function AuraRuleManager.BindAuraRule(ruleKey, slotConfig, options)
                     unitEntry.handle:Release()
                     unitEntry.handle = nil
                 end
-                DisableAuraContainer(container, ruleKey)
+                DisableAuraContainer(container, ruleKey, pooledEntry)
                 SetFrameShown(host, false)
                 ReturnPooledContainer(pooledEntry)
             end
@@ -770,7 +832,7 @@ function AuraRuleManager.UnbindAuraRule(ruleKey, options)
                     handle = deferredHandle,
                 }
             else
-                DisableAuraContainer(unitEntry.container, ruleKey)
+                DisableAuraContainer(unitEntry.container, ruleKey, unitEntry.pooledEntry)
                 ReturnPooledContainer(unitEntry.pooledEntry)
             end
         elseif deferredHandle then

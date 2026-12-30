@@ -765,8 +765,10 @@ describe("BossEncounter", function()
                 "enter:15",
             }, events)
 
-            -- Switch to Mythic while inside: OnRoomChanged fires, OnRoomEnter/OnRoomLeave do not.
+            -- Switch to Mythic while inside via PLAYER_DIFFICULTY_CHANGED (no zone event):
+            -- OnRoomChanged fires, OnRoomEnter/OnRoomLeave do not.
             Instance.info.difficultyID = Instance.DIFFICULTY_MYTHIC_RAID
+            Instance.FireDifficultyChanged()
             Instance.FireEnteringWorld()
             Instance.FireZoneChangedIndoors()
             assert.same({

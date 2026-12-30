@@ -251,6 +251,9 @@ function BossEncounter.New(spec)
         Instance.OnZoneChanged(EvaluateRoom)
         Instance.OnZoneChangedIndoors(EvaluateRoom)
         Instance.OnZoneChangedNewArea(EvaluateRoom)
+        if type(Instance.OnDifficultyChanged) == "function" then
+            Instance.OnDifficultyChanged(EvaluateRoom)
+        end
     end
 
     ---@param kind "changed"|"enter"|"leave"

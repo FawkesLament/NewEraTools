@@ -160,6 +160,12 @@ return function()
         end
     end
 
+    function Instance.FireDifficultyChanged()
+        for _, callback in ipairs(Instance.difficultyChangedCallbacks) do
+            callback()
+        end
+    end
+
     function Instance.FireChallengeModeStart()
         Instance.challengeModeActive = true
         for _, callback in ipairs(Instance.challengeModeStartCallbacks) do

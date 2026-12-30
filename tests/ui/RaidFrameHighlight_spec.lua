@@ -693,6 +693,9 @@ describe("RaidFrameHighlight", function()
             end
             function container:AddAuraSlot(slotKey, filterString, cfg)
                 self.callOrder[#self.callOrder + 1] = "AddAuraSlot"
+                if self.slots[slotKey] then
+                    error("duplicate AuraSlot key: " .. tostring(slotKey))
+                end
                 self.slots[slotKey] = {
                     filterString = filterString,
                     cfg = cfg,
@@ -706,6 +709,17 @@ describe("RaidFrameHighlight", function()
                     return button
                 end
                 return nil
+            end
+            function container:SetAuraSlotFilterString(slotKey, filterString)
+                local slot = self.slots[slotKey]
+                assert.is_true(slot ~= nil)
+                slot.filterString = filterString
+                slot.cfg.filterString = filterString
+            end
+            function container:SetAuraSlotCandidateFilters(slotKey, candidateFilters)
+                local slot = self.slots[slotKey]
+                assert.is_true(slot ~= nil)
+                slot.cfg.candidateFilters = candidateFilters
             end
             function container:TriggerLazyAura(slotKey)
                 local slot = self.slots[slotKey]
@@ -831,10 +845,14 @@ describe("RaidFrameHighlight", function()
             assert.equals(20, raid1Handle.style.frameLevelOffset)
             assert.same({ r = 0, g = 1, b = 1 }, raid1Handle.style.color)
 
-            -- Rebinding with includeParty = false reuses the 40 pooled raid containers without creating new frames.
+            -- Rebinding with includeParty = false reuses the 40 pooled raid containers without creating new frames
+            -- or re-calling AddAuraSlot with a duplicate key.
             createdContainers = {}
             containersByUnit = {}
-            assert.is_true(RaidHighlight.BindAuraRule("RULE_ALL", { filter = "HARMFUL" }, {
+            assert.is_true(RaidHighlight.BindAuraRule("RULE_ALL", {
+                filter = "HARMFUL",
+                candidateFilters = { maxDuration = 20 },
+            }, {
                 includeParty = false,
             }))
             assert.equals(0, #createdContainers)
@@ -842,6 +860,43 @@ describe("RaidFrameHighlight", function()
             assert.is_nil(containersByUnit.player)
             assert.is_true(containersByUnit.raid1 ~= nil)
             assert.equals(raid1Container, containersByUnit.raid1)
+            assert.equals("HARMFUL", raid1Container.slots.RULE_ALL.filterString)
+            assert.same({ maxDuration = 20 }, raid1Container.slots.RULE_ALL.cfg.candidateFilters)
+            assert.is_true(raid1Container.slotEnabled.RULE_ALL)
+        end)
+
+        it("rebinds lazily initialized pooled containers after unbind without duplicate AddAuraSlot", function()
+            lazyInitMode = true
+            assert.is_true(RaidHighlight.BindAuraRule("LAZY_REBIND", {
+                filter = "HARMFUL",
+                candidateFilters = { maxDuration = 10 },
+            }, {
+                color = { r = 1, g = 0, b = 0 },
+                includeParty = false,
+            }))
+            local raid1Container = containersByUnit.raid1
+            assert.equals(0, CountActiveHandles())
+
+            -- Unbind before any aura ever triggered lazy initialization, then rebind with new filters and color.
+            RaidHighlight.UnbindAuraRule("LAZY_REBIND")
+            createdContainers = {}
+            assert.is_true(RaidHighlight.BindAuraRule("LAZY_REBIND", {
+                filter = "HARMFUL",
+                candidateFilters = { maxDuration = 20 },
+            }, {
+                color = { r = 0, g = 1, b = 0 },
+                includeParty = false,
+            }))
+            assert.equals(0, #createdContainers)
+            assert.equals(raid1Container, containersByUnit.raid1)
+            assert.same({ maxDuration = 20 }, raid1Container.slots.LAZY_REBIND.cfg.candidateFilters)
+
+            -- Lazy aura arrives after rebind: attaches to the new rule/style instead of the released one.
+            raid1Container:TriggerLazyAura("LAZY_REBIND")
+            local handle = FindHandleForUnit("raid1")
+            assert.is_true(handle ~= nil)
+            assert.same({ r = 0, g = 1, b = 0 }, handle.style.color)
+            assert.equals(frameA, handle:GetAnchor())
         end)
 
         it("cleans auraButton default visuals, wraps user initializeFrame, and supports lazy creation", function()

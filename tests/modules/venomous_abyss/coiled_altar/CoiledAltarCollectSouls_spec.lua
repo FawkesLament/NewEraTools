@@ -3,19 +3,22 @@ local Loader = require("helpers.loader")
 describe("CoiledAltar collect souls", function()
     local ns, Module, Internals, Instance, Client, GameEvents
     local savedGlobals
-    local lastSlots
+    local registeredSlots
     local addedSounds
     local removedSounds
     local nextSoundID
     local soundRestricted
 
     local function StubCallout()
-        lastSlots = "unset"
+        registeredSlots = {}
         ns.Callout = {
             Ensure = function()
                 return {
-                    SetAuraSlots = function(_, slots)
-                        lastSlots = slots
+                    RegisterAuraSlot = function(_, slot)
+                        registeredSlots[slot.key] = slot
+                    end,
+                    UnregisterAuraSlot = function(_, key)
+                        registeredSlots[key] = nil
                     end,
                 }
             end,
@@ -83,34 +86,34 @@ describe("CoiledAltar collect souls", function()
     end)
 
     it("does not register an aura slot or sounds until the reminder is on in the boss room", function()
-        assert.is_nil(lastSlots)
+        assert.is_nil(registeredSlots.CoiledAltarCollectSouls)
         assert.equals(0, #addedSounds)
         Module:SetCollectSoulsReminderEnabled(true)
-        assert.is_nil(lastSlots)
+        assert.is_nil(registeredSlots.CoiledAltarCollectSouls)
         assert.equals(0, #addedSounds)
         EnterRoom("The Coiled Altar")
-        assert.equals(1, #lastSlots)
-        assert.equals("CoiledAltarCollectSouls", lastSlots[1].key)
+        assert.is_true(registeredSlots.CoiledAltarCollectSouls ~= nil)
+        assert.equals("CoiledAltarCollectSouls", registeredSlots.CoiledAltarCollectSouls.key)
         assert.equals(2, #addedSounds)
     end)
 
     it("registers in both localized room names", function()
         Module:SetCollectSoulsReminderEnabled(true)
         EnterRoom("盘卷祭坛")
-        assert.equals(ns.L.COILED_ALTAR_COLLECT_SOULS_CALLOUT, lastSlots[1].message)
+        assert.equals(ns.L.COILED_ALTAR_COLLECT_SOULS_CALLOUT, registeredSlots.CoiledAltarCollectSouls.message)
         EnterRoom("The Coiled Altar")
-        assert.equals(ns.L.COILED_ALTAR_COLLECT_SOULS_CALLOUT, lastSlots[1].message)
+        assert.equals(ns.L.COILED_ALTAR_COLLECT_SOULS_CALLOUT, registeredSlots.CoiledAltarCollectSouls.message)
         EnterRoom("The Tomb of Ula'tek")
-        assert.is_nil(lastSlots)
+        assert.is_nil(registeredSlots.CoiledAltarCollectSouls)
         EnterRoom("The Coiled Altar", 0)
-        assert.is_nil(lastSlots)
+        assert.is_nil(registeredSlots.CoiledAltarCollectSouls)
         assert.is_false(Internals.Encounter:IsInRoom())
     end)
 
     it("matches the boss debuff with stacks, timer, and AuraSoundBinding sounds when the locale ships audio", function()
         Module:SetCollectSoulsReminderEnabled(true)
         EnterRoom("The Coiled Altar")
-        local slot = lastSlots[1]
+        local slot = registeredSlots.CoiledAltarCollectSouls
         assert.equals("HARMFUL|IMPORTANT", slot.filter)
         assert.is_nil(slot.spellID)
         assert.same({
@@ -145,27 +148,30 @@ describe("CoiledAltar collect souls", function()
         Client.locale = "enUS"
         Module:SetCollectSoulsReminderEnabled(true)
         EnterRoom("The Coiled Altar")
-        assert.equals(1, #lastSlots)
+        assert.is_true(registeredSlots.CoiledAltarCollectSouls ~= nil)
         assert.equals(0, #addedSounds)
         assert.equals(0, #removedSounds)
     end)
 
-    it("clears the aura slot and removes sounds when leaving the room or turning the reminder off", function()
+    it("clears only its own aura slot and removes sounds when leaving the room or turning the reminder off", function()
+        registeredSlots.OtherBossSlot = { key = "OtherBossSlot" }
         Module:SetCollectSoulsReminderEnabled(true)
         EnterRoom("盘卷祭坛")
-        assert.equals(1, #lastSlots)
+        assert.is_true(registeredSlots.CoiledAltarCollectSouls ~= nil)
         assert.equals(2, #addedSounds)
 
         LeaveRoom()
-        assert.is_nil(lastSlots)
+        assert.is_nil(registeredSlots.CoiledAltarCollectSouls)
+        assert.is_true(registeredSlots.OtherBossSlot ~= nil)
         assert.same({ 1, 2 }, removedSounds)
 
         EnterRoom("盘卷祭坛")
-        assert.equals(1, #lastSlots)
+        assert.is_true(registeredSlots.CoiledAltarCollectSouls ~= nil)
         assert.equals(4, #addedSounds)
 
         Module:SetCollectSoulsReminderEnabled(false)
-        assert.is_nil(lastSlots)
+        assert.is_nil(registeredSlots.CoiledAltarCollectSouls)
+        assert.is_true(registeredSlots.OtherBossSlot ~= nil)
         assert.same({ 1, 2, 3, 4 }, removedSounds)
     end)
 

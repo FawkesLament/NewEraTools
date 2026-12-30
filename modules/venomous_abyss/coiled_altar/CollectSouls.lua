@@ -52,24 +52,19 @@ local removeSound = AuraSoundBinding.New({
     end,
 })
 
----@return CalloutMessageAuraSlot[]|nil
-function Internals.CollectSoulsAuraSlots()
-    if not ShouldBindCollectSouls() then
-        return nil
-    end
+---@return CalloutMessageAuraSlot
+local function BuildCollectSoulsSlot()
     return {
-        {
-            key = SLOT_KEY,
-            filter = "HARMFUL|IMPORTANT",
-            candidateFilters = {
-                isBossAura = true,
-                isFromPlayerOrPlayerPet = false,
-                maxDuration = 20,
-            },
-            message = L.COILED_ALTAR_COLLECT_SOULS_CALLOUT,
-            appendTimer = true,
-            showStacks = true,
+        key = SLOT_KEY,
+        filter = "HARMFUL|IMPORTANT",
+        candidateFilters = {
+            isBossAura = true,
+            isFromPlayerOrPlayerPet = false,
+            maxDuration = 20,
         },
+        message = L.COILED_ALTAR_COLLECT_SOULS_CALLOUT,
+        appendTimer = true,
+        showStacks = true,
     }
 end
 
@@ -77,10 +72,16 @@ function Internals.SyncCollectSoulsCallout()
     applySound:Sync()
     removeSound:Sync()
     local callout = ns.Callout and ns.Callout.Ensure and ns.Callout.Ensure()
-    if not callout or type(callout.SetAuraSlots) ~= "function" then
+    if not callout then
         return
     end
-    callout:SetAuraSlots(Internals.CollectSoulsAuraSlots())
+    if ShouldBindCollectSouls() then
+        if type(callout.RegisterAuraSlot) == "function" then
+            callout:RegisterAuraSlot(BuildCollectSoulsSlot())
+        end
+    elseif type(callout.UnregisterAuraSlot) == "function" then
+        callout:UnregisterAuraSlot(SLOT_KEY)
+    end
 end
 
 ---Registers the aura callout and sounds while the player is in the boss room. Called from OnEnable.
