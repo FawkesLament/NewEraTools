@@ -401,31 +401,38 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
     end)
 
-    it("shows Serpent's Bite highlight at 6:40 on Mythic and 6:30 on Heroic, then hides on pull end", function()
+    it("shows Serpent's Bite highlight only during per-wave P3 windows and hides on pull end", function()
         Module:SetSerpentsBiteHighlightEnabled(true)
 
-        -- Mythic: hidden until 6:40 (400s).
+        -- Mythic: wave 1 [400.6, 420.6], wave 2 [464.6, 484.6], wave 3 [568.6, 588.6].
         EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
         Encounter.FireStart(Module.ENCOUNTER_ID, "Ulatek", Instance.DIFFICULTY_MYTHIC_RAID, 20)
         assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
 
-        Timer.Advance(399)
+        Timer.Advance(400.5)
         assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
-        Timer.Advance(1)
+        Timer.Advance(0.2)
         assert.is_true(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
+        Timer.Advance(20)
+        assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
 
+        -- Wave 2 opens at 464.6s and hides on pull end before closing.
+        Timer.Advance(44)
+        assert.is_true(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
         Encounter.FireEnd(Module.ENCOUNTER_ID, "Ulatek", Instance.DIFFICULTY_MYTHIC_RAID, 20, 0)
         assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
 
-        -- Heroic: hidden until 6:30 (390s).
+        -- Heroic: wave 1 [390.7, 410.7].
         EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_HEROIC_RAID)
         Encounter.FireStart(Module.ENCOUNTER_ID, "Ulatek", Instance.DIFFICULTY_HEROIC_RAID, 20)
         assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
 
-        Timer.Advance(389)
+        Timer.Advance(390.6)
         assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
-        Timer.Advance(1)
+        Timer.Advance(0.2)
         assert.is_true(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
+        Timer.Advance(20)
+        assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)
 
         Encounter.FireEnd(Module.ENCOUNTER_ID, "Ulatek", Instance.DIFFICULTY_HEROIC_RAID, 20, 1)
         assert.is_false(boundHighlightRules.UlatekSerpentsBiteHighlight.visible)

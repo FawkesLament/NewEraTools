@@ -179,43 +179,68 @@ local tailLocatorDurations = {
 
 -- P3 Serpent's Bite debuff activation times (from ENCOUNTER_START).
 -- Debuff must be soaked within 0..15s, applying a 5s Volatile Purge debuff;
--- each callout window covers [anchor - 2s, anchor + 23s] with tolerance on both ends.
+-- Volatile Purge callout windows cover [anchor - 2s, anchor + 23s] and
+-- Serpent's Bite raid-frame highlight windows cover [anchor - 2s, anchor + 18s].
 local VOLATILE_PURGE_WINDOW_BEFORE = 2
 local VOLATILE_PURGE_WINDOW_AFTER = 23
+local SERPENTS_BITE_HIGHLIGHT_WINDOW_BEFORE = 2
+local SERPENTS_BITE_HIGHLIGHT_WINDOW_AFTER = 18
 
 ---@param anchors number[]
+---@param before number
+---@param after number
 ---@return UlatekVolatilePurgeWindow[]
-local function VolatilePurgeWindows(anchors)
+local function BuildTimeWindows(anchors, before, after)
     local windows = {}
     for index = 1, #anchors do
         local anchor = anchors[index]
         windows[index] = {
-            openAt = anchor - VOLATILE_PURGE_WINDOW_BEFORE,
-            closeAt = anchor + VOLATILE_PURGE_WINDOW_AFTER,
+            openAt = anchor - before,
+            closeAt = anchor + after,
         }
     end
     return windows
 end
 
----@type UlatekVolatilePurgeWindow[]
-local MYTHIC_VOLATILE_PURGE_CALLOUT_WINDOWS = VolatilePurgeWindows({
+local MYTHIC_SERPENTS_BITE_ANCHORS = {
     402.6, -- 6:42.6
     466.6, -- 7:46.6
     570.6, -- 9:30.6
-})
+}
 
----@type UlatekVolatilePurgeWindow[]
-local HEROIC_VOLATILE_PURGE_CALLOUT_WINDOWS = VolatilePurgeWindows({
+local HEROIC_SERPENTS_BITE_ANCHORS = {
     392.7, -- 6:32.7
     463.6, -- 7:43.6
     500.7, -- 8:20.7
     560.7, -- 9:20.7
-})
+}
 
 ---@type table<integer, UlatekVolatilePurgeWindow[]>
 local volatilePurgeCalloutWindows = {
-    [Instance.DIFFICULTY_HEROIC_RAID] = HEROIC_VOLATILE_PURGE_CALLOUT_WINDOWS,
-    [Instance.DIFFICULTY_MYTHIC_RAID] = MYTHIC_VOLATILE_PURGE_CALLOUT_WINDOWS,
+    [Instance.DIFFICULTY_HEROIC_RAID] = BuildTimeWindows(
+        HEROIC_SERPENTS_BITE_ANCHORS,
+        VOLATILE_PURGE_WINDOW_BEFORE,
+        VOLATILE_PURGE_WINDOW_AFTER
+    ),
+    [Instance.DIFFICULTY_MYTHIC_RAID] = BuildTimeWindows(
+        MYTHIC_SERPENTS_BITE_ANCHORS,
+        VOLATILE_PURGE_WINDOW_BEFORE,
+        VOLATILE_PURGE_WINDOW_AFTER
+    ),
+}
+
+---@type table<integer, UlatekVolatilePurgeWindow[]>
+local serpentsBiteHighlightWindows = {
+    [Instance.DIFFICULTY_HEROIC_RAID] = BuildTimeWindows(
+        HEROIC_SERPENTS_BITE_ANCHORS,
+        SERPENTS_BITE_HIGHLIGHT_WINDOW_BEFORE,
+        SERPENTS_BITE_HIGHLIGHT_WINDOW_AFTER
+    ),
+    [Instance.DIFFICULTY_MYTHIC_RAID] = BuildTimeWindows(
+        MYTHIC_SERPENTS_BITE_ANCHORS,
+        SERPENTS_BITE_HIGHLIGHT_WINDOW_BEFORE,
+        SERPENTS_BITE_HIGHLIGHT_WINDOW_AFTER
+    ),
 }
 
 -- Mythic tactical-pad click windows, from ENCOUNTER_START.
@@ -360,9 +385,6 @@ local Timeline = {
     CAUSTIC_WAVES_EARLY_HOLD = 9,
     TAIL_LOCATOR_MYTHIC_DURATION = TAIL_LOCATOR_MYTHIC_DURATION,
     TAIL_LOCATOR_HEROIC_DURATION = TAIL_LOCATOR_HEROIC_DURATION,
-    -- Pull-elapsed seconds when Serpent's Bite raid-frame highlight becomes visible (6:40 Mythic, 6:30 Heroic).
-    SERPENTS_BITE_HIGHLIGHT_MYTHIC_SHOW_AT = 400,
-    SERPENTS_BITE_HIGHLIGHT_HEROIC_SHOW_AT = 390,
 }
 
 ---Pull-elapsed seconds until tail locator stops tracking for `difficultyID`.
@@ -398,17 +420,11 @@ function Timeline.GetVolatilePurgeCalloutWindows(difficultyID)
     return volatilePurgeCalloutWindows[difficultyID] or {}
 end
 
----Pull-elapsed seconds when Serpent's Bite raid-frame highlight becomes visible (Mythic 6:40, Heroic 6:30).
+---P3 Serpent's Bite raid-frame highlight visibility windows (Heroic and Mythic). Empty on other difficulties.
 ---@param difficultyID number|nil
----@return number|nil
-function Timeline.GetSerpentsBiteHighlightShowAt(difficultyID)
-    if difficultyID == Instance.DIFFICULTY_MYTHIC_RAID then
-        return Timeline.SERPENTS_BITE_HIGHLIGHT_MYTHIC_SHOW_AT
-    end
-    if difficultyID == Instance.DIFFICULTY_HEROIC_RAID then
-        return Timeline.SERPENTS_BITE_HIGHLIGHT_HEROIC_SHOW_AT
-    end
-    return nil
+---@return UlatekVolatilePurgeWindow[]
+function Timeline.GetSerpentsBiteHighlightWindows(difficultyID)
+    return serpentsBiteHighlightWindows[difficultyID] or {}
 end
 
 ---Mythic pad click windows. Empty on other difficulties.

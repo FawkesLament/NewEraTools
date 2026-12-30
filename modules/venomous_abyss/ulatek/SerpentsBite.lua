@@ -26,7 +26,8 @@ local TARGET_MARK_SOUND_AUDIO_ID = "circle_on_you"
 Ulatek.SERPENTS_BITE_TARGET_MARK_SPELL_ID = TARGET_MARK_SPELL_ID
 
 local listening = false
-local highlightWindowActive = false
+---@type integer|nil
+local activeHighlightWindow = nil
 ---@type RaidFrameHighlightRoomRule|nil
 local highlightRule = nil
 ---@type integer|nil
@@ -91,7 +92,7 @@ local function EnsureHighlightRule()
             return Ulatek:IsSerpentsBiteHighlightEnabled()
         end,
         isVisible = function()
-            return highlightWindowActive
+            return activeHighlightWindow ~= nil
         end,
         getColor = function()
             return Ulatek:GetSerpentsBiteHighlightColor()
@@ -176,21 +177,31 @@ function Internals.SyncSerpentsBite()
     Internals.SyncSerpentsBiteHighlight()
 end
 
----Schedules Serpent's Bite raid-frame highlight visibility for this pull (6:40 Mythic, 6:30 Heroic).
+---Schedules P3 Serpent's Bite raid-frame highlight visibility windows for this pull.
 ---@param pull EncounterPull
 function Internals.StartSerpentsBiteHighlight(pull)
-    local showAt = Timeline.GetSerpentsBiteHighlightShowAt(pull.difficultyID)
-    if not showAt then
+    local windows = Timeline.GetSerpentsBiteHighlightWindows(pull.difficultyID)
+    if #windows == 0 then
         return
     end
-    highlightWindowActive = false
+    activeHighlightWindow = nil
     SyncHighlightVisibility()
-    pull:At(showAt, function()
-        highlightWindowActive = true
-        SyncHighlightVisibility()
-    end)
+    for index = 1, #windows do
+        local window = windows[index]
+        local windowIndex = index
+        pull:At(window.openAt, function()
+            activeHighlightWindow = windowIndex
+            SyncHighlightVisibility()
+        end)
+        pull:At(window.closeAt, function()
+            if activeHighlightWindow == windowIndex then
+                activeHighlightWindow = nil
+                SyncHighlightVisibility()
+            end
+        end)
+    end
     pull.scope:Add(function()
-        highlightWindowActive = false
+        activeHighlightWindow = nil
         SyncHighlightVisibility()
     end)
 end
