@@ -236,16 +236,21 @@ describe("TacticalNote Syntax", function()
         it("colors placeholder mapping lines and resolves placeholder tags on time lines", function()
             local raw = table.concat({
                 "@orb1 = Alice",
+                "@mages = Alice Carol",
+                "@partial = Alice Ghost",
                 "@soak = Alice Bob",
                 "@empty =",
                 "@offline = Ghost",
                 "@tank = Alice",
-                "{time:0:30} @ORB1 @soak @empty @offline !@orb1 @tank 集合",
+                "{time:0:30} @ORB1 @mages @partial @soak @empty @offline !@orb1 @tank 集合",
             }, "\n")
 
             local rendered = Syntax.RenderText(raw, nil, function(name)
                 if name == "Alice" then
                     return "#3FC7EB"
+                end
+                if name == "Carol" then
+                    return "3fc7eb"
                 end
                 if name == "Bob" then
                     return "#C79C6E"
@@ -256,25 +261,31 @@ describe("TacticalNote Syntax", function()
             local lines = Syntax.SplitLines(rendered)
             -- Single-player in-raid placeholder adopts that player's class color.
             assert.equals("|cff3fc7eb@orb1|r |cff6e7681=|r |cff3fc7ebAlice|r", lines[1])
-            -- Multi-player placeholder with at least one roster member uses @-tag fallback color (#C9BD8C).
-            assert.equals("|cffc9bd8c@soak|r |cff6e7681=|r |cff3fc7ebAlice|r |cffc79c6eBob|r", lines[2])
-            -- Empty and out-of-raid placeholders (and unrecognized RHS names) share the warning color (#F1A444).
-            assert.equals("|cffff5c8a@empty|r |cff6e7681=|r", lines[3])
-            assert.equals("|cffff5c8a@offline|r |cff6e7681=|r |cffff5c8aGhost|r", lines[4])
+            -- Multi-player placeholder where all players share the same class adopts that class color.
+            assert.equals("|cff3fc7eb@mages|r |cff6e7681=|r |cff3fc7ebAlice|r |cff3fc7ebCarol|r", lines[2])
+            -- Multi-player placeholder with unresolved member falls back to @-tag color (#C9BD8C).
+            assert.equals("|cffc9bd8c@partial|r |cff6e7681=|r |cff3fc7ebAlice|r |cffff5c8aGhost|r", lines[3])
+            -- Multi-player placeholder with mixed classes uses @-tag fallback color (#C9BD8C).
+            assert.equals("|cffc9bd8c@soak|r |cff6e7681=|r |cff3fc7ebAlice|r |cffc79c6eBob|r", lines[4])
+            -- Empty and out-of-raid placeholders (and unrecognized RHS names) share the warning color.
+            assert.equals("|cffff5c8a@empty|r |cff6e7681=|r", lines[5])
+            assert.equals("|cffff5c8a@offline|r |cff6e7681=|r |cffff5c8aGhost|r", lines[6])
             -- Built-in tag redefinition is ignored and stays plain text.
-            assert.equals("@tank = Alice", lines[5])
+            assert.equals("@tank = Alice", lines[7])
 
             -- Time line resolves placeholders case-insensitively and preserves exclusion & built-in colors.
-            assert.is_true(lines[6]:find("|cff3fc7eb@ORB1|r", 1, true) ~= nil)
-            assert.is_true(lines[6]:find("|cffc9bd8c@soak|r", 1, true) ~= nil)
-            assert.is_true(lines[6]:find("|cffff5c8a@empty|r", 1, true) ~= nil)
-            assert.is_true(lines[6]:find("|cffff5c8a@offline|r", 1, true) ~= nil)
-            assert.is_true(lines[6]:find("|cffcc6666!@orb1|r", 1, true) ~= nil)
-            assert.is_true(lines[6]:find("|cff6c9bc9@tank|r", 1, true) ~= nil)
+            assert.is_true(lines[8]:find("|cff3fc7eb@ORB1|r", 1, true) ~= nil)
+            assert.is_true(lines[8]:find("|cff3fc7eb@mages|r", 1, true) ~= nil)
+            assert.is_true(lines[8]:find("|cffc9bd8c@partial|r", 1, true) ~= nil)
+            assert.is_true(lines[8]:find("|cffc9bd8c@soak|r", 1, true) ~= nil)
+            assert.is_true(lines[8]:find("|cffff5c8a@empty|r", 1, true) ~= nil)
+            assert.is_true(lines[8]:find("|cffff5c8a@offline|r", 1, true) ~= nil)
+            assert.is_true(lines[8]:find("|cffcc6666!@orb1|r", 1, true) ~= nil)
+            assert.is_true(lines[8]:find("|cff6c9bc9@tank|r", 1, true) ~= nil)
             assert.equals(raw, Syntax.Decode(rendered))
-            local rawLine2 = "@soak = Alice Bob"
-            for rawPos = 0, #rawLine2 do
-                assert.equals(rawPos, Syntax.DisplayToSource(lines[2], Syntax.SourceToDisplay(lines[2], rawPos)))
+            local rawLine4 = "@soak = Alice Bob"
+            for rawPos = 0, #rawLine4 do
+                assert.equals(rawPos, Syntax.DisplayToSource(lines[4], Syntax.SourceToDisplay(lines[4], rawPos)))
             end
         end)
     end)

@@ -339,19 +339,27 @@ local function ResolvePlaceholderColor(players, resolvePlayerColor)
     if not resolvePlayerColor then
         return COLORS.PLAYER
     end
-    if #players == 1 then
-        local resolved = NormalizeHexColor(resolvePlayerColor(players[1]))
+    local sharedColor = nil
+    local allResolved = true
+    for _, playerName in ipairs(players) do
+        local resolved = NormalizeHexColor(resolvePlayerColor(playerName))
         if resolved then
-            return resolved
+            if sharedColor == nil then
+                sharedColor = resolved
+            elseif sharedColor ~= resolved then
+                return COLORS.PLAYER
+            end
+        else
+            allResolved = false
         end
+    end
+    if not sharedColor then
         return COLORS.WARNING
     end
-    for _, playerName in ipairs(players) do
-        if NormalizeHexColor(resolvePlayerColor(playerName)) then
-            return COLORS.PLAYER
-        end
+    if allResolved then
+        return sharedColor
     end
-    return COLORS.WARNING
+    return COLORS.PLAYER
 end
 
 ---@param rawLine string
