@@ -22,7 +22,7 @@ describe("TacticalNote Runner", function()
         Runner.Enable()
     end)
 
-    it("fires both active Raid and Personal notes with priority 10 and no voiceCountdown", function()
+    it("fires both active Raid and Personal notes with NORMAL priority when voiceCountdown is unset", function()
         local encID = ns.EncounterCatalog.ID.COILED_ALTAR
         TacticalNote:CreateNote(encID, {
             kind = TacticalNote.KIND_RAID,
@@ -48,7 +48,7 @@ describe("TacticalNote Runner", function()
         local active = CalloutManager.GetActive()
         assert.equals(1, #active)
         assert.equals("团轴抬血", active[1].text)
-        assert.equals(10, active[1].priority)
+        assert.equals(CalloutManager.PRIORITY.NORMAL, active[1].priority)
         assert.is_true(active[1].appendTimer)
         assert.is_nil(active[1].voiceCountdown)
         assert.equals(10, active[1].expiresAt)
@@ -118,6 +118,7 @@ describe("TacticalNote Runner", function()
         Timer.Advance(5)
         local active = CalloutManager.GetActive()
         assert.equals(1, #active)
+        assert.equals(CalloutManager.PRIORITY.CRITICAL, active[1].priority)
         assert.equals("开怪默认五秒", active[1].text)
         assert.equals(5, active[1].voiceCountdown)
 

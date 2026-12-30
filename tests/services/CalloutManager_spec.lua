@@ -173,14 +173,66 @@ describe("CalloutManager", function()
         assert.is_true(CalloutManager.GetAppendTimer())
     end)
 
-    it("defaults priority to 0 and keeps visual order by expiresAt", function()
+    it("defaults priority to NORMAL and keeps visual order by expiresAt across buckets", function()
+        assert.is_true(CalloutManager.PRIORITY.LOW < CalloutManager.PRIORITY.NORMAL)
+        assert.is_true(CalloutManager.PRIORITY.NORMAL < CalloutManager.PRIORITY.HIGH)
+        assert.is_true(CalloutManager.PRIORITY.HIGH < CalloutManager.PRIORITY.CRITICAL)
+
         Show({ source = "alpha", key = "low", text = "SoonLow", duration = 2 })
-        Show({ source = "beta", key = "high", text = "LaterHigh", duration = 8, priority = 10 })
+        Show({
+            source = "beta",
+            key = "high",
+            text = "LaterHigh",
+            duration = 8,
+            priority = CalloutManager.PRIORITY.HIGH,
+        })
         local active = CalloutManager.GetActive()
         assert.equals("SoonLow", active[1].text)
-        assert.equals(0, active[1].priority)
+        assert.equals(CalloutManager.PRIORITY.NORMAL, active[1].priority)
         assert.equals("LaterHigh", active[2].text)
-        assert.equals(10, active[2].priority)
+        assert.equals(CalloutManager.PRIORITY.HIGH, active[2].priority)
+    end)
+
+    it("defaults nil priority to CRITICAL when voiceCountdown is set and respects explicit overrides", function()
+        Show({ key = "cd", text = "Countdown", duration = 6, voiceCountdown = 3 })
+        assert.equals(CalloutManager.PRIORITY.CRITICAL, CalloutManager.GetCurrent().priority)
+
+        Show({
+            key = "cd",
+            text = "CountdownLow",
+            duration = 6,
+            voiceCountdown = 3,
+            priority = CalloutManager.PRIORITY.LOW,
+        })
+        assert.equals(CalloutManager.PRIORITY.LOW, CalloutManager.GetCurrent().priority)
+    end)
+
+    it("breaks exact and near-simultaneous expiry ties by priority", function()
+        Show({
+            source = "alpha",
+            key = "normal",
+            text = "Normal",
+            duration = 5.0,
+            priority = CalloutManager.PRIORITY.NORMAL,
+        })
+        Show({
+            source = "beta",
+            key = "critical",
+            text = "Critical",
+            duration = 5.2,
+            priority = CalloutManager.PRIORITY.CRITICAL,
+        })
+        Show({
+            source = "gamma",
+            key = "low",
+            text = "Low",
+            duration = 5.0,
+            priority = CalloutManager.PRIORITY.LOW,
+        })
+        local active = CalloutManager.GetActive()
+        assert.equals("Critical", active[1].text)
+        assert.equals("Normal", active[2].text)
+        assert.equals("Low", active[3].text)
     end)
 
     it("stores valid voiceCountdown values (3, 4, 5), clears on upsert, and rejects invalid values", function()

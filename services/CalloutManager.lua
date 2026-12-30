@@ -2,9 +2,18 @@ local _, ns = ...
 local Timer = ns.Api.Timer
 
 local DEFAULT_DURATION = 10
+local PRIORITY_TIE_WINDOW = 0.5
 
 local CalloutManager = {}
 ns.CalloutManager = CalloutManager
+
+---@enum CalloutPriority
+CalloutManager.PRIORITY = {
+    LOW = -10,
+    NORMAL = 0,
+    HIGH = 10,
+    CRITICAL = 20,
+}
 
 ---@class CalloutManagerShowOptions
 ---@field source string  Caller id; ClearSource only affects this source.
@@ -15,7 +24,7 @@ ns.CalloutManager = CalloutManager
 ---@field appendTimer boolean|nil  When true, the HUD appends a countdown.
 ---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body.
 ---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
----@field priority number|nil  Optional TTS arbitration priority (higher wins; defaults to 0).
+---@field priority CalloutPriority|number|nil  HUD/TTS priority (defaults to CRITICAL with voiceCountdown, else NORMAL).
 ---@field voiceCountdown 3|4|5|nil  Optional voice countdown length in seconds (3, 4, or 5).
 
 ---@class CalloutManagerMessage
@@ -43,7 +52,7 @@ ns.CalloutManager = CalloutManager
 ---@field appendTimer boolean|nil  When true, the HUD appends a countdown.
 ---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body.
 ---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
----@field priority number|nil  Optional TTS arbitration priority (higher wins; defaults to 0).
+---@field priority CalloutPriority|number|nil  HUD/TTS priority (defaults to CRITICAL with voiceCountdown, else NORMAL).
 ---@field voiceCountdown 3|4|5|nil  Optional voice countdown length in seconds (3, 4, or 5).
 
 ---@class CalloutChannel
@@ -98,12 +107,26 @@ local function PublicCopy(entry)
     }
 end
 
+---@param expiresAt number
+---@return integer
+local function ExpiryBucket(expiresAt)
+    return math.floor(expiresAt / PRIORITY_TIE_WINDOW + 0.5)
+end
+
 local function SortEntries()
     table.sort(entries, function(a, b)
+        local bucketA = ExpiryBucket(a.expiresAt)
+        local bucketB = ExpiryBucket(b.expiresAt)
+        if bucketA ~= bucketB then
+            return bucketA < bucketB
+        end
+        if a.priority ~= b.priority then
+            return a.priority > b.priority
+        end
         if a.expiresAt ~= b.expiresAt then
             return a.expiresAt < b.expiresAt
         end
-        -- Same expiry: the later Show wins so a stacked replacement can take the primary slot.
+        -- Same expiry and priority: the later Show wins so a stacked replacement can take the primary slot.
         return a.order > b.order
     end)
 end
@@ -216,7 +239,10 @@ function CalloutManager.Show(options)
     end
 
     local _, existing = FindByKey(key)
-    local priority = options.priority or 0
+    local priority = options.priority
+    if priority == nil then
+        priority = options.voiceCountdown ~= nil and CalloutManager.PRIORITY.CRITICAL or CalloutManager.PRIORITY.NORMAL
+    end
     nextExpireToken = nextExpireToken + 1
     local expireToken = nextExpireToken
     if existing then

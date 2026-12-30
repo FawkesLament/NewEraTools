@@ -781,6 +781,58 @@ describe("CalloutMessage", function()
         assert.equals("First", labels[3].text)
     end)
 
+    it("breaks near-tie expiries by priority while keeping distant expiries ordered by time", function()
+        local frame = NewCallout()
+        frame:SetMessage("Normal", { key = "a", duration = 5.0, appendTimer = true, priority = 0 })
+        frame:SetMessage("Critical", { key = "b", duration = 5.2, appendTimer = true, priority = 20 })
+        frame:SetMessage("SoonLow", { key = "c", duration = 2.0, appendTimer = true, priority = -10 })
+        assert.equals("SoonLow", labels[1].text)
+        assert.equals("Critical", labels[3].text)
+        assert.equals("Normal", labels[5].text)
+    end)
+
+    it("evicts lowest-priority entries on overflow beyond 3 rows and orders retained rows by expiry", function()
+        local frame = NewCallout()
+        frame:SetMessage("LowSoon", { key = "low", duration = 2, appendTimer = true, priority = -10 })
+        frame:SetMessage("Norm1", { key = "n1", duration = 3, appendTimer = true, priority = 0 })
+        frame:SetMessage("Norm2", { key = "n2", duration = 4, appendTimer = true, priority = 0 })
+        frame:SetMessage("CritLater", { key = "crit", duration = 8, appendTimer = true, priority = 20 })
+
+        -- LowSoon is evicted so CritLater is never hidden; visible 3 remain ordered by expiry.
+        assert.equals("Norm1", labels[1].text)
+        assert.equals("Norm2", labels[3].text)
+        assert.equals("CritLater", labels[5].text)
+
+        -- When Norm1 expires while LowSoon is still active, LowSoon would promote if unexpired.
+        frame:Clear("n1")
+        assert.equals("LowSoon", labels[1].text)
+        assert.equals("Norm2", labels[3].text)
+        assert.equals("CritLater", labels[5].text)
+    end)
+
+    it("treats unset priority with voiceCountdown as CRITICAL on HUD ties and overflow", function()
+        local frame = NewCallout()
+        frame:SetMessage("Normal", { key = "a", duration = 5.0, appendTimer = true })
+        frame:SetMessage("VoiceCD", { key = "b", duration = 5.0, appendTimer = true, voiceCountdown = 3 })
+        assert.equals("VoiceCD", labels[1].text)
+        assert.equals("Normal", labels[3].text)
+    end)
+
+    it("Bind forwards entry priority from getEntries", function()
+        local entries = {
+            { key = "low", text = "Low", expiresAt = 10.0, appendTimer = true, priority = -10 },
+            { key = "crit", text = "Crit", expiresAt = 10.2, appendTimer = true, priority = 20 },
+        }
+        local binding = ns.CalloutMessage.Bind(BindConfig({
+            getEntries = function()
+                return entries
+            end,
+        }))
+        binding.Update()
+        assert.equals("Crit", labels[1].text)
+        assert.equals("Low", labels[3].text)
+    end)
+
     it("upserts a keyed callout without dropping others", function()
         local frame = NewCallout()
         frame:SetMessage("A", { key = "a", duration = 5, appendTimer = true })

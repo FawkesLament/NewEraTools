@@ -10,6 +10,9 @@ local DEFAULT_WIDTH = Internal.DEFAULT_WIDTH
 local DEFAULT_HEIGHT = Internal.DEFAULT_HEIGHT
 local MESSAGE_ONLY = Internal.MESSAGE_ONLY
 local MAX_VISIBLE_SLOTS = Internal.MAX_VISIBLE_SLOTS
+local PRIORITY_TIE_WINDOW = Internal.PRIORITY_TIE_WINDOW
+local DEFAULT_PRIORITY = Internal.DEFAULT_PRIORITY
+local VOICE_COUNTDOWN_DEFAULT_PRIORITY = Internal.VOICE_COUNTDOWN_DEFAULT_PRIORITY
 local SLOT_SPACING = Internal.SLOT_SPACING
 local DEFAULT_ENTRY_KEY = Internal.DEFAULT_ENTRY_KEY
 local PREVIEW_ENTRY_KEY = Internal.PREVIEW_ENTRY_KEY
@@ -33,6 +36,7 @@ local instances = Internal.instances
 ---@field expiresAt number|nil  Absolute Timer.GetTime() when the message hides. Preferred over duration.
 ---@field duration number|nil  Seconds from now; used when expiresAt is omitted.
 ---@field appendTimer boolean|nil  When true, shows a separate countdown and progress bar.
+---@field priority number|nil  HUD priority (defaults to 20 with voiceCountdown, else 0).
 ---@field voiceCountdown 3|4|5|nil  Optional voice countdown length in seconds (3, 4, or 5); skips if locale audio is missing.
 
 ---@class CalloutMessage: Frame
@@ -51,6 +55,7 @@ local instances = Internal.instances
 ---@field text any
 ---@field expiresAt number
 ---@field appendTimer boolean|nil
+---@field priority number|nil
 ---@field voiceCountdown 3|4|5|nil
 
 ---@class CalloutMessageBindOptions
@@ -69,6 +74,7 @@ local instances = Internal.instances
 ---@field previewTick (fun(): (any, number)|nil)|nil  When set, Edit Mode samples this instead of a looping static preview.
 ---@field hasPreviewTick (fun(): boolean)|nil
 ---@field getAppendTimer fun(): boolean|nil
+---@field getPriority (fun(): number|nil)|nil
 ---@field getVoiceCountdown (fun(): 3|4|5|nil)|nil
 ---@field auraSlots CalloutMessageAuraSlot[]|nil
 ---@field getAuraSlots (fun(): CalloutMessageAuraSlot[])|nil
@@ -120,10 +126,13 @@ function CalloutMessage.Create(options)
     ---@field expiresAt number
     ---@field totalDuration number
     ---@field appendTimer boolean
+    ---@field priority number
     ---@field order number
 
     ---@type CalloutMessageEntry[]
     local activeEntries = {}
+    ---@type CalloutMessageEntry[]
+    local visibleEntries = {}
     local nextOrder = 0
 
     -- When set, countdown loops instead of hiding (layout-edit preview).
@@ -182,6 +191,47 @@ function CalloutMessage.Create(options)
         end
     end
 
+    ---@param expiresAt number
+    ---@return integer
+    local function ExpiryBucket(expiresAt)
+        return math.floor(expiresAt / PRIORITY_TIE_WINDOW + 0.5)
+    end
+
+    ---@param a CalloutMessageEntry
+    ---@param b CalloutMessageEntry
+    ---@return boolean
+    local function CompareDisplayOrder(a, b)
+        local bucketA = ExpiryBucket(a.expiresAt)
+        local bucketB = ExpiryBucket(b.expiresAt)
+        if bucketA ~= bucketB then
+            return bucketA < bucketB
+        end
+        local priorityA = a.priority or DEFAULT_PRIORITY
+        local priorityB = b.priority or DEFAULT_PRIORITY
+        if priorityA ~= priorityB then
+            return priorityA > priorityB
+        end
+        if a.expiresAt ~= b.expiresAt then
+            return a.expiresAt < b.expiresAt
+        end
+        return (a.order or 0) > (b.order or 0)
+    end
+
+    ---@param a CalloutMessageEntry
+    ---@param b CalloutMessageEntry
+    ---@return boolean
+    local function CompareRetentionOrder(a, b)
+        local priorityA = a.priority or DEFAULT_PRIORITY
+        local priorityB = b.priority or DEFAULT_PRIORITY
+        if priorityA ~= priorityB then
+            return priorityA > priorityB
+        end
+        if a.expiresAt ~= b.expiresAt then
+            return a.expiresAt < b.expiresAt
+        end
+        return (a.order or 0) > (b.order or 0)
+    end
+
     ---@param now number
     local function SyncEntries(now)
         if previewSampler or previewDuration then
@@ -201,13 +251,6 @@ function CalloutMessage.Create(options)
             activeEntries[i] = nil
         end
 
-        table.sort(activeEntries, function(a, b)
-            if a.expiresAt ~= b.expiresAt then
-                return a.expiresAt < b.expiresAt
-            end
-            return (a.order or 0) > (b.order or 0)
-        end)
-
         if #activeEntries == 0 then
             for i = 1, MAX_VISIBLE_SLOTS do
                 rows[i]:Hide()
@@ -217,8 +260,23 @@ function CalloutMessage.Create(options)
             return
         end
 
+        local renderList = activeEntries
+        if #activeEntries > MAX_VISIBLE_SLOTS then
+            table.sort(activeEntries, CompareRetentionOrder)
+            for i = 1, MAX_VISIBLE_SLOTS do
+                visibleEntries[i] = activeEntries[i]
+            end
+            for i = MAX_VISIBLE_SLOTS + 1, #visibleEntries do
+                visibleEntries[i] = nil
+            end
+            table.sort(visibleEntries, CompareDisplayOrder)
+            renderList = visibleEntries
+        else
+            table.sort(activeEntries, CompareDisplayOrder)
+        end
+
         for i = 1, MAX_VISIBLE_SLOTS do
-            local entry = activeEntries[i]
+            local entry = renderList[i]
             if entry then
                 rows[i]:Render(entry, now)
                 rows[i].frame:Show()
@@ -372,6 +430,13 @@ function CalloutMessage.Create(options)
         if options.voiceCountdown ~= nil then
             assert(IsValidVoiceCountdown(options.voiceCountdown), "CalloutMessage voiceCountdown must be 3, 4, or 5")
         end
+        if options.priority ~= nil then
+            assert(type(options.priority) == "number", "CalloutMessage priority must be a number")
+        end
+        local priority = options.priority
+        if priority == nil then
+            priority = options.voiceCountdown ~= nil and VOICE_COUNTDOWN_DEFAULT_PRIORITY or DEFAULT_PRIORITY
+        end
         local now = Timer.GetTime()
         local expiresAt = options.expiresAt
         if expiresAt == nil then
@@ -401,6 +466,7 @@ function CalloutMessage.Create(options)
                 found.message = message
                 found.expiresAt = expiresAt
                 found.appendTimer = options.appendTimer == true
+                found.priority = priority
                 if remaining > found.totalDuration then
                     found.totalDuration = remaining
                 end
@@ -412,6 +478,7 @@ function CalloutMessage.Create(options)
                     expiresAt = expiresAt,
                     totalDuration = remaining,
                     appendTimer = options.appendTimer == true,
+                    priority = priority,
                     order = nextOrder,
                 }
             end
@@ -429,6 +496,7 @@ function CalloutMessage.Create(options)
                 expiresAt = expiresAt,
                 totalDuration = remaining,
                 appendTimer = options.appendTimer == true,
+                priority = priority,
                 order = nextOrder,
             }
             voiceCountdown:Schedule(DEFAULT_ENTRY_KEY, expiresAt, options.voiceCountdown, now)
@@ -650,6 +718,7 @@ function CalloutMessage.Bind(config)
                     key = entry.key,
                     expiresAt = entry.expiresAt,
                     appendTimer = entry.appendTimer == true,
+                    priority = entry.priority,
                     voiceCountdown = entry.voiceCountdown,
                 })
             end
@@ -672,10 +741,12 @@ function CalloutMessage.Bind(config)
         if config.getAppendTimer then
             appendTimer = config.getAppendTimer()
         end
+        local priorityOption = config.getPriority and config.getPriority() or nil
         local voiceCountdownOption = config.getVoiceCountdown and config.getVoiceCountdown() or nil
         window:SetMessage(text, {
             expiresAt = expiresAt,
             appendTimer = appendTimer,
+            priority = priorityOption,
             voiceCountdown = voiceCountdownOption,
         })
     end

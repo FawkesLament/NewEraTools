@@ -17,11 +17,8 @@ local Runner = {}
 Internals.Runner = Runner
 
 local CALLOUT_SOURCE = "TacticalNote"
--- Higher than default (0) so raid-assigned tactical notes take TTS priority over generic boss alerts.
-local CALLOUT_PRIORITY = 10
 
 Runner.CALLOUT_SOURCE = CALLOUT_SOURCE
-Runner.CALLOUT_PRIORITY = CALLOUT_PRIORITY
 
 local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 
@@ -166,7 +163,6 @@ local function ShowAlert(key, tag, text, expiresAt, voiceCountdown)
         text = text,
         expiresAt = expiresAt,
         appendTimer = true,
-        priority = CALLOUT_PRIORITY,
         voiceCountdown = voiceCountdown,
     })
 end
