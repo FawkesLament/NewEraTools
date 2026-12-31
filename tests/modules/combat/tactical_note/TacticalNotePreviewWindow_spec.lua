@@ -104,6 +104,7 @@ local function MakeTexture()
     local tex = {
         width = 0,
         height = 0,
+        shown = true,
         color = nil,
         animGroups = {},
     }
@@ -119,6 +120,18 @@ local function MakeTexture()
     end
     function tex:SetVertexColor(r, g, b, a)
         self.color = { r = r, g = g, b = b, a = a }
+    end
+    function tex:Show()
+        self.shown = true
+    end
+    function tex:Hide()
+        self.shown = false
+    end
+    function tex:SetShown(v)
+        self.shown = v == true
+    end
+    function tex:IsShown()
+        return self.shown
     end
     function tex:CreateAnimationGroup()
         local g = MakeAnimGroup()
@@ -342,7 +355,7 @@ describe("TacticalNote PreviewWindow", function()
         assert.equals("TacticalNote:preview", registeredDef.id)
         assert.is_true(registeredDef.global)
         assert.equals(300, frame:GetWidth())
-        assert.equals(3 * 26 + 2 * 2, frame:GetHeight())
+        assert.equals(3 * 23, frame:GetHeight())
 
         for _, f in ipairs(allFrames) do
             assert.is_false(f.mouseEnabled == true)
@@ -354,10 +367,10 @@ describe("TacticalNote PreviewWindow", function()
         local pw = CreateWindow({ maxLines = 2 })
         pw:Ensure()
 
-        -- Find row 1's timeText FontString (the FontString created inside timeSlot, width = 46).
+        -- Find row 1's timeText FontString (the FontString created inside timeSlot, width = 38).
         local timeSlots = {}
         for _, f in ipairs(allFrames) do
-            if f.width == 46 and #f.fontStrings == 1 then
+            if f.width == 38 and #f.fontStrings == 1 then
                 timeSlots[#timeSlots + 1] = f.fontStrings[1]
             end
         end
@@ -382,11 +395,11 @@ describe("TacticalNote PreviewWindow", function()
         assert.is_true(pw:IsShown())
         assert.equals("1:05", timeText1:GetText())
 
-        -- At t = 5s (remaining = 60s) -> 1:00; at t = 6s (remaining = 59s) -> 59s.
+        -- At t = 5s (remaining = 60s) -> 1:00; at t = 6s (remaining = 59s) -> 59.
         Timer.Advance(5)
         assert.equals("1:00", timeText1:GetText())
         Timer.Advance(1)
-        assert.equals("59s", timeText1:GetText())
+        assert.equals("59", timeText1:GetText())
 
         -- Advance to t = 55.25s (remaining = 9.75s < 10s) -> switches to 1 decimal place (floored: 9.7).
         Timer.Advance(49.25)
@@ -449,7 +462,7 @@ describe("TacticalNote PreviewWindow", function()
 
         -- SetMaxLines resizes window while editing without throwing.
         pw:SetMaxLines(4)
-        assert.equals(4 * 26 + 3 * 2, pw:GetFrame():GetHeight())
+        assert.equals(4 * 23, pw:GetFrame():GetHeight())
 
         registeredDef.onEditEnd()
         assert.is_false(pw:IsEditing())

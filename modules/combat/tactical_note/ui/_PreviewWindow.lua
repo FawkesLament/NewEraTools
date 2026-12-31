@@ -57,23 +57,22 @@ Internals.PreviewWindow = PreviewWindow
 
 local CFG = {
     WINDOW_WIDTH = 300,
-    ROW_HEIGHT = 26,
-    ROW_GAP = 2,
-    STRIPE_WIDTH = 3,
-    TIME_WIDTH = 46,
-    TIME_PAD_LEFT = 6,
+    ROW_HEIGHT = 23,
+    ROW_GAP = 0,
+    STRIPE_WIDTH = 2,
+    STRIPE_INSET_Y = 2,
+    TIME_WIDTH = 38,
+    TIME_PAD_LEFT = 4,
     TEXT_PAD_LEFT = 8,
     TEXT_PAD_RIGHT = 8,
     PROGRESS_HEIGHT = 2,
-    TIME_FONT_SIZE = 13,
+    TIME_FONT_SIZE = 12,
     TEXT_FONT_SIZE = 12,
     DECIMAL_THRESHOLD = 10,
     FAST_TICK_INTERVAL = 0.1,
     SLOW_TICK_INTERVAL = 0.25,
-    TEST_BADGE_HEIGHT = 14,
-    TEST_BADGE_PAD_X = 5,
-    TEST_BADGE_GAP_Y = 3,
-    PERSONAL_PREFIX = "• ",
+    TEST_BADGE_FONT_SIZE = 10,
+    TEST_BADGE_GAP_Y = 2,
     EXPIRED_LABEL = "NOW",
     TEST_BADGE_LABEL = "TEST",
 }
@@ -85,35 +84,34 @@ end
 local TIER_RAID_MINE = {
     stripe = Rgb(0xE5, 0xB8, 0x5B, 1),
     bg = Rgb(0x14, 0x16, 0x1A, 0.82),
-    text = Rgb(0xF4, 0xF6, 0xF8, 1),
-    timeNormal = Rgb(0xE8, 0xEC, 0xF2, 1),
-    timeImminent = Rgb(0xF6, 0xC8, 0x5F, 1),
+    imminentGlow = { r = 0.90, g = 0.72, b = 0.36, a = 0.10 },
+    textNormal = { r = 0.82, g = 0.85, b = 0.89, a = 1 },
+    textImminent = { r = 1, g = 1, b = 1, a = 1 },
+    primaryTimer = true,
     bar = Rgb(0xE5, 0xB8, 0x5B, 0.82),
-    prefix = "",
 }
 
 local TIER_PERSONAL = {
     stripe = Rgb(0x89, 0xB4, 0xD8, 1),
     bg = Rgb(0x12, 0x15, 0x1A, 0.76),
-    text = Rgb(0xE2, 0xEA, 0xF2, 1),
-    timeNormal = Rgb(0xC8, 0xD8, 0xE6, 1),
-    timeImminent = Rgb(0xF6, 0xC8, 0x5F, 1),
+    imminentGlow = { r = 0.54, g = 0.71, b = 0.85, a = 0.10 },
+    textNormal = { r = 0.82, g = 0.85, b = 0.89, a = 1 },
+    textImminent = { r = 1, g = 1, b = 1, a = 1 },
+    primaryTimer = true,
     bar = Rgb(0x89, 0xB4, 0xD8, 0.82),
-    prefix = CFG.PERSONAL_PREFIX,
 }
 
 local TIER_RAID_OTHER = {
     stripe = Rgb(0xFF, 0xFF, 0xFF, 0.12),
     bg = Rgb(0x0B, 0x0D, 0x10, 0.45),
-    text = Rgb(0x7E, 0x86, 0x91, 1),
-    timeNormal = Rgb(0x6B, 0x73, 0x7E, 1),
-    timeImminent = Rgb(0xAE, 0xB6, 0xC2, 1),
+    imminentGlow = nil,
+    textNormal = Rgb(0x7E, 0x86, 0x91, 1),
+    textImminent = Rgb(0x7E, 0x86, 0x91, 1),
+    primaryTimer = false,
     bar = Rgb(0xAE, 0xB6, 0xC2, 0.45),
-    prefix = "",
 }
 
-local TEST_BADGE_BG = Rgb(0x14, 0x16, 0x1A, 0.75)
-local TEST_BADGE_TEXT = Rgb(0xAE, 0xB6, 0xC2, 0.90)
+local TEST_BADGE_TEXT = { r = 1, g = 1, b = 1, a = 0.45 }
 
 local DEFAULT_EDIT_ROWS = {
     {
@@ -200,6 +198,32 @@ local function PaintTexture(tex, color)
     tex:SetVertexColor(color.r, color.g, color.b, color.a)
 end
 
+---Matches CalloutMessage's < 10s / < 3s urgency colors, with cool silver-gray at >= 10s to separate from body text.
+---@param remaining number
+---@param isPrimary boolean
+---@return number r
+---@return number g
+---@return number b
+local function GetCountdownStageColor(remaining, isPrimary)
+    if isPrimary then
+        if remaining < 3 then
+            return 1.0, 0.28, 0.28
+        elseif remaining < 10 then
+            return 1.0, 0.65, 0.15
+        else
+            return 0.62, 0.68, 0.75
+        end
+    else
+        if remaining < 3 then
+            return 0.85, 0.38, 0.38
+        elseif remaining < 10 then
+            return 0.82, 0.58, 0.28
+        else
+            return 0.46, 0.51, 0.57
+        end
+    end
+end
+
 ---@param label FontString|nil
 ---@param color { r: number, g: number, b: number, a: number|nil }
 local function PaintText(label, color)
@@ -208,7 +232,7 @@ local function PaintText(label, color)
     end
 end
 
----Formats countdown: "NOW" at <= 0, floored tenths below 10s, "%ds" for 10s..59s, and "m:ss" at >= 60s.
+---Formats countdown: "NOW" at <= 0, floored tenths below 10s, "%d" for 10s..59s, and "m:ss" at >= 60s.
 ---@param remaining number
 ---@return number displayKey
 ---@return string formatted
@@ -226,7 +250,7 @@ local function FormatCountdown(remaining)
         local seconds = whole % 60
         return whole, string.format("%d:%02d", minutes, seconds)
     end
-    return whole, string.format("%ds", whole)
+    return whole, string.format("%d", whole)
 end
 
 ---@param count integer
@@ -262,21 +286,26 @@ local function CreateRowSlot(parent, index)
     bg:SetTexture(Assets.Textures.WHITE)
     bg:SetAllPoints(frame)
 
+    local imminentGlow = frame:CreateTexture(nil, "BACKGROUND", nil, 1)
+    imminentGlow:SetTexture(Assets.Textures.WHITE)
+    imminentGlow:SetAllPoints(frame)
+    imminentGlow:Hide()
+
     local stripe = frame:CreateTexture(nil, "ARTWORK")
     stripe:SetTexture(Assets.Textures.WHITE)
     stripe:SetWidth(CFG.STRIPE_WIDTH)
-    stripe:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
-    stripe:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    stripe:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, -CFG.STRIPE_INSET_Y)
+    stripe:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, CFG.STRIPE_INSET_Y)
 
     local timeSlot = CreateFrame("Frame", nil, frame)
     timeSlot:EnableMouse(false)
     timeSlot:SetWidth(CFG.TIME_WIDTH)
-    timeSlot:SetPoint("TOPLEFT", stripe, "TOPRIGHT", CFG.TIME_PAD_LEFT, 0)
-    timeSlot:SetPoint("BOTTOMLEFT", stripe, "BOTTOMRIGHT", CFG.TIME_PAD_LEFT, 0)
+    timeSlot:SetPoint("TOPLEFT", frame, "TOPLEFT", CFG.STRIPE_WIDTH + CFG.TIME_PAD_LEFT, 0)
+    timeSlot:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", CFG.STRIPE_WIDTH + CFG.TIME_PAD_LEFT, 0)
 
-    local timeFontPath = (Assets.FontFiles and Assets.FontFiles.EXPRESSWAY) or STANDARD_TEXT_FONT
+    local timeFontPath = DAMAGE_TEXT_FONT or STANDARD_TEXT_FONT
     local timeText = timeSlot:CreateFontString(nil, "OVERLAY")
-    timeText:SetFont(timeFontPath, CFG.TIME_FONT_SIZE, "OUTLINE")
+    timeText:SetFont(timeFontPath, CFG.TIME_FONT_SIZE, "")
     timeText:SetPoint("RIGHT", timeSlot, "RIGHT", 0, 0)
     timeText:SetJustifyH("RIGHT")
     timeText:SetJustifyV("MIDDLE")
@@ -285,7 +314,7 @@ local function CreateRowSlot(parent, index)
         timeText:SetShadowOffset(1, -1)
     end
     if timeText.SetShadowColor then
-        timeText:SetShadowColor(0, 0, 0, 0.85)
+        timeText:SetShadowColor(0, 0, 0, 0.8)
     end
 
     local textLabel = Widgets.CreateLabel(frame, Fonts.BODY, "")
@@ -303,7 +332,7 @@ local function CreateRowSlot(parent, index)
         textLabel:SetShadowOffset(1, -1)
     end
     if textLabel.SetShadowColor then
-        textLabel:SetShadowColor(0, 0, 0, 0.85)
+        textLabel:SetShadowColor(0, 0, 0, 0.8)
     end
     textLabel:SetPoint("TOPLEFT", timeSlot, "TOPRIGHT", CFG.TEXT_PAD_LEFT, 0)
     textLabel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -CFG.TEXT_PAD_RIGHT, 0)
@@ -333,6 +362,7 @@ local function CreateRowSlot(parent, index)
     return {
         frame = frame,
         bg = bg,
+        imminentGlow = imminentGlow,
         stripe = stripe,
         timeSlot = timeSlot,
         timeText = timeText,
@@ -352,6 +382,7 @@ local function CreateRowSlot(parent, index)
         boundGraceSeconds = nil,
         currentPhase = nil,
         shownTimeKey = nil,
+        lastRemaining = nil,
         tier = TIER_RAID_MINE,
     }
 end
@@ -367,10 +398,13 @@ end
 ---@param row table
 ---@param remaining number
 local function UpdateRowCountdownText(row, remaining)
+    row.lastRemaining = remaining
     local displayKey, formatted = FormatCountdown(remaining)
     if displayKey ~= row.shownTimeKey then
         row.shownTimeKey = displayKey
         row.timeText:SetText(formatted)
+        local r, g, b = GetCountdownStageColor(remaining, row.tier.primaryTimer)
+        row.timeText:SetTextColor(r, g, b, 1)
     end
 end
 
@@ -381,10 +415,12 @@ local function ResetRowTiming(row)
     row.barAnimGroup:SetScript("OnFinished", nil)
     row.barAnimGroup:Stop()
     row.barClip:Hide()
+    row.imminentGlow:Hide()
     row.fadeAnimGroup:SetScript("OnFinished", nil)
     row.fadeAnimGroup:Stop()
     row.frame:SetAlpha(1)
     row.shownTimeKey = nil
+    row.lastRemaining = nil
     row.boundMode = nil
     row.boundKey = nil
     row.boundExpiresAt = nil
@@ -402,6 +438,23 @@ local function ClearRow(row)
 end
 
 ---@param row table
+local function ApplyRowPhaseVisuals(row)
+    local tier = row.tier
+    local isHighlighted = row.currentPhase == "imminent" or row.currentPhase == "expired"
+    if row.lastRemaining ~= nil then
+        local r, g, b = GetCountdownStageColor(row.lastRemaining, tier.primaryTimer)
+        row.timeText:SetTextColor(r, g, b, 1)
+    end
+    PaintText(row.textLabel, isHighlighted and tier.textImminent or tier.textNormal)
+    if row.currentPhase == "imminent" and tier.imminentGlow then
+        PaintTexture(row.imminentGlow, tier.imminentGlow)
+        row.imminentGlow:Show()
+    else
+        row.imminentGlow:Hide()
+    end
+end
+
+---@param row table
 ---@param data TacticalNotePreviewRow
 local function ApplyRowAppearance(row, data)
     local tier = ResolveTier(data.source, data.isMine == true)
@@ -409,13 +462,8 @@ local function ApplyRowAppearance(row, data)
     PaintTexture(row.bg, tier.bg)
     PaintTexture(row.stripe, tier.stripe)
     PaintTexture(row.barFill, tier.bar)
-    PaintText(row.textLabel, tier.text)
-    local displayText = tier.prefix ~= "" and (tier.prefix .. (data.text or "")) or (data.text or "")
-    row.textLabel:SetText(displayText)
-
-    local timeColor = (row.currentPhase == "imminent" or row.currentPhase == "expired") and tier.timeImminent
-        or tier.timeNormal
-    PaintText(row.timeText, timeColor)
+    row.textLabel:SetText(data.text or "")
+    ApplyRowPhaseVisuals(row)
 end
 
 ---@param row table
@@ -438,7 +486,7 @@ local function EnterExpired(row, expiresAt, graceSeconds, now, onPhaseChanged)
 
     row.currentPhase = "expired"
     UpdateRowCountdownText(row, 0)
-    PaintText(row.timeText, row.tier.timeImminent)
+    ApplyRowPhaseVisuals(row)
 
     row.fadeAnimGroup:SetScript("OnFinished", nil)
     row.fadeAnimGroup:Stop()
@@ -474,7 +522,7 @@ local function EnterImminent(row, expiresAt, leadSeconds, graceSeconds, now, onP
 
     row.currentPhase = "imminent"
     UpdateRowCountdownText(row, remaining)
-    PaintText(row.timeText, row.tier.timeImminent)
+    ApplyRowPhaseVisuals(row)
 
     local ratio = leadSeconds > 0 and math.min(math.max(remaining / leadSeconds, 0), 1) or 0
     if ratio > 0 then
@@ -535,7 +583,7 @@ local function EnterUpcoming(row, expiresAt, leadSeconds, graceSeconds, now, onP
     row.currentPhase = "upcoming"
     row.barClip:Hide()
     UpdateRowCountdownText(row, remaining)
-    PaintText(row.timeText, row.tier.timeNormal)
+    ApplyRowPhaseVisuals(row)
 
     local gen = row.generation
     if leadSeconds > 0 then
@@ -837,21 +885,24 @@ function PreviewWindow.Create(opts)
     local function CreateTestBadge(parent)
         local badge = CreateFrame("Frame", nil, parent)
         badge:EnableMouse(false)
-        badge:SetHeight(CFG.TEST_BADGE_HEIGHT)
+        badge:SetHeight(CFG.TEST_BADGE_FONT_SIZE + 2)
         badge:SetPoint("BOTTOMRIGHT", parent, "TOPRIGHT", 0, CFG.TEST_BADGE_GAP_Y)
 
-        local bg = badge:CreateTexture(nil, "BACKGROUND")
-        bg:SetTexture(Assets.Textures.WHITE)
-        bg:SetAllPoints(badge)
-        PaintTexture(bg, TEST_BADGE_BG)
-
+        local badgeFontPath = (Assets.FontFiles and Assets.FontFiles.EXPRESSWAY) or STANDARD_TEXT_FONT
         local label = Widgets.CreateLabel(badge, Fonts.TINY_MUTED, CFG.TEST_BADGE_LABEL)
-        label:SetPoint("CENTER", badge, "CENTER", 0, 0)
+        label:SetFont(badgeFontPath, CFG.TEST_BADGE_FONT_SIZE, "")
+        label:SetPoint("BOTTOMRIGHT", badge, "BOTTOMRIGHT", 0, 0)
+        label:SetJustifyH("RIGHT")
         label:SetWordWrap(false)
+        if label.SetShadowOffset then
+            label:SetShadowOffset(1, -1)
+        end
+        if label.SetShadowColor then
+            label:SetShadowColor(0, 0, 0, 0.8)
+        end
         PaintText(label, TEST_BADGE_TEXT)
 
-        local width = math.ceil((label:GetStringWidth() or 28) + CFG.TEST_BADGE_PAD_X * 2)
-        badge:SetWidth(math.max(32, width))
+        badge:SetWidth(math.max(24, math.ceil(label:GetStringWidth() or 24)))
         badge:Hide()
         return badge
     end
