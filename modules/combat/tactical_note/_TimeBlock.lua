@@ -3,6 +3,7 @@ local _, ns = ...
 local EncounterPhases = ns.EncounterPhases
 local TacticalNote = ns.Modules.Get("TacticalNote")
 local Internals = ns.Modules.Internals("TacticalNote")
+local Comments = Internals.Comments
 
 local TimeBlock = {}
 Internals.TimeBlock = TimeBlock
@@ -50,12 +51,6 @@ local CHINESE_COMMA = "\239\188\140"
 ---@field openTag string
 ---@field closePos integer|nil  1-based byte offset of `}` in rawLine, or nil when unclosed.
 ---@field params TacticalNoteTimeParam[]
-
----@param rawLine string
----@return boolean
-local function IsCommentLine(rawLine)
-    return rawLine:match("^%s*%-%-") ~= nil or rawLine:match("^%s*#") ~= nil
-end
 
 ---Parses a time token (`mm:ss`, `mm:ss.d`, `ss`, or `ss.d`).
 ---Returns `(seconds, nil)` when valid, `(nil, "INVALID_TIME")` when malformed `mm:ss` (e.g. `ss >= 60`),
@@ -200,14 +195,15 @@ end
 ---@param encounterID integer|nil
 ---@return TacticalNoteTimeBlock|nil
 function TimeBlock.ParseLine(rawLine, encounterID)
-    if type(rawLine) ~= "string" or rawLine == "" or IsCommentLine(rawLine) then
+    if type(rawLine) ~= "string" or rawLine == "" then
         return nil
     end
-    local leadingSpace, openStart, openTag, innerStart = rawLine:match("^(%s*)()({[Tt][Ii][Mm][Ee]:)()")
+    local code = Comments.StripLine(rawLine)
+    local leadingSpace, openStart, openTag, innerStart = code:match("^(%s*)()({[Tt][Ii][Mm][Ee]:)()")
     if not openTag then
         return nil
     end
-    local closePos = rawLine:find("}", innerStart, true)
+    local closePos = code:find("}", innerStart, true)
     if not closePos then
         return {
             unclosed = true,
@@ -219,7 +215,7 @@ function TimeBlock.ParseLine(rawLine, encounterID)
         }
     end
 
-    local inner = rawLine:sub(innerStart, closePos - 1)
+    local inner = code:sub(innerStart, closePos - 1)
     local slices = SplitRawParams(inner, innerStart)
     local params = {}
     local seenPhase = false

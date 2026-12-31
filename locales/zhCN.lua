@@ -768,10 +768,10 @@ L.TACTICAL_NOTE_HELP_EX_ALIAS_DESC =
 L.TACTICAL_NOTE_HELP_EX_ALIAS_CODE = [[
 @分摊组 = 蓝蓝的浅风 薄荷味的糖
 {time:1:20} @分摊组 @猫小小 接球]]
-L.TACTICAL_NOTE_HELP_EX_COMMENT_DESC = "写标题或备注（行首写 -- 或 #，战斗中不会触发）："
+L.TACTICAL_NOTE_HELP_EX_COMMENT_DESC = "写标题或备注（用 -- 引导，可单独成行或写在行尾，战斗中不会触发）："
 L.TACTICAL_NOTE_HELP_EX_COMMENT_CODE = [[
 -- P1 开怪阶段
-{time:0:30} @all 集合]]
+{time:0:30} @all 集合 -- 剧毒喷射]]
 L.TACTICAL_NOTE_DELETE_CONFIRM_TITLE = "删除战术板"
 L.TACTICAL_NOTE_DELETE_CONFIRM_HINT = "确定要删除非空战术板「%s」吗？此操作无法撤销。"
 L.TACTICAL_NOTE_DELETE_CONFIRM_ACTION = "确认删除"

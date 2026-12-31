@@ -31,26 +31,31 @@ describe("TacticalNote Parser", function()
     end)
 
     describe("line compilation and audience matching", function()
-        it("skips comments, non-time lines, lines without @ tags, and time <= 0", function()
+        it("skips comments, strips end-of-line -- comments, and keeps # in body text", function()
             local raw = table.concat({
                 "-- comment",
-                "# another comment",
-                "@soak = Alice Bob",
+                "@soak = Alice Bob -- 分摊组",
                 "plain text line",
                 "{time:0:00} @all 开怪零秒跳过",
                 "{time:0:30} 无标签不弹大字",
-                "{time:0:45} @all 有效提醒",
+                "{time:0:40} @all -- 只有注释没有正文",
+                "{time:0:45} @all 有效提醒 -- 剧毒喷射",
+                "{time:0:55} @soak 分摊#1--无空格注释",
             }, "\n")
 
             local events = Parser.ParseNote(raw, {
                 playerContext = { fullName = "Alice-Realm", role = "DAMAGER", specializationId = 62 },
             })
-            assert.equals(1, #events)
+            assert.equals(2, #events)
             assert.equals(45, events[1].seconds)
             assert.is_nil(events[1].phaseId)
             assert.is_false(events[1].persistPhase)
             assert.equals(5, events[1].leadSeconds)
             assert.equals("有效提醒", events[1].text)
+            assert.equals("@all 有效提醒", events[1].fullText)
+
+            assert.equals(55, events[2].seconds)
+            assert.equals("分摊#1", events[2].text)
         end)
 
         it("parses phase, persistPhase (+), lead overrides, and voice countdown", function()

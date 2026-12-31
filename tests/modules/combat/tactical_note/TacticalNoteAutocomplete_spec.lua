@@ -42,11 +42,30 @@ describe("TacticalNote Autocomplete", function()
         it("ignores comments, plain lines, carets inside time blocks, embedded @, and mid-token carets", function()
             assert.is_nil(Autocomplete.ExtractContext("-- {time:0:30} @张", #"-- {time:0:30} @张"))
             assert.is_nil(Autocomplete.ExtractContext("# {time:0:30} @张", #"# {time:0:30} @张"))
+            assert.is_nil(Autocomplete.ExtractContext("{time:0:30} @all -- @张", #"{time:0:30} @all -- @张"))
+            assert.is_nil(Autocomplete.ExtractContext("@orbCarrier1 = Alice -- Al", #"@orbCarrier1 = Alice -- Al"))
             assert.is_nil(Autocomplete.ExtractContext("@张三", #"@张三"))
             assert.is_nil(Autocomplete.ExtractContext("{time:0:30 @张", #"{time:0:30 @张"))
             assert.is_nil(Autocomplete.ExtractContext("{time:@张}", #"{time:@张"))
             assert.is_nil(Autocomplete.ExtractContext("{time:0:30} foo@bar", #"{time:0:30} foo@bar"))
             assert.is_nil(Autocomplete.ExtractContext("{time:0:30} @张三 集合", #"{time:0:30} @张"))
+
+            -- Still triggers before an end-of-line comment on the same line.
+            local beforeComment = "{time:0:30} @t -- 备注"
+            assert.same({
+                prefix = "@",
+                query = "t",
+                replaceStart = #"{time:0:30} ",
+                replaceEnd = #"{time:0:30} @t",
+            }, Autocomplete.ExtractContext(beforeComment, #"{time:0:30} @t"))
+
+            local mappingBeforeComment = "@orbCarrier1 = Al -- 备注"
+            assert.same({
+                prefix = "",
+                query = "Al",
+                replaceStart = #"@orbCarrier1 = ",
+                replaceEnd = #"@orbCarrier1 = Al",
+            }, Autocomplete.ExtractContext(mappingBeforeComment, #"@orbCarrier1 = Al"))
         end)
 
         it("detects mapping-line RHS triggers after = and ignores LHS, bare =, or built-in mappings", function()

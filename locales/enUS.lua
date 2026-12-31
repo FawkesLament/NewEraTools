@@ -782,10 +782,11 @@ L.TACTICAL_NOTE_HELP_EX_ALIAS_DESC =
 L.TACTICAL_NOTE_HELP_EX_ALIAS_CODE = [[
 @soak = Alice Bob
 {time:1:20} @soak @Charlie Soak orbs]]
-L.TACTICAL_NOTE_HELP_EX_COMMENT_DESC = "Add headings or notes (start a line with -- or #; ignored in combat):"
+L.TACTICAL_NOTE_HELP_EX_COMMENT_DESC =
+    "Add headings or notes (use -- for full-line or end-of-line comments; ignored in combat):"
 L.TACTICAL_NOTE_HELP_EX_COMMENT_CODE = [[
 -- P1 Pull
-{time:0:30} @all Stack]]
+{time:0:30} @all Stack -- Venom Spray]]
 L.TACTICAL_NOTE_DELETE_CONFIRM_TITLE = "Delete Tactical Note"
 L.TACTICAL_NOTE_DELETE_CONFIRM_HINT = "Delete non-empty tactical note \"%s\"? This cannot be undone."
 L.TACTICAL_NOTE_DELETE_CONFIRM_ACTION = "Delete Note"

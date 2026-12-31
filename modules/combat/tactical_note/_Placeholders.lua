@@ -1,6 +1,7 @@
 -- Tactical Note inline placeholder parser and resolver: note-scoped `@placeholder = PlayerA PlayerB` mappings.
 local _, ns = ...
 local Internals = ns.Modules.Internals("TacticalNote")
+local Comments = Internals.Comments
 
 local Placeholders = {}
 Internals.Placeholders = Placeholders
@@ -60,18 +61,15 @@ function Placeholders.ParseMappingLine(rawLine)
     if type(rawLine) ~= "string" or rawLine == "" then
         return nil
     end
-    if rawLine:match("^%s*%-%-") or rawLine:match("^%s*#") then
-        return nil
-    end
-
+    local code = Comments.StripLine(rawLine)
     local leadSpace, tagStart, name, preEqSpace, eqPos, rhsStart =
-        rawLine:match("^([ \t]*)()@([^ \t=\r]+)([ \t]*)()=()")
+        code:match("^([ \t]*)()@([^ \t=\r]+)([ \t]*)()=()")
     if not name or Placeholders.IsBuiltinTag(name) then
         return nil
     end
 
     local players = {}
-    local rhs = rawLine:sub(rhsStart)
+    local rhs = code:sub(rhsStart)
     for token in rhs:gmatch("[^ \t\r]+") do
         players[#players + 1] = token
     end

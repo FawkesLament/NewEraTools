@@ -5,6 +5,7 @@ local Group = ns.Api.Group
 local Player = ns.Api.Player
 local Unit = ns.Api.Unit
 local Internals = ns.Modules.Internals("TacticalNote")
+local Comments = Internals.Comments
 local Placeholders = Internals.Placeholders
 local Syntax = Internals.Syntax
 
@@ -164,17 +165,18 @@ function Autocomplete.ExtractContext(rawText, rawCaret)
     local lineEnd = nextNewline and (nextNewline - 1) or #rawText
     local lineText = rawText:sub(lineStart, lineEnd)
 
-    if lineText:match("^%s*%-%-") or lineText:match("^%s*#") then
+    local code, _, commentStart = Comments.SplitLine(lineText)
+    local caretInLine = caret - (lineStart - 1)
+    if commentStart and caretInLine >= commentStart then
         return nil
     end
-    local caretInLine = caret - (lineStart - 1)
 
-    local mapping = Placeholders.ParseMappingLine(lineText)
+    local mapping = Placeholders.ParseMappingLine(code)
     if mapping then
         if caretInLine < mapping.rhsStart then
             return nil
         end
-        local afterEq = lineText:sub(mapping.rhsStart, caretInLine)
+        local afterEq = code:sub(mapping.rhsStart, caretInLine)
         if afterEq == "" then
             return nil
         end
@@ -195,11 +197,11 @@ function Autocomplete.ExtractContext(rawText, rawCaret)
         }
     end
 
-    local innerStart = lineText:match("^%s*{[Tt][Ii][Mm][Ee]:()")
+    local innerStart = code:match("^%s*{[Tt][Ii][Mm][Ee]:()")
     if not innerStart then
         return nil
     end
-    local closePos = lineText:find("}", innerStart, true)
+    local closePos = code:find("}", innerStart, true)
     if not closePos then
         return nil
     end
@@ -207,7 +209,7 @@ function Autocomplete.ExtractContext(rawText, rawCaret)
         return nil
     end
 
-    local afterTime = lineText:sub(closePos + 1, caretInLine)
+    local afterTime = code:sub(closePos + 1, caretInLine)
     local token = afterTime:match("([^ \t]+)$")
     if not token then
         return nil

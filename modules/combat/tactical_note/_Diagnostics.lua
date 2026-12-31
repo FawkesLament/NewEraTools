@@ -4,6 +4,7 @@ local L = ns.L
 local EncounterPhases = ns.EncounterPhases
 local TacticalNote = ns.Modules.Get("TacticalNote")
 local Internals = ns.Modules.Internals("TacticalNote")
+local Comments = Internals.Comments
 local Placeholders = Internals.Placeholders
 local TimeBlock = Internals.TimeBlock
 
@@ -47,12 +48,6 @@ local SEVERITY_RANK = {
 ---@type { name: string, fn: TacticalNoteDiagnosticRule }[]
 local registeredRules = {}
 
----@param rawLine string
----@return boolean
-local function IsCommentLine(rawLine)
-    return rawLine:match("^%s*%-%-") ~= nil or rawLine:match("^%s*#") ~= nil
-end
-
 ---@param rawText string
 ---@return string[] lines, integer[] lineStarts
 local function SplitLinesWithOffsets(rawText)
@@ -78,8 +73,9 @@ end
 ---@param out TacticalNoteDiagnostic[]
 local function RuleBuiltinRedefinition(ctx, out)
     for lineIndex, line in ipairs(ctx.lines) do
-        if line ~= "" and not IsCommentLine(line) then
-            local tagStart, name = line:match("^[ \t]*()@([^ \t=\r]+)[ \t]*=")
+        local code = Comments.StripLine(line)
+        if code ~= "" then
+            local tagStart, name = code:match("^[ \t]*()@([^ \t=\r]+)[ \t]*=")
             if name and Placeholders.IsBuiltinTag(name) then
                 local token = "@" .. name
                 local byteStart = ctx.lineStarts[lineIndex] + tagStart - 1
@@ -133,15 +129,16 @@ local function RulePlaceholderDefinitions(ctx, out)
                 local presentCount = 0
                 local missing = {}
                 local seenMissing = {}
+                local code = Comments.StripLine(info.line)
                 local pos = info.parsed.rhsStart
-                local len = #info.line
+                local len = #code
                 while pos <= len do
-                    local wsEnd = info.line:match("^[ \t\r]*()", pos) or pos
-                    local tokenEnd = info.line:match("^[^ \t\r]+()", wsEnd)
+                    local wsEnd = code:match("^[ \t\r]*()", pos) or pos
+                    local tokenEnd = code:match("^[^ \t\r]+()", wsEnd)
                     if not tokenEnd then
                         break
                     end
-                    local playerName = info.line:sub(wsEnd, tokenEnd - 1)
+                    local playerName = code:sub(wsEnd, tokenEnd - 1)
                     if ctx.isPlayerInRoster(playerName) then
                         presentCount = presentCount + 1
                     else
@@ -196,21 +193,22 @@ local function RuleAudienceTags(ctx, out)
 
     local seenUnknown = {}
     for lineIndex, line in ipairs(ctx.lines) do
-        if line ~= "" and not IsCommentLine(line) then
-            local innerStart = line:match("^%s*{[Tt][Ii][Mm][Ee]:()")
+        local code = Comments.StripLine(line)
+        if code ~= "" then
+            local innerStart = code:match("^%s*{[Tt][Ii][Mm][Ee]:()")
             if innerStart then
-                local closePos = line:find("}", innerStart, true)
+                local closePos = code:find("}", innerStart, true)
                 if closePos then
                     local lineStart = ctx.lineStarts[lineIndex]
                     local pos = closePos + 1
-                    local len = #line
+                    local len = #code
                     while pos <= len do
-                        local wsEnd = line:match("^[ \t]*()", pos) or pos
-                        local tokenEnd = line:match("^[^ \t\r]+()", wsEnd)
+                        local wsEnd = code:match("^[ \t]*()", pos) or pos
+                        local tokenEnd = code:match("^[^ \t\r]+()", wsEnd)
                         if not tokenEnd then
                             break
                         end
-                        local token = line:sub(wsEnd, tokenEnd - 1)
+                        local token = code:sub(wsEnd, tokenEnd - 1)
                         if token:sub(1, 1) == "@" and #token > 1 then
                             local tagName = token:sub(2)
                             if
@@ -263,12 +261,13 @@ local function RuleTimeBlocks(ctx, out)
         if parsed then
             local lineStart = ctx.lineStarts[lineIndex]
             if parsed.unclosed then
+                local code = Comments.StripLine(line)
                 out[#out + 1] = {
                     severity = "error",
                     code = "UNCLOSED_TIME",
                     line = lineIndex,
                     byteStart = lineStart + parsed.openStart - 1,
-                    byteEnd = lineStart + #line,
+                    byteEnd = lineStart + #code,
                     token = parsed.openTag,
                     message = string.format(L.TACTICAL_NOTE_DIAG_UNCLOSED_TIME, lineIndex),
                 }

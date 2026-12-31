@@ -4,6 +4,7 @@ local Group = ns.Api.Group
 local Player = ns.Api.Player
 local TacticalNote = ns.Modules.Get("TacticalNote")
 local Internals = ns.Modules.Internals("TacticalNote")
+local Comments = Internals.Comments
 local Placeholders = Internals.Placeholders
 local TimeBlock = Internals.TimeBlock
 
@@ -392,7 +393,8 @@ function Parser.ParseNote(rawText, opts)
         lineIndex = lineIndex + 1
         local nlPos = rawText:find("\n", start, true)
         local line = nlPos and rawText:sub(start, nlPos - 1) or rawText:sub(start)
-        local parsed = TimeBlock.ParseLine(line, encounterID)
+        local code = Comments.StripLine(line)
+        local parsed = TimeBlock.ParseLine(code, encounterID)
         if parsed and not parsed.unclosed then
             local timeParam = parsed.params[1]
             if timeParam and timeParam.valid and type(timeParam.seconds) == "number" and timeParam.seconds > 0 then
@@ -427,7 +429,7 @@ function Parser.ParseNote(rawText, opts)
                 end
 
                 if not skipLine then
-                    local body = line:sub(parsed.closePos + 1)
+                    local body = code:sub(parsed.closePos + 1)
                     local fullText = body:match("^[ \t\r]*(.-)[ \t\r]*$") or ""
                     local segments = ParseAudienceSegments(body)
                     local matchedTexts = {}

@@ -37,9 +37,36 @@ describe("TacticalNote Syntax", function()
     end)
 
     describe("lexical coloring rules", function()
-        it("colors -- and # comment lines with leading whitespace", function()
+        it("colors -- full-line and end-of-line comments across all line types and ignores #", function()
             assert.equals("|cff5c6370  -- P1 减伤安排|r", Syntax.ColorLine("  -- P1 减伤安排"))
-            assert.equals("|cff5c6370  # P2 阶段说明|r", Syntax.ColorLine("  # P2 阶段说明"))
+            -- `#` is no longer a comment prefix and stays plain text.
+            assert.equals("  # P2 阶段说明", Syntax.ColorLine("  # P2 阶段说明"))
+
+            -- End-of-line comment on a `{time:...}` line (ignoring `@` and escaping `|` inside comment).
+            local timeLine = "{time:4:12} @all 减伤 --剧毒喷射 @tank A|B"
+            local renderedTime = Syntax.ColorLine(timeLine)
+            assert.equals(
+                "|cff6e7681{time:|r|cffe0b4504:12|r|cff6e7681}|r |cff7d8590@all|r 减伤 |cff5c6370--剧毒喷射 @tank A||B|r",
+                renderedTime
+            )
+            assert.equals(timeLine, Syntax.Decode(renderedTime))
+
+            -- End-of-line comment on a placeholder mapping line.
+            local mappingLine = "@soak = Alice -- 分摊组"
+            local renderedMapping = Syntax.ColorLine(mappingLine, function(name)
+                return name == "Alice" and "#3FC7EB" or nil
+            end)
+            assert.equals(
+                "|cff3fc7eb@soak|r |cff6e7681=|r |cff3fc7ebAlice|r |cff5c6370-- 分摊组|r",
+                renderedMapping
+            )
+            assert.equals(mappingLine, Syntax.Decode(renderedMapping))
+
+            -- End-of-line comment on a plain text line and an unclosed time block line.
+            local plainLine = "普通备注 -- 行尾注释"
+            assert.equals("普通备注 |cff5c6370-- 行尾注释|r", Syntax.ColorLine(plainLine))
+            local unclosedLine = "{time:1:30 -- 未闭合注释"
+            assert.equals("{time:1:30 |cff5c6370-- 未闭合注释|r", Syntax.ColorLine(unclosedLine))
         end)
 
         it("colors time block punctuation, time values, phases (pN & iN), and lead params (EN & ZH commas)", function()
@@ -324,7 +351,7 @@ describe("TacticalNote Syntax", function()
             assert.equals("{time:1:30}!@tank !@小王 ！@ foo！@bar 躲技能！", normalized)
         end)
 
-        it("does not modify comments or plain lines", function()
+        it("does not modify comments or plain lines and preserves end-of-line comments when normalizing", function()
             local comment = "-- {TIME：1：00，P1} ！@tank"
             local normalized, changed = Syntax.NormalizeLine(comment)
             assert.is_false(changed)
@@ -334,6 +361,11 @@ describe("TacticalNote Syntax", function()
             local plainNormalized, plainChanged = Syntax.NormalizeLine(plain)
             assert.is_false(plainChanged)
             assert.equals(plain, plainNormalized)
+
+            local inlineComment = "{TIME：1：30，P1} ！@tank 减伤 -- ！@healer {TIME：2：00}"
+            local inlineNormalized, inlineChanged = Syntax.NormalizeLine(inlineComment)
+            assert.is_true(inlineChanged)
+            assert.equals("{time:1:30,p1} !@tank 减伤 -- ！@healer {TIME：2：00}", inlineNormalized)
         end)
 
         it("adjusts caret byte offset when normalizing a line before the caret", function()

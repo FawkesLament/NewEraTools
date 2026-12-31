@@ -2,6 +2,7 @@
 local _, ns = ...
 local EncounterPhases = ns.EncounterPhases
 local Internals = ns.Modules.Internals("TacticalNote")
+local Comments = Internals.Comments
 local Placeholders = Internals.Placeholders
 local TimeBlock = Internals.TimeBlock
 
@@ -323,12 +324,6 @@ local function NormalizeHexColor(hex)
     return nil
 end
 
----@param rawLine string
----@return boolean
-local function IsCommentLine(rawLine)
-    return rawLine:match("^%s*%-%-") ~= nil or rawLine:match("^%s*#") ~= nil
-end
-
 ---@param players string[]
 ---@param resolvePlayerColor TacticalNotePlayerColorResolver|nil
 ---@return string
@@ -487,17 +482,18 @@ function Syntax.ColorLine(rawLine, resolvePlayerColor, placeholderMap, encounter
     end
 
     local resolver = resolvePlayerColor or defaultPlayerColorResolver
+    local code, comment = Comments.SplitLine(rawLine)
     local colored
-    if IsCommentLine(rawLine) then
+    if comment ~= nil and code:match("^%s*$") then
         colored = Wrap(COLORS.COMMENT, rawLine)
     else
-        local mapping = Placeholders.ParseMappingLine(rawLine)
+        local mapping = Placeholders.ParseMappingLine(code)
         if mapping then
-            colored = ColorMappingLine(rawLine, mapping, resolver)
+            colored = ColorMappingLine(code, mapping, resolver)
         else
-            local parsedTime = TimeBlock.ParseLine(rawLine, encounterID)
+            local parsedTime = TimeBlock.ParseLine(code, encounterID)
             if not parsedTime or parsedTime.unclosed then
-                colored = Syntax.Encode(rawLine)
+                colored = Syntax.Encode(code)
             else
                 local parts = {
                     Syntax.Encode(parsedTime.leadingSpace),
@@ -507,19 +503,19 @@ function Syntax.ColorLine(rawLine, resolvePlayerColor, placeholderMap, encounter
                 }
                 local pos = parsedTime.closePos + 1
                 local plainStart = pos
-                local len = #rawLine
+                local len = #code
                 while pos <= len do
-                    local wsEnd = rawLine:match("^[ \t]*()", pos)
+                    local wsEnd = code:match("^[ \t]*()", pos)
                     local tokenStart = wsEnd or pos
-                    local tokenEnd = rawLine:match("^[^ \t]+()", tokenStart)
+                    local tokenEnd = code:match("^[^ \t]+()", tokenStart)
                     if not tokenEnd then
                         break
                     end
-                    local token = rawLine:sub(tokenStart, tokenEnd - 1)
+                    local token = code:sub(tokenStart, tokenEnd - 1)
                     local tagColor = MatchAudienceColor(token, resolver, placeholderMap)
                     if tagColor then
                         if tokenStart > plainStart then
-                            parts[#parts + 1] = Syntax.Encode(rawLine:sub(plainStart, tokenStart - 1))
+                            parts[#parts + 1] = Syntax.Encode(code:sub(plainStart, tokenStart - 1))
                         end
                         parts[#parts + 1] = Wrap(tagColor, token)
                         plainStart = tokenEnd
@@ -527,10 +523,13 @@ function Syntax.ColorLine(rawLine, resolvePlayerColor, placeholderMap, encounter
                     pos = tokenEnd
                 end
                 if plainStart <= len then
-                    parts[#parts + 1] = Syntax.Encode(rawLine:sub(plainStart))
+                    parts[#parts + 1] = Syntax.Encode(code:sub(plainStart))
                 end
                 colored = table.concat(parts)
             end
+        end
+        if comment ~= nil then
+            colored = colored .. Wrap(COLORS.COMMENT, comment)
         end
     end
 
@@ -623,10 +622,14 @@ end
 ---@param rawLine string
 ---@return string normalized, boolean changed
 function Syntax.NormalizeLine(rawLine)
-    if type(rawLine) ~= "string" or rawLine == "" or IsCommentLine(rawLine) then
+    if type(rawLine) ~= "string" or rawLine == "" then
         return rawLine or "", false
     end
-    local leadingSpace, openTag, inner, closePos = MatchLeadingTimeBlock(rawLine)
+    local code, comment = Comments.SplitLine(rawLine)
+    if code == "" or code:match("^%s*$") then
+        return rawLine, false
+    end
+    local leadingSpace, openTag, inner, closePos = MatchLeadingTimeBlock(code)
     if not openTag then
         return rawLine, false
     end
@@ -653,8 +656,8 @@ function Syntax.NormalizeLine(rawLine)
         pos = sepPos + sepLen
     end
 
-    local body = NormalizeBody(rawLine:sub(closePos + 1))
-    local normalized = leadingSpace .. "{time:" .. table.concat(parts) .. "}" .. body
+    local body = NormalizeBody(code:sub(closePos + 1))
+    local normalized = leadingSpace .. "{time:" .. table.concat(parts) .. "}" .. body .. (comment or "")
     return normalized, normalized ~= rawLine
 end
 

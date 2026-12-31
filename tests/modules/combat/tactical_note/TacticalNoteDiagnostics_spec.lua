@@ -80,6 +80,27 @@ describe("TacticalNote Diagnostics", function()
             assert.equals(3, report.items[3].line)
             assert.equals("@Alcie", report.items[3].token)
         end)
+
+        it("ignores tokens inside end-of-line -- comments while still diagnosing code before --", function()
+            local raw = table.concat({
+                "@soak = Alice -- Ghost",
+                "{time:0:30} @soak 减伤 -- @UnknownTag",
+                "@tank = Alice -- 备注",
+                "{time:0:45 -- }",
+            }, "\n")
+
+            local report = Diagnostics.Collect(raw, {
+                hasRoster = true,
+                isPlayerInRoster = IsInRoster,
+            })
+
+            assert.equals(2, report.errorCount)
+            assert.equals(0, report.warningCount)
+            assert.equals("BUILTIN_REDEFINITION", report.items[1].code)
+            assert.equals(3, report.items[1].line)
+            assert.equals("UNCLOSED_TIME", report.items[2].code)
+            assert.equals(4, report.items[2].line)
+        end)
     end)
 
     describe("time block and phase rules", function()
