@@ -3,6 +3,7 @@ local _, ns = ...
 local Assets = ns.Assets
 local FloatingWindow = ns.FloatingWindow
 local LayoutEditor = ns.LayoutEditor
+local SharedMedia = ns.SharedMedia
 local Theme = ns.Theme
 local Widgets = ns.Widgets
 local Timer = ns.Api.Timer
@@ -36,6 +37,7 @@ Internals.PreviewWindow = PreviewWindow
 ---@field layoutId string
 ---@field layoutLabel string
 ---@field maxLines integer
+---@field appearance TacticalNotePreviewAppearance|nil
 ---@field isEnabled fun(): boolean  Used by LayoutEditor to decide whether this element participates in layout editing.
 ---@field getPosition fun(): FloatingWindowPosition
 ---@field setPosition fun(position: FloatingWindowPosition)
@@ -50,19 +52,20 @@ Internals.PreviewWindow = PreviewWindow
 ---  No-op while IsEditing(); leaving edit mode delegates re-sync via onEditModeChanged(false).
 ---@field Clear fun(self: TacticalNotePreviewWindow)
 ---@field SetMaxLines fun(self: TacticalNotePreviewWindow, maxLines: integer)
+---@field SetAppearance fun(self: TacticalNotePreviewWindow, appearance: TacticalNotePreviewAppearance|nil)
 ---@field SetPosition fun(self: TacticalNotePreviewWindow, position: FloatingWindowPosition)
 ---@field IsEditing fun(self: TacticalNotePreviewWindow): boolean
 ---@field IsShown fun(self: TacticalNotePreviewWindow): boolean
 ---@field GetFrame fun(self: TacticalNotePreviewWindow): FloatingWindow|nil
 
 local CFG = {
-    WINDOW_WIDTH = 300,
+    WINDOW_WIDTH = 250,
     ROW_HEIGHT = 23,
     ROW_GAP = 0,
     STRIPE_WIDTH = 2,
     STRIPE_INSET_Y = 2,
-    TIME_WIDTH = 38,
-    TIME_PAD_LEFT = 4,
+    TIME_WIDTH = 30,
+    TIME_PAD_LEFT = 2,
     TEXT_PAD_LEFT = 8,
     TEXT_PAD_RIGHT = 8,
     PROGRESS_HEIGHT = 2,
@@ -84,6 +87,7 @@ end
 local TIER_RAID_MINE = {
     stripe = Rgb(0xE5, 0xB8, 0x5B, 1),
     bg = Rgb(0x14, 0x16, 0x1A, 0.82),
+    bgRatio = 1,
     imminentGlow = { r = 0.90, g = 0.72, b = 0.36, a = 0.10 },
     textNormal = { r = 0.82, g = 0.85, b = 0.89, a = 1 },
     textImminent = { r = 1, g = 1, b = 1, a = 1 },
@@ -94,6 +98,7 @@ local TIER_RAID_MINE = {
 local TIER_PERSONAL = {
     stripe = Rgb(0x89, 0xB4, 0xD8, 1),
     bg = Rgb(0x12, 0x15, 0x1A, 0.76),
+    bgRatio = 0.76 / 0.82,
     imminentGlow = { r = 0.54, g = 0.71, b = 0.85, a = 0.10 },
     textNormal = { r = 0.82, g = 0.85, b = 0.89, a = 1 },
     textImminent = { r = 1, g = 1, b = 1, a = 1 },
@@ -103,13 +108,16 @@ local TIER_PERSONAL = {
 
 local TIER_RAID_OTHER = {
     stripe = Rgb(0xFF, 0xFF, 0xFF, 0.12),
-    bg = Rgb(0x0B, 0x0D, 0x10, 0.45),
+    bg = Rgb(0x0B, 0x0D, 0x10, 0.66),
+    bgRatio = 0.66 / 0.82,
     imminentGlow = nil,
     textNormal = Rgb(0x7E, 0x86, 0x91, 1),
     textImminent = Rgb(0x7E, 0x86, 0x91, 1),
     primaryTimer = false,
     bar = Rgb(0xAE, 0xB6, 0xC2, 0.45),
 }
+
+local DEFAULT_BG_OPACITY = 0.82
 
 local TEST_BADGE_TEXT = { r = 1, g = 1, b = 1, a = 0.45 }
 
@@ -168,6 +176,15 @@ local DEFAULT_EDIT_ROWS = {
         leadSeconds = 5,
         graceSeconds = 1.5,
     },
+    {
+        key = "edit:7",
+        source = "raid",
+        isMine = false,
+        text = "@dps 转火小怪",
+        previewRemaining = 48,
+        leadSeconds = 5,
+        graceSeconds = 1.5,
+    },
 }
 
 ---@param value any
@@ -177,6 +194,80 @@ local function NormalizeMaxLines(value)
         return 1
     end
     return math.floor(value + 0.5)
+end
+
+---@param value any
+---@param fallback number
+---@return number
+local function PositiveNumberOr(value, fallback)
+    if type(value) ~= "number" or value ~= value or value <= 0 then
+        return fallback
+    end
+    return value
+end
+
+---@param raw TacticalNotePreviewAppearance|nil
+---@return TacticalNotePreviewAppearance
+local function NormalizeAppearance(raw)
+    raw = type(raw) == "table" and raw or {}
+    local bgOpacity = type(raw.bgOpacity) == "number" and raw.bgOpacity == raw.bgOpacity and raw.bgOpacity
+        or DEFAULT_BG_OPACITY
+    if bgOpacity < 0 then
+        bgOpacity = 0
+    elseif bgOpacity > 1 then
+        bgOpacity = 1
+    end
+    local font = type(raw.font) == "string" and raw.font ~= "" and raw.font
+        or (SharedMedia and SharedMedia.FONT_DEFAULT or "default")
+    return {
+        rowWidth = PositiveNumberOr(raw.rowWidth, CFG.WINDOW_WIDTH),
+        rowHeight = PositiveNumberOr(raw.rowHeight, CFG.ROW_HEIGHT),
+        fontSize = PositiveNumberOr(raw.fontSize, CFG.TEXT_FONT_SIZE),
+        font = font,
+        fontOutline = raw.fontOutline == true,
+        bgOpacity = bgOpacity,
+    }
+end
+
+---@param fontSize number
+---@return number
+local function ComputeTimeWidth(fontSize)
+    return math.max(CFG.TIME_WIDTH, math.floor(fontSize * 2.5 + 0.5))
+end
+
+---@param fontId string
+---@return string
+local function ResolveBodyFontPath(fontId)
+    return (SharedMedia and SharedMedia.ResolveFontPath(fontId)) or STANDARD_TEXT_FONT
+end
+
+---@param row table
+---@param appearance TacticalNotePreviewAppearance
+local function PaintRowBackground(row, appearance)
+    local bg = row.tier.bg
+    local alpha = math.min(1, math.max(0, appearance.bgOpacity * row.tier.bgRatio))
+    row.bg:SetVertexColor(bg.r, bg.g, bg.b, alpha)
+end
+
+---@param row table
+---@param parent Frame
+---@param index integer
+---@param appearance TacticalNotePreviewAppearance
+local function ApplyRowLayoutAndStyle(row, parent, index, appearance)
+    local rowHeight = appearance.rowHeight
+    local offsetY = -((index - 1) * (rowHeight + CFG.ROW_GAP))
+    row.frame:SetHeight(rowHeight)
+    row.frame:ClearAllPoints()
+    row.frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, offsetY)
+    row.frame:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, offsetY)
+
+    row.timeSlot:SetWidth(ComputeTimeWidth(appearance.fontSize))
+
+    local flags = appearance.fontOutline and "OUTLINE" or ""
+    local timeFontPath = DAMAGE_TEXT_FONT or STANDARD_TEXT_FONT
+    row.timeText:SetFont(timeFontPath, appearance.fontSize, flags)
+    row.textLabel:SetFont(ResolveBodyFontPath(appearance.font), appearance.fontSize, flags)
+    PaintRowBackground(row, appearance)
 end
 
 ---@param source TacticalNotePreviewSource
@@ -254,9 +345,10 @@ local function FormatCountdown(remaining)
 end
 
 ---@param count integer
+---@param rowHeight number
 ---@return number
-local function ComputeWindowHeight(count)
-    return count * CFG.ROW_HEIGHT + math.max(0, count - 1) * CFG.ROW_GAP
+local function ComputeWindowHeight(count, rowHeight)
+    return count * rowHeight + math.max(0, count - 1) * CFG.ROW_GAP
 end
 
 ---@param maxLines integer
@@ -272,14 +364,11 @@ end
 
 ---@param parent Frame
 ---@param index integer
+---@param appearance TacticalNotePreviewAppearance
 ---@return table
-local function CreateRowSlot(parent, index)
+local function CreateRowSlot(parent, index, appearance)
     local frame = CreateFrame("Frame", nil, parent)
     frame:EnableMouse(false)
-    frame:SetHeight(CFG.ROW_HEIGHT)
-    local offsetY = -((index - 1) * (CFG.ROW_HEIGHT + CFG.ROW_GAP))
-    frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, offsetY)
-    frame:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, offsetY)
     frame:Hide()
 
     local bg = frame:CreateTexture(nil, "BACKGROUND")
@@ -348,7 +437,7 @@ local function CreateRowSlot(parent, index)
     local barFill = barClip:CreateTexture(nil, "OVERLAY")
     barFill:SetTexture(Assets.Textures.WHITE)
     barFill:SetHeight(CFG.PROGRESS_HEIGHT)
-    barFill:SetWidth(CFG.WINDOW_WIDTH)
+    barFill:SetWidth(appearance.rowWidth)
     barFill:SetPoint("BOTTOMLEFT", barClip, "BOTTOMLEFT", 0, 0)
 
     local barAnimGroup = barFill:CreateAnimationGroup()
@@ -359,7 +448,7 @@ local function CreateRowSlot(parent, index)
     local fadeAnim = fadeAnimGroup:CreateAnimation("Alpha")
     fadeAnim:SetOrder(1)
 
-    return {
+    local row = {
         frame = frame,
         bg = bg,
         imminentGlow = imminentGlow,
@@ -385,6 +474,8 @@ local function CreateRowSlot(parent, index)
         lastRemaining = nil,
         tier = TIER_RAID_MINE,
     }
+    ApplyRowLayoutAndStyle(row, parent, index, appearance)
+    return row
 end
 
 ---@param row table
@@ -456,10 +547,11 @@ end
 
 ---@param row table
 ---@param data TacticalNotePreviewRow
-local function ApplyRowAppearance(row, data)
+---@param appearance TacticalNotePreviewAppearance
+local function ApplyRowAppearance(row, data, appearance)
     local tier = ResolveTier(data.source, data.isMine == true)
     row.tier = tier
-    PaintTexture(row.bg, tier.bg)
+    PaintRowBackground(row, appearance)
     PaintTexture(row.stripe, tier.stripe)
     PaintTexture(row.barFill, tier.bar)
     row.textLabel:SetText(data.text or "")
@@ -511,8 +603,9 @@ end
 ---@param leadSeconds number
 ---@param graceSeconds number
 ---@param now number
+---@param getAppearance fun(): TacticalNotePreviewAppearance
 ---@param onPhaseChanged fun()
-local function EnterImminent(row, expiresAt, leadSeconds, graceSeconds, now, onPhaseChanged)
+local function EnterImminent(row, expiresAt, leadSeconds, graceSeconds, now, getAppearance, onPhaseChanged)
     CancelRowTimer(row)
     local remaining = expiresAt - now
     if remaining <= 0 then
@@ -526,7 +619,7 @@ local function EnterImminent(row, expiresAt, leadSeconds, graceSeconds, now, onP
 
     local ratio = leadSeconds > 0 and math.min(math.max(remaining / leadSeconds, 0), 1) or 0
     if ratio > 0 then
-        local barWidth = CFG.WINDOW_WIDTH
+        local barWidth = getAppearance().rowWidth
         local startOffsetX = -(1 - ratio) * barWidth
         local travelX = -(ratio * barWidth)
 
@@ -567,8 +660,9 @@ end
 ---@param leadSeconds number
 ---@param graceSeconds number
 ---@param now number
+---@param getAppearance fun(): TacticalNotePreviewAppearance
 ---@param onPhaseChanged fun()
-local function EnterUpcoming(row, expiresAt, leadSeconds, graceSeconds, now, onPhaseChanged)
+local function EnterUpcoming(row, expiresAt, leadSeconds, graceSeconds, now, getAppearance, onPhaseChanged)
     CancelRowTimer(row)
     local remaining = expiresAt - now
     if remaining <= 0 then
@@ -576,7 +670,7 @@ local function EnterUpcoming(row, expiresAt, leadSeconds, graceSeconds, now, onP
         return
     end
     if leadSeconds > 0 and remaining <= leadSeconds then
-        EnterImminent(row, expiresAt, leadSeconds, graceSeconds, now, onPhaseChanged)
+        EnterImminent(row, expiresAt, leadSeconds, graceSeconds, now, getAppearance, onPhaseChanged)
         return
     end
 
@@ -593,7 +687,7 @@ local function EnterUpcoming(row, expiresAt, leadSeconds, graceSeconds, now, onP
                 return
             end
             row.phaseTimer = nil
-            EnterImminent(row, expiresAt, leadSeconds, graceSeconds, Timer.GetTime(), onPhaseChanged)
+            EnterImminent(row, expiresAt, leadSeconds, graceSeconds, Timer.GetTime(), getAppearance, onPhaseChanged)
         end)
     else
         row.phaseTimer = Timer.NewTimer(remaining, function()
@@ -610,8 +704,9 @@ end
 ---@param data TacticalNotePreviewRow
 ---@param mode TacticalNotePreviewMode
 ---@param now number
+---@param getAppearance fun(): TacticalNotePreviewAppearance
 ---@param onPhaseChanged fun()
-local function BindLiveRow(row, data, mode, now, onPhaseChanged)
+local function BindLiveRow(row, data, mode, now, getAppearance, onPhaseChanged)
     local expiresAt = data.expiresAt
     if type(expiresAt) ~= "number" then
         ClearRow(row)
@@ -633,7 +728,7 @@ local function BindLiveRow(row, data, mode, now, onPhaseChanged)
         and row.boundLeadSeconds == leadSeconds
         and row.boundGraceSeconds == graceSeconds
     then
-        ApplyRowAppearance(row, data)
+        ApplyRowAppearance(row, data, getAppearance())
         return
     end
 
@@ -644,22 +739,23 @@ local function BindLiveRow(row, data, mode, now, onPhaseChanged)
     row.boundLeadSeconds = leadSeconds
     row.boundGraceSeconds = graceSeconds
 
-    ApplyRowAppearance(row, data)
+    ApplyRowAppearance(row, data, getAppearance())
     row.frame:Show()
 
     local remaining = expiresAt - now
     if remaining <= 0 then
         EnterExpired(row, expiresAt, graceSeconds, now, onPhaseChanged)
     elseif leadSeconds > 0 and remaining <= leadSeconds then
-        EnterImminent(row, expiresAt, leadSeconds, graceSeconds, now, onPhaseChanged)
+        EnterImminent(row, expiresAt, leadSeconds, graceSeconds, now, getAppearance, onPhaseChanged)
     else
-        EnterUpcoming(row, expiresAt, leadSeconds, graceSeconds, now, onPhaseChanged)
+        EnterUpcoming(row, expiresAt, leadSeconds, graceSeconds, now, getAppearance, onPhaseChanged)
     end
 end
 
 ---@param row table
 ---@param data TacticalNotePreviewRow
-local function BindEditRow(row, data)
+---@param appearance TacticalNotePreviewAppearance
+local function BindEditRow(row, data, appearance)
     ResetRowTiming(row)
     row.boundMode = "edit"
     row.boundKey = data.key
@@ -675,13 +771,13 @@ local function BindEditRow(row, data)
         row.currentPhase = "upcoming"
     end
 
-    ApplyRowAppearance(row, data)
+    ApplyRowAppearance(row, data, appearance)
     UpdateRowCountdownText(row, remaining)
 
     if row.currentPhase == "imminent" then
         local ratio = math.min(math.max(remaining / leadSeconds, 0), 1)
         row.barFill:ClearAllPoints()
-        row.barFill:SetWidth(math.max(1, ratio * CFG.WINDOW_WIDTH))
+        row.barFill:SetWidth(math.max(1, ratio * appearance.rowWidth))
         row.barFill:SetPoint("BOTTOMLEFT", row.barClip, "BOTTOMLEFT", 0, 0)
         row.barClip:Show()
     else
@@ -708,6 +804,7 @@ function PreviewWindow.Create(opts)
     assert(type(opts) == "table", "PreviewWindow.Create requires options")
 
     local maxLines = NormalizeMaxLines(opts.maxLines)
+    local appearance = NormalizeAppearance(opts.appearance)
     ---@type FloatingWindow|nil
     local window = nil
     ---@type Frame|nil
@@ -716,9 +813,14 @@ function PreviewWindow.Create(opts)
     local rowPool = {}
     local layoutRegistered = false
     local scaleListening = false
+    local fontListening = false
     local editing = false
     local clockTicker = nil
     local clockTickerInterval = nil
+
+    local function GetAppearance()
+        return appearance
+    end
 
     local function StopClockTicker()
         if clockTicker then
@@ -812,7 +914,7 @@ function PreviewWindow.Create(opts)
             return
         end
         for index = #rowPool + 1, targetCount do
-            rowPool[index] = CreateRowSlot(window, index)
+            rowPool[index] = CreateRowSlot(window, index, appearance)
         end
     end
 
@@ -820,7 +922,17 @@ function PreviewWindow.Create(opts)
         if not window then
             return
         end
-        window:SetSize(CFG.WINDOW_WIDTH, ComputeWindowHeight(maxLines))
+        window:SetSize(appearance.rowWidth, ComputeWindowHeight(maxLines, appearance.rowHeight))
+    end
+
+    local function ApplyAppearanceToAllRows()
+        if not window then
+            return
+        end
+        ResizeWindow()
+        for index = 1, #rowPool do
+            ApplyRowLayoutAndStyle(rowPool[index], window, index, appearance)
+        end
     end
 
     local function ClearAllRows()
@@ -845,7 +957,7 @@ function PreviewWindow.Create(opts)
             or BuildFallbackEditRows(maxLines)
         local count = math.min(maxLines, #previewRows)
         for index = 1, count do
-            BindEditRow(rowPool[index], previewRows[index])
+            BindEditRow(rowPool[index], previewRows[index], appearance)
         end
         for index = count + 1, #rowPool do
             ClearRow(rowPool[index])
@@ -879,6 +991,19 @@ function PreviewWindow.Create(opts)
             end
             window:SetScale(scale)
             LayoutEditor.ApplyPosition(window, opts.getPosition())
+        end)
+    end
+
+    local function ListenForFonts()
+        if fontListening or not SharedMedia or not SharedMedia.OnFontsRegistered then
+            return
+        end
+        fontListening = true
+        SharedMedia.OnFontsRegistered(function()
+            if not window then
+                return
+            end
+            ApplyAppearanceToAllRows()
         end)
     end
 
@@ -969,6 +1094,7 @@ function PreviewWindow.Create(opts)
             EnsureRowPool(maxLines)
             ResizeWindow()
             ListenForScale()
+            ListenForFonts()
             RegisterLayout(frame)
         else
             ApplyScale(window)
@@ -997,7 +1123,7 @@ function PreviewWindow.Create(opts)
 
         for index = 1, count do
             local row = rowPool[index]
-            BindLiveRow(row, state.rows[index], mode, now, SyncClockTicker)
+            BindLiveRow(row, state.rows[index], mode, now, GetAppearance, SyncClockTicker)
             if row.frame:IsShown() then
                 anyVisible = true
             end
@@ -1050,6 +1176,41 @@ function PreviewWindow.Create(opts)
             RenderEditPreview()
         else
             SyncClockTicker()
+        end
+    end
+
+    instance.SetAppearance = function(_, nextAppearance)
+        local previousWidth = appearance.rowWidth
+        appearance = NormalizeAppearance(nextAppearance)
+        if not window then
+            return
+        end
+        ApplyAppearanceToAllRows()
+        if editing then
+            RenderEditPreview()
+        elseif appearance.rowWidth ~= previousWidth and window:IsShown() then
+            local now = Timer.GetTime()
+            for index = 1, maxLines do
+                local row = rowPool[index]
+                if
+                    row
+                    and row.frame:IsShown()
+                    and row.currentPhase == "imminent"
+                    and row.boundExpiresAt ~= nil
+                    and row.boundLeadSeconds ~= nil
+                    and row.boundGraceSeconds ~= nil
+                then
+                    EnterImminent(
+                        row,
+                        row.boundExpiresAt,
+                        row.boundLeadSeconds,
+                        row.boundGraceSeconds,
+                        now,
+                        GetAppearance,
+                        SyncClockTicker
+                    )
+                end
+            end
         end
     end
 

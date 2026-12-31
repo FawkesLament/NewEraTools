@@ -13,7 +13,11 @@ local function MakeFontString()
     function fs:GetObjectType()
         return self.objectType
     end
-    fs.SetFont = function() end
+    function fs:SetFont(path, size, flags)
+        self.fontPath = path
+        self.fontSize = size
+        self.fontFlags = flags
+    end
     fs.ClearAllPoints = function() end
     fs.SetPoint = function() end
     fs.SetJustifyH = function() end
@@ -354,7 +358,7 @@ describe("TacticalNote PreviewWindow", function()
         assert.is_true(registeredDef ~= nil)
         assert.equals("TacticalNote:preview", registeredDef.id)
         assert.is_true(registeredDef.global)
-        assert.equals(300, frame:GetWidth())
+        assert.equals(250, frame:GetWidth())
         assert.equals(3 * 23, frame:GetHeight())
 
         for _, f in ipairs(allFrames) do
@@ -367,10 +371,10 @@ describe("TacticalNote PreviewWindow", function()
         local pw = CreateWindow({ maxLines = 2 })
         pw:Ensure()
 
-        -- Find row 1's timeText FontString (the FontString created inside timeSlot, width = 38).
+        -- Find row 1's timeText FontString (the FontString created inside timeSlot, width = 30).
         local timeSlots = {}
         for _, f in ipairs(allFrames) do
-            if f.width == 38 and #f.fontStrings == 1 then
+            if f.width == 30 and #f.fontStrings == 1 then
                 timeSlots[#timeSlots + 1] = f.fontStrings[1]
             end
         end
@@ -512,5 +516,102 @@ describe("TacticalNote PreviewWindow", function()
         -- Clearing hides cleanly.
         pw:Clear()
         assert.is_false(pw:IsShown())
+    end)
+
+    it("applies appearance settings: size, body-only font, shared fontSize/outline, and bgOpacity", function()
+        local origResolve = ns.SharedMedia.ResolveFontPath
+        ns.SharedMedia.ResolveFontPath = function(fontId)
+            if fontId == "CustomBodyFont" then
+                return "Fonts\\CUSTOM_BODY.TTF"
+            end
+            return nil
+        end
+
+        local ok, err = pcall(function()
+            local pw = CreateWindow({ maxLines = 2 })
+            pw:Ensure()
+            pw:ApplyState({
+                mode = "live",
+                rows = {
+                    {
+                        key = "a:1",
+                        source = "raid",
+                        isMine = true,
+                        text = "团本主行",
+                        expiresAt = 20,
+                        leadSeconds = 5,
+                        graceSeconds = 1.5,
+                    },
+                    {
+                        key = "a:2",
+                        source = "raid",
+                        isMine = false,
+                        text = "非本人行",
+                        expiresAt = 25,
+                        leadSeconds = 5,
+                        graceSeconds = 1.5,
+                    },
+                },
+            })
+
+            pw:SetAppearance({
+                rowWidth = 400,
+                rowHeight = 30,
+                fontSize = 18,
+                font = "CustomBodyFont",
+                fontOutline = true,
+                bgOpacity = 0.5,
+            })
+
+            local win = pw:GetFrame()
+            assert.equals(400, win:GetWidth())
+            assert.equals(60, win:GetHeight())
+
+            local timeLabel, bodyLabel
+            for _, f in ipairs(allFrames) do
+                for _, fs in ipairs(f.fontStrings) do
+                    if fs:GetText() == "团本主行" then
+                        bodyLabel = fs
+                    elseif fs:GetText() == "20" then
+                        timeLabel = fs
+                    end
+                end
+            end
+            assert.is_true(bodyLabel ~= nil)
+            assert.is_true(timeLabel ~= nil)
+
+            -- Body text uses selected LSM font; countdown stays on DAMAGE_TEXT_FONT/STANDARD_TEXT_FONT.
+            assert.equals("Fonts\\CUSTOM_BODY.TTF", bodyLabel.fontPath)
+            assert.is_true(timeLabel.fontPath ~= "Fonts\\CUSTOM_BODY.TTF")
+
+            -- Font size and outline apply to both countdown and body text.
+            assert.equals(18, bodyLabel.fontSize)
+            assert.equals(18, timeLabel.fontSize)
+            assert.equals("OUTLINE", bodyLabel.fontFlags)
+            assert.equals("OUTLINE", timeLabel.fontFlags)
+
+            -- Background opacity scales proportionally across tiers (raid-mine = 0.5, raid-other = 0.5 * 0.66 / 0.82).
+            local row1Bg, row2Bg
+            for _, f in ipairs(allFrames) do
+                if f:GetHeight() == 30 and #f.textures >= 1 then
+                    for _, fs in ipairs(f.fontStrings) do
+                        if fs:GetText() == "团本主行" then
+                            row1Bg = f.textures[1]
+                        elseif fs:GetText() == "非本人行" then
+                            row2Bg = f.textures[1]
+                        end
+                    end
+                end
+            end
+            assert.is_true(row1Bg ~= nil)
+            assert.is_true(row2Bg ~= nil)
+            assert.is_true(math.abs(row1Bg.color.a - 0.5) < 0.001)
+            assert.is_true(math.abs(row2Bg.color.a - (0.5 * 0.66 / 0.82)) < 0.001)
+        end)
+
+        ns.SharedMedia.ResolveFontPath = origResolve
+        if not ok then
+            error(err, 0)
+        end
     end)
 end)

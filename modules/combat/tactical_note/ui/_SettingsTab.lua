@@ -2,8 +2,12 @@
 local _, ns = ...
 local L = ns.L
 local Theme = ns.Theme
+local Checkbox = ns.Checkbox
+local Dropdown = ns.Dropdown
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
+local NumberStepper = ns.NumberStepper
+local Slider = ns.Slider
 local Widgets = ns.Widgets
 
 local Fonts = Theme.Fonts
@@ -94,17 +98,162 @@ function SettingsTab.Build(container)
         spacing = Spacing.SMALL,
     })
 
-    local placeholderRow = previewStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
-    local placeholderLabel =
-        Widgets.CreateLabel(placeholderRow, Fonts.MUTED, L.TACTICAL_NOTE_SETTINGS_PREVIEW_COMING_SOON)
-    placeholderLabel:SetJustifyH("LEFT")
-    placeholderLabel:SetWordWrap(false)
-    placeholderLabel:SetPoint("LEFT", placeholderRow, "LEFT")
+    -- Row 1: Content settings (max visible lines + only show mine).
+    local contentRow = previewStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local maxLinesCell, onlyMineCell = Layout.SplitRow(contentRow, Spacing.MEDIUM)
+
+    local maxLinesLabel = Widgets.CreateLabel(maxLinesCell, Fonts.BODY, L.TACTICAL_NOTE_SETTINGS_PREVIEW_MAX_LINES)
+    maxLinesLabel:SetJustifyH("LEFT")
+    maxLinesLabel:SetWordWrap(false)
+    local maxLinesStepper = NumberStepper.Create(
+        maxLinesCell,
+        TacticalNote.PREVIEW_MAX_LINES_MIN,
+        TacticalNote.PREVIEW_MAX_LINES_MAX,
+        1,
+        function(value)
+            if not refreshing then
+                TacticalNote:SetPreviewMaxLines(value)
+            end
+        end
+    )
+    maxLinesStepper:SetValue(TacticalNote:GetPreviewMaxLines())
+    Layout.Row(maxLinesCell, { maxLinesLabel, maxLinesStepper }, Spacing.MEDIUM)
+
+    local onlyMineBox = Checkbox.Create(onlyMineCell)
+    onlyMineBox:SetChecked(TacticalNote:IsPreviewOnlyMine())
+    local onlyMineLabel = Widgets.CreateLabel(onlyMineCell, Fonts.BODY, L.TACTICAL_NOTE_SETTINGS_PREVIEW_ONLY_MINE)
+    onlyMineLabel:SetJustifyH("LEFT")
+    onlyMineLabel:SetWordWrap(false)
+    Layout.Row(onlyMineCell, { onlyMineBox, onlyMineLabel }, Spacing.SMALL)
+    onlyMineBox:SetHitRectInsets(0, -(onlyMineLabel:GetStringWidth() + Spacing.SMALL), 0, 0)
+    onlyMineBox:SetScript("OnClick", function(self)
+        if not refreshing then
+            TacticalNote:SetPreviewOnlyMine(self:GetChecked())
+            self:SetChecked(TacticalNote:IsPreviewOnlyMine())
+        end
+    end)
+
+    -- Row 2: Dimensions (row width + row height).
+    local sizeRow = previewStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local rowWidthCell, rowHeightCell = Layout.SplitRow(sizeRow, Spacing.MEDIUM)
+
+    local rowWidthLabel = Widgets.CreateLabel(rowWidthCell, Fonts.BODY, L.TACTICAL_NOTE_SETTINGS_PREVIEW_ROW_WIDTH)
+    rowWidthLabel:SetJustifyH("LEFT")
+    local rowWidthSlider = Slider.Create(
+        rowWidthCell,
+        TacticalNote.PREVIEW_ROW_WIDTH_MIN,
+        TacticalNote.PREVIEW_ROW_WIDTH_MAX,
+        TacticalNote.PREVIEW_ROW_WIDTH_STEP
+    )
+    rowWidthSlider:SetValue(TacticalNote:GetPreviewRowWidth())
+    rowWidthSlider:SetScript("OnValueChanged", function(_, rawValue)
+        if not refreshing then
+            TacticalNote:SetPreviewRowWidth(rawValue)
+            rowWidthSlider:SetValue(TacticalNote:GetPreviewRowWidth())
+        end
+    end)
+    Layout.PlaceSlider(rowWidthCell, rowWidthLabel, rowWidthSlider)
+
+    local rowHeightLabel = Widgets.CreateLabel(rowHeightCell, Fonts.BODY, L.TACTICAL_NOTE_SETTINGS_PREVIEW_ROW_HEIGHT)
+    rowHeightLabel:SetJustifyH("LEFT")
+    local rowHeightSlider = Slider.Create(
+        rowHeightCell,
+        TacticalNote.PREVIEW_ROW_HEIGHT_MIN,
+        TacticalNote.PREVIEW_ROW_HEIGHT_MAX,
+        TacticalNote.PREVIEW_ROW_HEIGHT_STEP
+    )
+    rowHeightSlider:SetValue(TacticalNote:GetPreviewRowHeight())
+    rowHeightSlider:SetScript("OnValueChanged", function(_, rawValue)
+        if not refreshing then
+            TacticalNote:SetPreviewRowHeight(rawValue)
+            rowHeightSlider:SetValue(TacticalNote:GetPreviewRowHeight())
+        end
+    end)
+    Layout.PlaceSlider(rowHeightCell, rowHeightLabel, rowHeightSlider)
+
+    -- Row 3: Typography (body font + unified font size).
+    local fontRow = previewStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local fontCell, fontSizeCell = Layout.SplitRow(fontRow, Spacing.MEDIUM)
+
+    local fontDropdown
+    fontDropdown = Dropdown.CreateFont(fontCell, L.COMMON_FONT, function(font)
+        if not refreshing then
+            TacticalNote:SetPreviewFont(font)
+            fontDropdown:SetSelected(TacticalNote:GetPreviewFont())
+        end
+    end)
+    fontDropdown:SetSelected(TacticalNote:GetPreviewFont())
+
+    local fontSizeLabel = Widgets.CreateLabel(fontSizeCell, Fonts.BODY, L.COMMON_FONT_SIZE)
+    fontSizeLabel:SetJustifyH("LEFT")
+    local fontSizeSlider = Slider.Create(
+        fontSizeCell,
+        TacticalNote.PREVIEW_FONT_SIZE_MIN,
+        TacticalNote.PREVIEW_FONT_SIZE_MAX,
+        TacticalNote.PREVIEW_FONT_SIZE_STEP
+    )
+    fontSizeSlider:SetValue(TacticalNote:GetPreviewFontSize())
+    fontSizeSlider:SetScript("OnValueChanged", function(_, rawValue)
+        if not refreshing then
+            TacticalNote:SetPreviewFontSize(rawValue)
+            fontSizeSlider:SetValue(TacticalNote:GetPreviewFontSize())
+        end
+    end)
+    Layout.PlaceSlider(fontSizeCell, fontSizeLabel, fontSizeSlider)
+
+    -- Row 4: Readability (background opacity + text outline).
+    local styleRow = previewStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local bgOpacityCell, fontOutlineCell = Layout.SplitRow(styleRow, Spacing.MEDIUM)
+
+    local bgOpacityLabel = Widgets.CreateLabel(bgOpacityCell, Fonts.BODY, L.TACTICAL_NOTE_SETTINGS_PREVIEW_BG_OPACITY)
+    bgOpacityLabel:SetJustifyH("LEFT")
+    local bgOpacitySlider = Slider.Create(
+        bgOpacityCell,
+        TacticalNote.PREVIEW_BG_OPACITY_MIN,
+        TacticalNote.PREVIEW_BG_OPACITY_MAX,
+        TacticalNote.PREVIEW_BG_OPACITY_STEP,
+        { percentage = true }
+    )
+    bgOpacitySlider:SetValue(TacticalNote:GetPreviewBgOpacity())
+    bgOpacitySlider:SetScript("OnValueChanged", function(_, rawValue)
+        if not refreshing then
+            TacticalNote:SetPreviewBgOpacity(rawValue)
+            bgOpacitySlider:SetValue(TacticalNote:GetPreviewBgOpacity())
+        end
+    end)
+    Layout.PlaceSlider(bgOpacityCell, bgOpacityLabel, bgOpacitySlider)
+
+    local fontOutlineBox = Checkbox.Create(fontOutlineCell)
+    fontOutlineBox:SetChecked(TacticalNote:IsPreviewFontOutline())
+    local fontOutlineLabel =
+        Widgets.CreateLabel(fontOutlineCell, Fonts.BODY, L.TACTICAL_NOTE_SETTINGS_PREVIEW_FONT_OUTLINE)
+    fontOutlineLabel:SetJustifyH("LEFT")
+    fontOutlineLabel:SetWordWrap(false)
+    Layout.Row(fontOutlineCell, { fontOutlineBox, fontOutlineLabel }, Spacing.SMALL)
+    fontOutlineBox:SetHitRectInsets(0, -(fontOutlineLabel:GetStringWidth() + Spacing.SMALL), 0, 0)
+    fontOutlineBox:SetScript("OnClick", function(self)
+        if not refreshing then
+            TacticalNote:SetPreviewFontOutline(self:GetChecked())
+            self:SetChecked(TacticalNote:IsPreviewFontOutline())
+        end
+    end)
+
+    ns.SharedMedia.OnFontsRegistered(function()
+        fontDropdown:RefreshItems()
+        fontDropdown:SetSelected(TacticalNote:GetPreviewFont())
+    end)
 
     previewCard:SetContentHeight(previewStack:GetHeight())
+    previewCard:RefreshContentInteractive()
 
     ---@type TacticalNoteSettingsTab
     local instance = {}
+
+    local resetPreviewButton = Widgets.CreateTextButton(previewCard, L.COMMON_RESTORE_DEFAULTS, function()
+        TacticalNote:ResetPreviewSettings()
+        instance:Refresh()
+    end)
+    previewCard:SetHeaderAction(resetPreviewButton)
 
     instance.GetHeight = function(_)
         return stack:GetHeight()
@@ -115,6 +264,15 @@ function SettingsTab.Build(container)
         calloutCard:SetEnabled(TacticalNote:IsCalloutEnabled())
         previewCard:SetEnabled(TacticalNote:IsPreviewEnabled())
         leadTimeBox:SetText(TacticalNote.FormatLeadTime(TacticalNote:GetDefaultLeadTime()))
+        maxLinesStepper:SetValue(TacticalNote:GetPreviewMaxLines())
+        onlyMineBox:SetChecked(TacticalNote:IsPreviewOnlyMine())
+        rowWidthSlider:SetValue(TacticalNote:GetPreviewRowWidth())
+        rowHeightSlider:SetValue(TacticalNote:GetPreviewRowHeight())
+        fontDropdown:RefreshItems()
+        fontDropdown:SetSelected(TacticalNote:GetPreviewFont())
+        fontSizeSlider:SetValue(TacticalNote:GetPreviewFontSize())
+        bgOpacitySlider:SetValue(TacticalNote:GetPreviewBgOpacity())
+        fontOutlineBox:SetChecked(TacticalNote:IsPreviewFontOutline())
         refreshing = false
     end
 

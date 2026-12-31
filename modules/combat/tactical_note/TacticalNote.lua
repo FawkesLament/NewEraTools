@@ -2,6 +2,8 @@
 local _, ns = ...
 local L = ns.L
 local EncounterCatalog = ns.EncounterCatalog
+local SharedMedia = ns.SharedMedia
+local Util = ns.Util
 local Encounter = ns.Api.Encounter
 local Group = ns.Api.Group
 local Instance = ns.Api.Instance
@@ -12,9 +14,27 @@ local DEFAULT_LEAD_TIME = 5
 local LEAD_TIME_MIN = 0
 local LEAD_TIME_MAX = 30
 local DEFAULT_ENCOUNTER_ID = 0
-local DEFAULT_PREVIEW_MAX_LINES = 6
+local DEFAULT_PREVIEW_MAX_LINES = 5
 local PREVIEW_MAX_LINES_MIN = 1
-local PREVIEW_MAX_LINES_MAX = 20
+local PREVIEW_MAX_LINES_MAX = 7
+local PREVIEW_ROW_WIDTH_DEFAULT = 250
+local PREVIEW_ROW_WIDTH_MIN = 180
+local PREVIEW_ROW_WIDTH_MAX = 500
+local PREVIEW_ROW_WIDTH_STEP = 5
+local PREVIEW_ROW_HEIGHT_DEFAULT = 23
+local PREVIEW_ROW_HEIGHT_MIN = 16
+local PREVIEW_ROW_HEIGHT_MAX = 36
+local PREVIEW_ROW_HEIGHT_STEP = 1
+local PREVIEW_FONT_SIZE_DEFAULT = 12
+local PREVIEW_FONT_SIZE_MIN = 10
+local PREVIEW_FONT_SIZE_MAX = 22
+local PREVIEW_FONT_SIZE_STEP = 1
+local PREVIEW_FONT_DEFAULT = SharedMedia.FONT_DEFAULT
+local PREVIEW_FONT_OUTLINE_DEFAULT = false
+local PREVIEW_BG_OPACITY_DEFAULT = 0.82
+local PREVIEW_BG_OPACITY_MIN = 0
+local PREVIEW_BG_OPACITY_MAX = 1
+local PREVIEW_BG_OPACITY_STEP = 0.01
 local DEFAULT_PREVIEW_GRACE_SECONDS = 1.5
 local DEFAULT_PREVIEW_POSITION = {
     point = "CENTER",
@@ -98,10 +118,16 @@ local TacticalNote = ns.Modules.New("TacticalNote", {
         defaultLeadTime = DEFAULT_LEAD_TIME,
         -- Reserved for Phase 3 raid-sync overwrite protection.
         lockLocalNote = false,
-        -- Scrolling preview window layout and filter settings.
+        -- Scrolling preview window layout, appearance, and filter settings.
         preview = {
             maxLines = DEFAULT_PREVIEW_MAX_LINES,
             onlyMine = false,
+            rowWidth = PREVIEW_ROW_WIDTH_DEFAULT,
+            rowHeight = PREVIEW_ROW_HEIGHT_DEFAULT,
+            fontSize = PREVIEW_FONT_SIZE_DEFAULT,
+            font = PREVIEW_FONT_DEFAULT,
+            fontOutline = PREVIEW_FONT_OUTLINE_DEFAULT,
+            bgOpacity = PREVIEW_BG_OPACITY_DEFAULT,
             position = {
                 point = DEFAULT_PREVIEW_POSITION.point,
                 relativePoint = DEFAULT_PREVIEW_POSITION.relativePoint,
@@ -127,6 +153,24 @@ TacticalNote.DEFAULT_ENCOUNTER_ID = DEFAULT_ENCOUNTER_ID
 TacticalNote.DEFAULT_PREVIEW_MAX_LINES = DEFAULT_PREVIEW_MAX_LINES
 TacticalNote.PREVIEW_MAX_LINES_MIN = PREVIEW_MAX_LINES_MIN
 TacticalNote.PREVIEW_MAX_LINES_MAX = PREVIEW_MAX_LINES_MAX
+TacticalNote.PREVIEW_ROW_WIDTH_DEFAULT = PREVIEW_ROW_WIDTH_DEFAULT
+TacticalNote.PREVIEW_ROW_WIDTH_MIN = PREVIEW_ROW_WIDTH_MIN
+TacticalNote.PREVIEW_ROW_WIDTH_MAX = PREVIEW_ROW_WIDTH_MAX
+TacticalNote.PREVIEW_ROW_WIDTH_STEP = PREVIEW_ROW_WIDTH_STEP
+TacticalNote.PREVIEW_ROW_HEIGHT_DEFAULT = PREVIEW_ROW_HEIGHT_DEFAULT
+TacticalNote.PREVIEW_ROW_HEIGHT_MIN = PREVIEW_ROW_HEIGHT_MIN
+TacticalNote.PREVIEW_ROW_HEIGHT_MAX = PREVIEW_ROW_HEIGHT_MAX
+TacticalNote.PREVIEW_ROW_HEIGHT_STEP = PREVIEW_ROW_HEIGHT_STEP
+TacticalNote.PREVIEW_FONT_SIZE_DEFAULT = PREVIEW_FONT_SIZE_DEFAULT
+TacticalNote.PREVIEW_FONT_SIZE_MIN = PREVIEW_FONT_SIZE_MIN
+TacticalNote.PREVIEW_FONT_SIZE_MAX = PREVIEW_FONT_SIZE_MAX
+TacticalNote.PREVIEW_FONT_SIZE_STEP = PREVIEW_FONT_SIZE_STEP
+TacticalNote.PREVIEW_FONT_DEFAULT = PREVIEW_FONT_DEFAULT
+TacticalNote.PREVIEW_FONT_OUTLINE_DEFAULT = PREVIEW_FONT_OUTLINE_DEFAULT
+TacticalNote.PREVIEW_BG_OPACITY_DEFAULT = PREVIEW_BG_OPACITY_DEFAULT
+TacticalNote.PREVIEW_BG_OPACITY_MIN = PREVIEW_BG_OPACITY_MIN
+TacticalNote.PREVIEW_BG_OPACITY_MAX = PREVIEW_BG_OPACITY_MAX
+TacticalNote.PREVIEW_BG_OPACITY_STEP = PREVIEW_BG_OPACITY_STEP
 TacticalNote.DEFAULT_PREVIEW_GRACE_SECONDS = DEFAULT_PREVIEW_GRACE_SECONDS
 TacticalNote.DEBOUNCE_SECONDS = DEBOUNCE_SECONDS
 
@@ -632,6 +676,192 @@ function TacticalNote:SetPreviewOnlyMine(onlyMine)
         self.db.preview = {}
     end
     self.db.preview.onlyMine = onlyMine == true
+    NotifySettingsChanged()
+end
+
+---@param value any
+---@param defaultValue number
+---@param minValue number
+---@param maxValue number
+---@param step number
+---@return number
+local function NormalizePreviewNumber(value, defaultValue, minValue, maxValue, step)
+    if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
+        return defaultValue
+    end
+    return Util.Snap(value, minValue, maxValue, step)
+end
+
+---@param value any
+---@return string
+local function NormalizePreviewFont(value)
+    if type(value) == "string" and value ~= "" then
+        return value
+    end
+    return PREVIEW_FONT_DEFAULT
+end
+
+---@param self TacticalNote
+---@return table
+local function EnsurePreviewTable(self)
+    if type(self.db.preview) ~= "table" then
+        self.db.preview = {}
+    end
+    return self.db.preview
+end
+
+---@return number
+function TacticalNote:GetPreviewRowWidth()
+    local preview = self.db.preview
+    return NormalizePreviewNumber(
+        type(preview) == "table" and preview.rowWidth or nil,
+        PREVIEW_ROW_WIDTH_DEFAULT,
+        PREVIEW_ROW_WIDTH_MIN,
+        PREVIEW_ROW_WIDTH_MAX,
+        PREVIEW_ROW_WIDTH_STEP
+    )
+end
+
+---@param width number
+function TacticalNote:SetPreviewRowWidth(width)
+    EnsurePreviewTable(self).rowWidth = NormalizePreviewNumber(
+        width,
+        PREVIEW_ROW_WIDTH_DEFAULT,
+        PREVIEW_ROW_WIDTH_MIN,
+        PREVIEW_ROW_WIDTH_MAX,
+        PREVIEW_ROW_WIDTH_STEP
+    )
+    NotifySettingsChanged()
+end
+
+---@return number
+function TacticalNote:GetPreviewRowHeight()
+    local preview = self.db.preview
+    return NormalizePreviewNumber(
+        type(preview) == "table" and preview.rowHeight or nil,
+        PREVIEW_ROW_HEIGHT_DEFAULT,
+        PREVIEW_ROW_HEIGHT_MIN,
+        PREVIEW_ROW_HEIGHT_MAX,
+        PREVIEW_ROW_HEIGHT_STEP
+    )
+end
+
+---@param height number
+function TacticalNote:SetPreviewRowHeight(height)
+    EnsurePreviewTable(self).rowHeight = NormalizePreviewNumber(
+        height,
+        PREVIEW_ROW_HEIGHT_DEFAULT,
+        PREVIEW_ROW_HEIGHT_MIN,
+        PREVIEW_ROW_HEIGHT_MAX,
+        PREVIEW_ROW_HEIGHT_STEP
+    )
+    NotifySettingsChanged()
+end
+
+---@return number
+function TacticalNote:GetPreviewFontSize()
+    local preview = self.db.preview
+    return NormalizePreviewNumber(
+        type(preview) == "table" and preview.fontSize or nil,
+        PREVIEW_FONT_SIZE_DEFAULT,
+        PREVIEW_FONT_SIZE_MIN,
+        PREVIEW_FONT_SIZE_MAX,
+        PREVIEW_FONT_SIZE_STEP
+    )
+end
+
+---@param size number
+function TacticalNote:SetPreviewFontSize(size)
+    EnsurePreviewTable(self).fontSize = NormalizePreviewNumber(
+        size,
+        PREVIEW_FONT_SIZE_DEFAULT,
+        PREVIEW_FONT_SIZE_MIN,
+        PREVIEW_FONT_SIZE_MAX,
+        PREVIEW_FONT_SIZE_STEP
+    )
+    NotifySettingsChanged()
+end
+
+---@return string
+function TacticalNote:GetPreviewFont()
+    local preview = self.db.preview
+    return NormalizePreviewFont(type(preview) == "table" and preview.font or nil)
+end
+
+---@param font string
+function TacticalNote:SetPreviewFont(font)
+    local nextFont = SharedMedia.IsKnownFont(font) and font or PREVIEW_FONT_DEFAULT
+    EnsurePreviewTable(self).font = nextFont
+    NotifySettingsChanged()
+end
+
+---@return boolean
+function TacticalNote:IsPreviewFontOutline()
+    local preview = self.db.preview
+    return type(preview) == "table" and preview.fontOutline == true
+end
+
+---@param enabled boolean
+function TacticalNote:SetPreviewFontOutline(enabled)
+    EnsurePreviewTable(self).fontOutline = enabled == true
+    NotifySettingsChanged()
+end
+
+---@return number
+function TacticalNote:GetPreviewBgOpacity()
+    local preview = self.db.preview
+    return NormalizePreviewNumber(
+        type(preview) == "table" and preview.bgOpacity or nil,
+        PREVIEW_BG_OPACITY_DEFAULT,
+        PREVIEW_BG_OPACITY_MIN,
+        PREVIEW_BG_OPACITY_MAX,
+        PREVIEW_BG_OPACITY_STEP
+    )
+end
+
+---@param opacity number
+function TacticalNote:SetPreviewBgOpacity(opacity)
+    EnsurePreviewTable(self).bgOpacity = NormalizePreviewNumber(
+        opacity,
+        PREVIEW_BG_OPACITY_DEFAULT,
+        PREVIEW_BG_OPACITY_MIN,
+        PREVIEW_BG_OPACITY_MAX,
+        PREVIEW_BG_OPACITY_STEP
+    )
+    NotifySettingsChanged()
+end
+
+---@class TacticalNotePreviewAppearance
+---@field rowWidth number
+---@field rowHeight number
+---@field fontSize number
+---@field font string
+---@field fontOutline boolean
+---@field bgOpacity number
+
+---@return TacticalNotePreviewAppearance
+function TacticalNote:GetPreviewAppearance()
+    return {
+        rowWidth = self:GetPreviewRowWidth(),
+        rowHeight = self:GetPreviewRowHeight(),
+        fontSize = self:GetPreviewFontSize(),
+        font = self:GetPreviewFont(),
+        fontOutline = self:IsPreviewFontOutline(),
+        bgOpacity = self:GetPreviewBgOpacity(),
+    }
+end
+
+---Resets scrolling preview content and appearance settings to defaults, preserving saved position.
+function TacticalNote:ResetPreviewSettings()
+    local preview = EnsurePreviewTable(self)
+    preview.maxLines = DEFAULT_PREVIEW_MAX_LINES
+    preview.onlyMine = false
+    preview.rowWidth = PREVIEW_ROW_WIDTH_DEFAULT
+    preview.rowHeight = PREVIEW_ROW_HEIGHT_DEFAULT
+    preview.fontSize = PREVIEW_FONT_SIZE_DEFAULT
+    preview.font = PREVIEW_FONT_DEFAULT
+    preview.fontOutline = PREVIEW_FONT_OUTLINE_DEFAULT
+    preview.bgOpacity = PREVIEW_BG_OPACITY_DEFAULT
     NotifySettingsChanged()
 end
 
@@ -1494,11 +1724,23 @@ function TacticalNote:OnInit()
         self.db.preview = {
             maxLines = DEFAULT_PREVIEW_MAX_LINES,
             onlyMine = false,
+            rowWidth = PREVIEW_ROW_WIDTH_DEFAULT,
+            rowHeight = PREVIEW_ROW_HEIGHT_DEFAULT,
+            fontSize = PREVIEW_FONT_SIZE_DEFAULT,
+            font = PREVIEW_FONT_DEFAULT,
+            fontOutline = PREVIEW_FONT_OUTLINE_DEFAULT,
+            bgOpacity = PREVIEW_BG_OPACITY_DEFAULT,
             position = ClonePositionOrDefault(nil),
         }
     else
         self.db.preview.maxLines = NormalizePreviewMaxLines(self.db.preview.maxLines)
         self.db.preview.onlyMine = self.db.preview.onlyMine == true
+        self.db.preview.rowWidth = self:GetPreviewRowWidth()
+        self.db.preview.rowHeight = self:GetPreviewRowHeight()
+        self.db.preview.fontSize = self:GetPreviewFontSize()
+        self.db.preview.font = self:GetPreviewFont()
+        self.db.preview.fontOutline = self.db.preview.fontOutline == true
+        self.db.preview.bgOpacity = self:GetPreviewBgOpacity()
         self.db.preview.position = ClonePositionOrDefault(self.db.preview.position)
     end
     if type(self.db.nextNoteSeq) ~= "number" or self.db.nextNoteSeq < 1 then

@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 34
+local SCHEMA_VERSION = 35
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -491,6 +491,47 @@ migrations[34] = function(saved)
             x = 360,
             y = 80,
         }
+    end
+end
+
+-- TacticalNote: add scrolling preview appearance settings and tighten maxLines range to 1..7 (default 5).
+migrations[35] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.TacticalNote or nil
+    if type(settings) ~= "table" then
+        return
+    end
+    local preview = settings.preview
+    if type(preview) ~= "table" then
+        preview = {}
+        settings.preview = preview
+    end
+    if type(preview.maxLines) ~= "number" or preview.maxLines ~= preview.maxLines then
+        preview.maxLines = 5
+    elseif preview.maxLines < 1 then
+        preview.maxLines = 1
+    elseif preview.maxLines > 7 then
+        preview.maxLines = 7
+    else
+        preview.maxLines = math.floor(preview.maxLines + 0.5)
+    end
+    if type(preview.rowWidth) ~= "number" then
+        preview.rowWidth = 250
+    end
+    if type(preview.rowHeight) ~= "number" then
+        preview.rowHeight = 23
+    end
+    if type(preview.fontSize) ~= "number" then
+        preview.fontSize = 12
+    end
+    if type(preview.font) ~= "string" or preview.font == "" then
+        preview.font = "default"
+    end
+    if preview.fontOutline == nil then
+        preview.fontOutline = false
+    end
+    if type(preview.bgOpacity) ~= "number" then
+        preview.bgOpacity = 0.82
     end
 end
 

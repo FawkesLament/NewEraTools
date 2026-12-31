@@ -380,8 +380,8 @@ describe("TacticalNote Scrolling Preview", function()
         end)
     end)
 
-    describe("schema v34 migration", function()
-        it("populates preview.onlyMine and preview.position defaults for existing v33 saves", function()
+    describe("schema v34/v35 migration", function()
+        it("populates preview defaults and clamps legacy maxLines to 7 for existing v33 saves", function()
             local saved = {
                 schemaVersion = 33,
                 modules = {
@@ -398,12 +398,87 @@ describe("TacticalNote Scrolling Preview", function()
             local mod = freshNs.Modules.Get("TacticalNote")
 
             assert.is_true(mod:IsPreviewEnabled())
-            assert.equals(8, mod:GetPreviewMaxLines())
+            assert.equals(7, mod:GetPreviewMaxLines())
             assert.is_false(mod:IsPreviewOnlyMine())
+            local appearance = mod:GetPreviewAppearance()
+            assert.equals(250, appearance.rowWidth)
+            assert.equals(23, appearance.rowHeight)
+            assert.equals(12, appearance.fontSize)
+            assert.equals("default", appearance.font)
+            assert.is_false(appearance.fontOutline)
+            assert.is_true(math.abs(appearance.bgOpacity - 0.82) < 0.001)
             local pos = mod:GetPreviewPosition()
             assert.equals("CENTER", pos.point)
             assert.equals(360, pos.x)
             assert.equals(80, pos.y)
+        end)
+    end)
+
+    describe("preview appearance settings", function()
+        it("clamps dimensions, font size, opacity, and maxLines and notifies listeners", function()
+            local freshNs = Loader.Load()
+            freshNs.Modules.Start(freshNs.Database.Load({}))
+            local mod = freshNs.Modules.Get("TacticalNote")
+
+            assert.equals(5, mod:GetPreviewMaxLines())
+            assert.is_false(mod:IsPreviewOnlyMine())
+
+            local notifications = 0
+            local unsub = mod:OnSettingsChanged(function()
+                notifications = notifications + 1
+            end)
+
+            mod:SetPreviewMaxLines(99)
+            assert.equals(7, mod:GetPreviewMaxLines())
+            mod:SetPreviewMaxLines(0)
+            assert.equals(1, mod:GetPreviewMaxLines())
+
+            mod:SetPreviewRowWidth(999)
+            assert.equals(mod.PREVIEW_ROW_WIDTH_MAX, mod:GetPreviewRowWidth())
+            mod:SetPreviewRowWidth(10)
+            assert.equals(mod.PREVIEW_ROW_WIDTH_MIN, mod:GetPreviewRowWidth())
+
+            mod:SetPreviewRowHeight(99)
+            assert.equals(mod.PREVIEW_ROW_HEIGHT_MAX, mod:GetPreviewRowHeight())
+            mod:SetPreviewRowHeight(1)
+            assert.equals(mod.PREVIEW_ROW_HEIGHT_MIN, mod:GetPreviewRowHeight())
+
+            mod:SetPreviewFontSize(99)
+            assert.equals(mod.PREVIEW_FONT_SIZE_MAX, mod:GetPreviewFontSize())
+            mod:SetPreviewFontSize(1)
+            assert.equals(mod.PREVIEW_FONT_SIZE_MIN, mod:GetPreviewFontSize())
+
+            mod:SetPreviewFontOutline(true)
+            assert.is_true(mod:IsPreviewFontOutline())
+
+            mod:SetPreviewBgOpacity(2)
+            assert.equals(1, mod:GetPreviewBgOpacity())
+            mod:SetPreviewBgOpacity(-0.5)
+            assert.equals(0, mod:GetPreviewBgOpacity())
+
+            -- Unknown LSM font falls back to default.
+            mod:SetPreviewFont("NonExistentFont")
+            assert.equals("default", mod:GetPreviewFont())
+
+            assert.is_true(notifications >= 10)
+
+            -- ResetPreviewSettings restores defaults while preserving saved position.
+            mod:SetPreviewPosition({ point = "TOPLEFT", relativePoint = "TOPLEFT", x = 100, y = -50 })
+            mod:ResetPreviewSettings()
+            assert.equals(5, mod:GetPreviewMaxLines())
+            assert.is_false(mod:IsPreviewOnlyMine())
+            assert.equals(250, mod:GetPreviewRowWidth())
+            assert.equals(23, mod:GetPreviewRowHeight())
+            assert.equals(12, mod:GetPreviewFontSize())
+            assert.equals("default", mod:GetPreviewFont())
+            assert.is_false(mod:IsPreviewFontOutline())
+            assert.is_true(math.abs(mod:GetPreviewBgOpacity() - 0.82) < 0.001)
+            local pos = mod:GetPreviewPosition()
+            assert.equals("TOPLEFT", pos.point)
+            assert.equals(100, pos.x)
+            assert.equals(-50, pos.y)
+
+            unsub()
         end)
     end)
 end)

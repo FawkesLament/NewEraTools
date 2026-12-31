@@ -1478,6 +1478,7 @@ function TacticalNote:OnEnable()
             layoutId = "TacticalNote:preview",
             layoutLabel = L.TACTICAL_NOTE_SETTINGS_PREVIEW_TITLE,
             maxLines = self:GetPreviewMaxLines(),
+            appearance = self:GetPreviewAppearance(),
             isEnabled = function()
                 return self:IsEnabled() and self:IsPreviewEnabled()
             end,

@@ -122,6 +122,9 @@ function PreviewController.SetWindow(previewWindow)
     window = previewWindow
     if window then
         window:SetMaxLines(TacticalNote:GetPreviewMaxLines())
+        if window.SetAppearance then
+            window:SetAppearance(TacticalNote:GetPreviewAppearance())
+        end
         if activeSync then
             activeSync()
         else
@@ -157,6 +160,9 @@ function PreviewController.Enable()
     TacticalNote:OnSettingsChanged(function()
         if window then
             window:SetMaxLines(TacticalNote:GetPreviewMaxLines())
+            if window.SetAppearance then
+                window:SetAppearance(TacticalNote:GetPreviewAppearance())
+            end
         end
         if activeSync then
             activeSync()
