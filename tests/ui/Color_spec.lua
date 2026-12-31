@@ -24,6 +24,13 @@ describe("Color", function()
         assert.same({ r = 0.5, g = 0.25, b = 1 }, saved)
     end)
 
+    it("ToHex formats 0-1 RGB channels as lowercase RRGGBB and rejects bad input", function()
+        assert.equals("f5a623", Color.ToHex({ r = 245 / 255, g = 166 / 255, b = 35 / 255 }))
+        assert.equals("00ff80", Color.ToHex({ r = -1, g = 2, b = 0.5 }))
+        assert.is_false(pcall(Color.ToHex, nil))
+        assert.is_false(pcall(Color.ToHex, { r = 1, g = 1 }))
+    end)
+
     it("Wrap paints text with a runtime color escape", function()
         assert.equals("|cfff5a6233/4|r", Color.Wrap({ r = 245 / 255, g = 166 / 255, b = 35 / 255 }, "3/4"))
         assert.is_false(pcall(Color.Wrap, { r = 1, g = 1 }, "x"))

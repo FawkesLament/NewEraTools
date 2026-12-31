@@ -40,19 +40,25 @@ function Color.Copy(saved, color)
     saved.r, saved.g, saved.b = color.r, color.g, color.b
 end
 
+---Formats a 0–1 RGB color table as a lowercase 6-char hex string (RRGGBB).
+---@param color table
+---@return string
+function Color.ToHex(color)
+    local rgb = Color.Normalize(color)
+    assert(rgb, "Bad hex color")
+    return string.format(
+        "%02x%02x%02x",
+        math.floor(rgb.r * 255 + 0.5),
+        math.floor(rgb.g * 255 + 0.5),
+        math.floor(rgb.b * 255 + 0.5)
+    )
+end
+
 ---Wraps `text` in a WoW color escape using 0–1 `color` channels.
 ---@param color table
 ---@param text string
 ---@return string
 function Color.Wrap(color, text)
     assert(type(text) == "string", "Bad wrap text")
-    local rgb = Color.Normalize(color)
-    assert(rgb, "Bad wrap color")
-    return string.format(
-        "|cff%02x%02x%02x%s|r",
-        math.floor(rgb.r * 255 + 0.5),
-        math.floor(rgb.g * 255 + 0.5),
-        math.floor(rgb.b * 255 + 0.5),
-        text
-    )
+    return string.format("|cff%s%s|r", Color.ToHex(color), text)
 end

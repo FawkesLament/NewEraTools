@@ -25,9 +25,6 @@ local CFG = {
     PARAGRAPH_SPACING = Spacing.MEDIUM,
 }
 
-local NOTICE_BG = Theme.Mix(Colors.Surface.WELL, Colors.Status.WARNING, 0.12)
-local NOTICE_BORDER = Theme.WithAlpha(Colors.Status.WARNING, 0.45)
-
 -- Sample player class colors used only to render the syntax-highlighted examples without offline warnings.
 local EXAMPLE_PLAYER_COLORS = {
     ["蓝蓝的浅风"] = "f48cba", -- Paladin
@@ -105,9 +102,10 @@ end
 
 ---Builds the Help tab inside `container` using FeatureSection cards and syntax-colored examples.
 ---@param container Frame
----@param onHeightChanged fun()|nil
+---@param opts { noticeBg: table, noticeBorder: table, onHeightChanged: (fun())|nil }
 ---@return TacticalNoteHelpTab
-function HelpTab.Build(container, onHeightChanged)
+function HelpTab.Build(container, opts)
+    local onHeightChanged = opts and opts.onHeightChanged or nil
     local stack = Layout.Stack(container, {
         paddingX = 0,
         paddingY = Spacing.SMALL,
@@ -164,8 +162,8 @@ function HelpTab.Build(container, onHeightChanged)
             AddBox(
                 cardStack,
                 L.TACTICAL_NOTE_HELP_AUDIENCE_SCOPE_NOTE,
-                NOTICE_BG,
-                NOTICE_BORDER,
+                opts.noticeBg,
+                opts.noticeBorder,
                 Fonts.SMALL_MUTED,
                 Colors.Status.WARNING,
                 CFG.NOTICE_PAD_X,

@@ -1,6 +1,7 @@
 -- Tactical Note UI: header underline tabs (Raid/Personal/Settings/Help), toolbar, notice bar, and syntax editor.
 local _, ns = ...
 local L = ns.L
+local Color = ns.Color
 local EncounterPhases = ns.EncounterPhases
 local Theme = ns.Theme
 local Util = ns.Util
@@ -114,17 +115,6 @@ local ui = {
     refreshLayoutHeights = nil,
 }
 
----@param color { r: number, g: number, b: number }
----@return string
-local function ColorToHex(color)
-    return string.format(
-        "%02x%02x%02x",
-        math.floor(math.min(math.max(color.r, 0), 1) * 255 + 0.5),
-        math.floor(math.min(math.max(color.g, 0), 1) * 255 + 0.5),
-        math.floor(math.min(math.max(color.b, 0), 1) * 255 + 0.5)
-    )
-end
-
 ---@param summaryText string
 ---@param isError boolean|nil
 local function RenderStatusBar(summaryText, isError)
@@ -197,7 +187,7 @@ local function FormatCountSuffix(count)
     if type(count) ~= "number" or count < 1 then
         return ""
     end
-    return string.format(" |cff%s(%d)|r", ColorToHex(Colors.Text.MUTED), count)
+    return string.format(" |cff%s(%d)|r", Color.ToHex(Colors.Text.MUTED), count)
 end
 
 ---@param a DropdownItem[]|nil
@@ -227,10 +217,10 @@ end
 local function BuildEncounterDropdownItems(kind)
     local counts = TacticalNote:CountNotesByEncounter(kind)
     local items = {}
-    local bodyHex = ColorToHex(Colors.Text.BODY)
-    local primaryHex = ColorToHex(Colors.Text.PRIMARY)
-    local headingHex = ColorToHex(Colors.Text.HEADING)
-    local mutedHex = ColorToHex(Colors.Text.MUTED)
+    local bodyHex = Color.ToHex(Colors.Text.BODY)
+    local primaryHex = Color.ToHex(Colors.Text.PRIMARY)
+    local headingHex = Color.ToHex(Colors.Text.HEADING)
+    local mutedHex = Color.ToHex(Colors.Text.MUTED)
     local lastInstanceName = nil
 
     for _, encounter in ipairs(TacticalNote:GetEncounters()) do
@@ -983,7 +973,7 @@ local function RefreshEditorHeaderAndNotice()
         selectedEntry = GetCurrentSelectedNote()
     end
 
-    local successHex = ColorToHex(Colors.Status.SUCCESS)
+    local successHex = Color.ToHex(Colors.Status.SUCCESS)
     local items = {}
     for _, entry in ipairs(slotNotes) do
         if entry.enabled then
@@ -1460,11 +1450,15 @@ local function Build(container)
         end
     end
 
-    ui.helpTab = HelpTab.Build(ui.helpView, function()
-        if state.tab == TAB_HELP then
-            SyncViewportHeight()
-        end
-    end)
+    ui.helpTab = HelpTab.Build(ui.helpView, {
+        noticeBg = NOTICE_BG,
+        noticeBorder = NOTICE_BORDER,
+        onHeightChanged = function()
+            if state.tab == TAB_HELP then
+                SyncViewportHeight()
+            end
+        end,
+    })
 
     ui.refreshLayoutHeights = SyncViewportHeight
 

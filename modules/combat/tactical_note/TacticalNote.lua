@@ -1,6 +1,7 @@
 -- Tactical Note module: multi-note Raid/Personal persistence, deterministic matching, and room/encounter preloading.
 local _, ns = ...
 local L = ns.L
+local Color = ns.Color
 local EncounterCatalog = ns.EncounterCatalog
 local SharedMedia = ns.SharedMedia
 local Util = ns.Util
@@ -236,17 +237,6 @@ local function NotifySettingsChanged()
     end
 end
 
----@param color { r: number, g: number, b: number }
----@return string
-local function FormatRgbHex(color)
-    return string.format(
-        "%02x%02x%02x",
-        math.floor(math.min(math.max(color.r, 0), 1) * 255 + 0.5),
-        math.floor(math.min(math.max(color.g, 0), 1) * 255 + 0.5),
-        math.floor(math.min(math.max(color.b, 0), 1) * 255 + 0.5)
-    )
-end
-
 ---@param byExact table<string, string>
 ---@param byShort table<string, string>
 ---@param name string|nil
@@ -257,7 +247,7 @@ local function AddMemberColorToCache(byExact, byShort, name, fullName, classFile
     if not color then
         return
     end
-    local hex = FormatRgbHex(color)
+    local hex = Color.ToHex(color)
     if type(fullName) == "string" and fullName ~= "" then
         local lowerFull = fullName:lower()
         byExact[lowerFull] = hex

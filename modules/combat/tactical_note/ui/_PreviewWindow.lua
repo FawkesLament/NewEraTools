@@ -124,7 +124,7 @@ local DEFAULT_BG_OPACITY = 0.82
 
 local TEST_BADGE_BG = Rgb(0x14, 0x16, 0x1A, 0.78)
 local TEST_BADGE_BG_HOVER = Rgb(0x22, 0x26, 0x2E, 0.92)
-local TEST_BADGE_TEXT = { r = 0.945, g = 0.643, b = 0.267, a = 0.9 }
+local TEST_BADGE_TEXT = Theme.WithAlpha(Colors.Status.WARNING, 0.9)
 local TEST_BADGE_TEXT_HOVER = { r = 1, g = 0.82, b = 0.45, a = 1 }
 
 local DEFAULT_EDIT_ROWS = {
