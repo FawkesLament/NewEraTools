@@ -743,5 +743,141 @@ describe("Ulatek WretchAoe state machine", function()
 
             EndMythicPull()
         end)
+
+        it("restores P3 Wretch 3 and hit #5 when boss2 briefly leaves and re-engages before activation", function()
+            Module:SetWretchAoeReminderEnabled(true)
+            StartMythicPull()
+
+            AdvanceSteppedTo(170.085)
+            EncounterTimeline.FireEventAdded(MakeTimelinePayload(118, SECRET))
+            local machine = WretchAoe.GetActive()
+
+            -- Replays real P3 log: Wretch 3 engages at 430.775, drops off boss2 at 435.309, returns at 451.115.
+            AdvanceSteppedTo(430.775)
+            SetBossUnits(1)
+            Encounter.FireEngageUnit()
+            assert.equals("P3", machine:GetPhase())
+            assert.equals(1, #machine:GetActiveEntries())
+
+            AdvanceSteppedTo(435.309)
+            SetBossUnits(0)
+            Encounter.FireEngageUnit()
+            assert.equals(0, #machine:GetActiveEntries())
+
+            AdvanceSteppedTo(451.115)
+            SetBossUnits(1)
+            Encounter.FireEngageUnit()
+            assert.equals(1, #machine:GetActiveEntries())
+
+            -- Baseline hit #5 activates normally at 456.9 and calibrates on the 460.821 cast (land 464.821).
+            AdvanceSteppedTo(456.9)
+            local hit5Before = FindWretchCallout()
+            assert(hit5Before ~= nil, "Restored hit #5 should activate at 456.9")
+            assert.is_true(math.abs(hit5Before.expiresAt - 464.9) < 0.001)
+            local hit5Id = hit5Before.id
+
+            AdvanceSteppedTo(460.821)
+            Spell.FireCastStart("boss2", SECRET, SECRET)
+            local hit5After = FindWretchCallout()
+            assert(hit5After ~= nil)
+            assert.equals(hit5Id, hit5After.id)
+            assert.is_true(math.abs(hit5After.expiresAt - 464.821) < 0.001)
+
+            -- Hit #6 still activates at 489.0.
+            AdvanceSteppedTo(489.0)
+            assert(FindWretchCallout() ~= nil)
+
+            EndMythicPull()
+        end)
+
+        it("shows hit #5 immediately if P3 Wretch 3 re-engages after 456.9 but before cast expiry", function()
+            Module:SetWretchAoeReminderEnabled(true)
+            StartMythicPull()
+
+            AdvanceSteppedTo(170.0)
+            EncounterTimeline.FireEventAdded(MakeTimelinePayload(118, SECRET))
+
+            AdvanceSteppedTo(430.775)
+            SetBossUnits(1)
+            Encounter.FireEngageUnit()
+
+            AdvanceSteppedTo(435.309)
+            SetBossUnits(0)
+            Encounter.FireEngageUnit()
+
+            -- 456.9 passes while vanished -> callout stays hidden.
+            AdvanceSteppedTo(457.0)
+            assert.is_nil(FindWretchCallout())
+
+            -- Re-engages at 458.0 -> immediately shows hit #5 countdown until 464.9, then calibrates on cast.
+            AdvanceSteppedTo(458.0)
+            SetBossUnits(1)
+            Encounter.FireEngageUnit()
+            local hit5 = FindWretchCallout()
+            assert(hit5 ~= nil, "Late re-engage should immediately show hit #5")
+            assert.is_true(math.abs(hit5.expiresAt - 464.9) < 0.001)
+
+            AdvanceSteppedTo(460.821)
+            Spell.FireCastStart("boss2", SECRET, SECRET)
+            local calibrated = FindWretchCallout()
+            assert(calibrated ~= nil)
+            assert.is_true(math.abs(calibrated.expiresAt - 464.821) < 0.001)
+
+            EndMythicPull()
+        end)
+
+        it("does not revive P3 Wretch 3 after cast #1 window expires or after cast #1 was confirmed", function()
+            Module:SetWretchAoeReminderEnabled(true)
+            StartMythicPull()
+
+            AdvanceSteppedTo(170.0)
+            EncounterTimeline.FireEventAdded(MakeTimelinePayload(118, SECRET))
+            local machine = WretchAoe.GetActive()
+
+            -- Vanishes at 435.3 and does not return before predictedStart (462.175) + EXPIRE_GRACE (2.5).
+            AdvanceSteppedTo(430.775)
+            SetBossUnits(1)
+            Encounter.FireEngageUnit()
+            AdvanceSteppedTo(435.309)
+            SetBossUnits(0)
+            Encounter.FireEngageUnit()
+
+            AdvanceSteppedTo(457.0)
+            assert.is_nil(FindWretchCallout())
+
+            AdvanceSteppedTo(466.0)
+            SetBossUnits(1)
+            Encounter.FireEngageUnit()
+            assert.equals(0, #machine:GetActiveEntries())
+            assert.is_nil(FindWretchCallout())
+
+            EndMythicPull()
+
+            -- Separate pull: dies after cast #1 confirmed -> another level-92 add later must not revive hit #6.
+            StartMythicPull()
+            AdvanceSteppedTo(170.0)
+            EncounterTimeline.FireEventAdded(MakeTimelinePayload(118, SECRET))
+            machine = WretchAoe.GetActive()
+
+            AdvanceSteppedTo(429.0)
+            SetBossUnits(1)
+            Encounter.FireEngageUnit()
+            AdvanceSteppedTo(461.2)
+            Spell.FireCastStart("boss2", SECRET, SECRET)
+
+            -- Wretch 3 dies at 475.0 (cancels hit #6); another level-92 add appears at 485.0.
+            AdvanceSteppedTo(475.0)
+            SetBossUnits(0)
+            Encounter.FireEngageUnit()
+            AdvanceSteppedTo(485.0)
+            SetBossUnits(1)
+            Encounter.FireEngageUnit()
+            assert.equals(0, #machine:GetActiveEntries())
+
+            AdvanceSteppedTo(489.5)
+            assert.is_nil(FindWretchCallout())
+
+            EndMythicPull()
+        end)
     end)
 end)

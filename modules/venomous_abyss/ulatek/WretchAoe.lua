@@ -283,6 +283,10 @@ function WretchAoe.New(options)
     local startTime = options.startTime ~= nil and options.startTime or getTime()
     ---@type UlatekWretchAoeRecord[]
     local records = {}
+    ---@type UlatekWretchAoeRecord|nil
+    local p3WretchRecord = nil
+    ---@type UlatekWretchAoeEntry|nil
+    local p3SuspendedEntry = nil
     local n92 = 0
     local hasR1Bar = false
     ---@type UlatekWretchAoePhase
@@ -343,18 +347,6 @@ function WretchAoe.New(options)
         local window = windowOverride or (isFirst and cfg.R1_FIRST_WINDOW or cfg.R2_FIRST_WINDOW)
         AddPredictedEntry(record, spawnBase + offset, window, cfg.CAST_FIRST, now)
         return record
-    end
-
-    ---@param id integer
-    ---@return UlatekWretchAoeRecord|nil
-    local function FindById(id)
-        for index = 1, #records do
-            local record = records[index]
-            if record.id == id then
-                return record
-            end
-        end
-        return nil
     end
 
     ---@param status "pending"|"alive"
@@ -478,7 +470,8 @@ function WretchAoe.New(options)
             local windowEnd = cfg.P3_WRETCH_WINDOW_CENTER + cfg.P3_WRETCH_WINDOW_HALF
             if elapsed >= windowStart and elapsed <= windowEnd and scanned > n92 then
                 phase = PHASE_P3
-                CreateRecord(
+                p3SuspendedEntry = nil
+                p3WretchRecord = CreateRecord(
                     STATUS_ALIVE,
                     currentTime - cfg.FALLBACK_ENGAGE_DELAY,
                     currentTime,
@@ -492,10 +485,30 @@ function WretchAoe.New(options)
         if phase == PHASE_P3 then
             -- Post-window level-92 bossN spawns are other adds, not Wretch 3.
             -- Only mark Wretch 3 dead when no level-92 boss units remain so another add dying cannot falsely cancel it.
+            -- During platform destruction Wretch 3 can briefly leave bossN frames and re-engage before its first cast;
+            -- suspend and restore its initial prediction if a level-92 bossN returns before that cast window expires.
             if scanned == 0 and n92 > 0 then
-                local wretch3 = FindById(cfg.P3_WRETCH_RECORD_ID)
-                if wretch3 and wretch3.status == STATUS_ALIVE then
-                    KillRecord(wretch3, currentTime, "vanished")
+                if p3WretchRecord and p3WretchRecord.status == STATUS_ALIVE then
+                    local firstEntry = p3WretchRecord.castCount == 1
+                            and #p3WretchRecord.entries == 1
+                            and p3WretchRecord.entries[1]
+                        or nil
+                    if
+                        firstEntry
+                        and firstEntry.state == ENTRY_PREDICTED
+                        and firstEntry.predictedStart - currentTime > cfg.KEEP_IF_VANISH_WITHIN
+                    then
+                        p3SuspendedEntry = firstEntry
+                    end
+                    KillRecord(p3WretchRecord, currentTime, "vanished")
+                end
+            elseif scanned > 0 and p3WretchRecord and p3WretchRecord.status == STATUS_DEAD and p3SuspendedEntry then
+                local suspended = p3SuspendedEntry
+                p3SuspendedEntry = nil
+                if currentTime <= suspended.predictedStart + cfg.EXPIRE_GRACE then
+                    p3WretchRecord.status = STATUS_ALIVE
+                    p3WretchRecord.entries[#p3WretchRecord.entries + 1] = suspended
+                    Emit(EVENT_PREDICTED, suspended, { now = currentTime })
                 end
             end
             n92 = scanned
@@ -674,6 +687,8 @@ function WretchAoe.New(options)
     function machine:Stop()
         phase = PHASE_STOPPED
         records = {}
+        p3WretchRecord = nil
+        p3SuspendedEntry = nil
         n92 = 0
         hasR1Bar = false
     end

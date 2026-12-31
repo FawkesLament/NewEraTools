@@ -369,7 +369,7 @@ function Internals.StartAlerts(pull)
         return
     end
     local now = pull.startTime
-    ---@type table<integer, { expiresAt: number, cancelled: boolean, activated: boolean }>
+    ---@type table<integer, { activateAt: number, expiresAt: number, cancelled: boolean, activated: boolean }>
     local wretchHits = {}
     ---@type integer|nil
     local activeWretchHitIndex = nil
@@ -393,13 +393,15 @@ function Internals.StartAlerts(pull)
                 local capturedIndex = index
                 local difficultyID = pull.difficultyID
                 if mechanicId == Timeline.WRETCH_AOE then
+                    local activateElapsed = hitElapsed - mechanic.leadTime
                     local hitState = {
+                        activateAt = pull:ToWallTime(activateElapsed),
                         expiresAt = expiresAt,
                         cancelled = false,
                         activated = false,
                     }
                     wretchHits[index] = hitState
-                    pull:At(hitElapsed - mechanic.leadTime, function()
+                    pull:At(activateElapsed, function()
                         if hitState.cancelled then
                             return
                         end
@@ -449,7 +451,17 @@ function Internals.StartAlerts(pull)
                 if not hitState then
                     return
                 end
-                if eventType == WretchAoe.EVENTS.CONFIRMED then
+                if eventType == WretchAoe.EVENTS.PREDICTED then
+                    if hitState.cancelled then
+                        hitState.cancelled = false
+                        local currentTime = Timer.GetTime()
+                        if currentTime >= hitState.activateAt and currentTime < hitState.expiresAt then
+                            hitState.activated = true
+                            activeWretchHitIndex = hitIndex
+                            ShowCallout(Timeline.WRETCH_AOE, hitState.expiresAt, hitIndex, pull.difficultyID)
+                        end
+                    end
+                elseif eventType == WretchAoe.EVENTS.CONFIRMED then
                     hitState.expiresAt = entry.estimatedLand
                     if
                         hitState.activated
