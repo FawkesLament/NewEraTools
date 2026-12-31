@@ -1,9 +1,11 @@
--- Tactical Note callout runner: schedules live encounter and simulation test alerts onto CalloutManager.
+-- Tactical Note runtime runner: manages live encounter and test sessions for CalloutManager and scrolling preview.
 local _, ns = ...
+local L = ns.L
 local CalloutManager = ns.CalloutManager
 local EncounterPhases = ns.EncounterPhases
 local PhaseMachine = ns.PhaseMachine
 local ResourceScope = ns.ResourceScope
+local Util = ns.Util
 local Encounter = ns.Api.Encounter
 local Group = ns.Api.Group
 local Player = ns.Api.Player
@@ -28,6 +30,15 @@ local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 ---@field noteID string|nil
 ---@field currentPhase string|nil
 
+---@class TacticalNoteRunnerSessionInfo
+---@field mode "live"|"test"
+---@field encounterID integer
+---@field difficultyID integer
+---@field noteID string|nil
+---@field pull EncounterPull
+---@field machine PhaseMachine
+---@field groups TacticalNotePreviewGroup[]
+
 ---@class TacticalNoteSession
 ---@field isTest boolean
 ---@field encounterID integer
@@ -35,6 +46,8 @@ local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 ---@field noteID string|nil
 ---@field pull EncounterPull
 ---@field machine PhaseMachine
+---@field groups TacticalNotePreviewGroup[]
+---@field calloutScope ResourceScope|nil
 
 ---@class TacticalNoteCompiledCache
 ---@field encounterID integer
@@ -44,7 +57,7 @@ local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 ---@field raidText string|nil
 ---@field personalId string|nil
 ---@field personalText string|nil
----@field groups { prefix: string, events: TacticalNoteAlertEvent[] }[]
+---@field groups TacticalNotePreviewGroup[]
 ---@field totalEvents integer
 ---@field dirty boolean
 
@@ -55,6 +68,10 @@ local activeSession = nil
 local precompiled = nil
 ---@type { callback: fun(state: TacticalNoteTestState), active: boolean }[]
 local testListeners = {}
+---@type { callback: fun(info: TacticalNoteRunnerSessionInfo), active: boolean }[]
+local sessionStartedListeners = {}
+---@type { callback: fun(), active: boolean }[]
+local sessionEndedListeners = {}
 
 local SessionPullMethods = {}
 
@@ -136,6 +153,53 @@ local function NotifyTestStateChanged()
     end
 end
 
+---@return boolean
+local function HasAnyOutputEnabled()
+    return TacticalNote:IsCalloutEnabled() or TacticalNote:IsPreviewEnabled()
+end
+
+---@param session TacticalNoteSession
+---@return TacticalNoteRunnerSessionInfo
+local function BuildSessionInfo(session)
+    return {
+        mode = session.isTest and "test" or "live",
+        encounterID = session.encounterID,
+        difficultyID = session.difficultyID,
+        noteID = session.noteID,
+        pull = session.pull,
+        machine = session.machine,
+        groups = session.groups,
+    }
+end
+
+---@param session TacticalNoteSession
+local function NotifySessionStarted(session)
+    local info = BuildSessionInfo(session)
+    local snapshot = {}
+    for index = 1, #sessionStartedListeners do
+        snapshot[index] = sessionStartedListeners[index]
+    end
+    for index = 1, #snapshot do
+        local listener = snapshot[index]
+        if listener.active then
+            listener.callback(info)
+        end
+    end
+end
+
+local function NotifySessionEnded()
+    local snapshot = {}
+    for index = 1, #sessionEndedListeners do
+        snapshot[index] = sessionEndedListeners[index]
+    end
+    for index = 1, #snapshot do
+        local listener = snapshot[index]
+        if listener.active then
+            listener.callback()
+        end
+    end
+end
+
 local function DisposeActiveSession()
     local session = activeSession
     if not session then
@@ -143,18 +207,20 @@ local function DisposeActiveSession()
     end
     activeSession = nil
     session.pull.scope:Dispose()
+    NotifySessionEnded()
     if session.isTest then
         NotifyTestStateChanged()
     end
 end
 
+---@param calloutScope ResourceScope
 ---@param key string
 ---@param tag string|nil
 ---@param text string
 ---@param expiresAt number
 ---@param voiceCountdown 3|4|5|nil
-local function ShowAlert(key, tag, text, expiresAt, voiceCountdown)
-    if expiresAt <= Timer.GetTime() then
+local function ShowAlert(calloutScope, key, tag, text, expiresAt, voiceCountdown)
+    if calloutScope:IsDisposed() or expiresAt <= Timer.GetTime() then
         return
     end
     callouts:Show({
@@ -169,8 +235,9 @@ end
 
 ---@param pull EncounterPull
 ---@param machine PhaseMachine
----@param groups { prefix: string, events: TacticalNoteAlertEvent[] }[]
-local function ScheduleEventGroups(pull, machine, groups)
+---@param calloutScope ResourceScope
+---@param groups TacticalNotePreviewGroup[]
+local function ScheduleEventGroups(pull, machine, calloutScope, groups)
     ---@type table<string, { prefix: string, index: integer, event: TacticalNoteAlertEvent }[]>
     local byPhase = {}
     local phaseOrder = {}
@@ -178,24 +245,33 @@ local function ScheduleEventGroups(pull, machine, groups)
     for _, group in ipairs(groups) do
         local prefix = group.prefix
         for index, event in ipairs(group.events) do
-            if event.phaseId == nil then
-                local slotKey = prefix .. ":" .. tostring(index)
-                local triggerAt = math.max(0, event.seconds - event.leadSeconds)
-                pull:At(triggerAt, function()
-                    ShowAlert(slotKey, nil, event.text, pull:ToWallTime(event.seconds), event.voiceCountdown)
-                end)
-            else
-                local bucket = byPhase[event.phaseId]
-                if not bucket then
-                    bucket = {}
-                    byPhase[event.phaseId] = bucket
-                    phaseOrder[#phaseOrder + 1] = event.phaseId
+            if event.isMine ~= false then
+                if event.phaseId == nil then
+                    local slotKey = prefix .. ":" .. tostring(index)
+                    local triggerAt = math.max(0, event.seconds - event.leadSeconds)
+                    pull:At(triggerAt, function()
+                        ShowAlert(
+                            calloutScope,
+                            slotKey,
+                            nil,
+                            event.text,
+                            pull:ToWallTime(event.seconds),
+                            event.voiceCountdown
+                        )
+                    end)
+                else
+                    local bucket = byPhase[event.phaseId]
+                    if not bucket then
+                        bucket = {}
+                        byPhase[event.phaseId] = bucket
+                        phaseOrder[#phaseOrder + 1] = event.phaseId
+                    end
+                    bucket[#bucket + 1] = {
+                        prefix = prefix,
+                        index = index,
+                        event = event,
+                    }
                 end
-                bucket[#bucket + 1] = {
-                    prefix = prefix,
-                    index = index,
-                    event = event,
-                }
             end
         end
     end
@@ -204,6 +280,9 @@ local function ScheduleEventGroups(pull, machine, groups)
     for _, phaseId in ipairs(phaseOrder) do
         local bucket = byPhase[phaseId]
         machine:OnEnter(phaseId, function(phase)
+            if calloutScope:IsDisposed() then
+                return
+            end
             enterSeq = enterSeq + 1
             local seq = enterSeq
             local phaseTag = "phase:" .. phaseId .. ":" .. tostring(seq)
@@ -218,21 +297,30 @@ local function ScheduleEventGroups(pull, machine, groups)
                     local expiresAt = phase:ToWallTime(event.seconds)
                     local delay = math.max(0, phase:ToRealDelay(triggerAt - phase:GetElapsed()))
                     if delay <= 0 then
-                        ShowAlert(slotKey, nil, event.text, expiresAt, event.voiceCountdown)
+                        ShowAlert(calloutScope, slotKey, nil, event.text, expiresAt, event.voiceCountdown)
                     else
-                        pull.scope:After(delay, function()
-                            ShowAlert(slotKey, nil, event.text, expiresAt, event.voiceCountdown)
+                        calloutScope:After(delay, function()
+                            ShowAlert(calloutScope, slotKey, nil, event.text, expiresAt, event.voiceCountdown)
                         end)
                     end
                 else
                     if not boundPhaseCleanup then
                         boundPhaseCleanup = true
                         phase.scope:Add(function()
-                            callouts:DismissTag(phaseTag)
+                            if not calloutScope:IsDisposed() then
+                                callouts:DismissTag(phaseTag)
+                            end
                         end)
                     end
                     phase:At(triggerAt, function()
-                        ShowAlert(slotKey, phaseTag, event.text, phase:ToWallTime(event.seconds), event.voiceCountdown)
+                        ShowAlert(
+                            calloutScope,
+                            slotKey,
+                            phaseTag,
+                            event.text,
+                            phase:ToWallTime(event.seconds),
+                            event.voiceCountdown
+                        )
                     end)
                 end
             end
@@ -276,10 +364,13 @@ local function CompileEntries(encounterID, raid, personal, playerCtx)
             encounterID = encounterID,
             defaultLeadTime = defaultLeadTime,
             playerContext = ctx,
+            includeAll = true,
         })
         if #events > 0 then
             groups[#groups + 1] = {
                 prefix = entry.id,
+                source = entry.kind == TacticalNote.KIND_PERSONAL and TacticalNote.KIND_PERSONAL
+                    or TacticalNote.KIND_RAID,
                 events = events,
             }
             totalEvents = totalEvents + #events
@@ -335,7 +426,7 @@ local function PrecompileContext(ctx)
     if not ctx or ctx.locked then
         return
     end
-    if not ctx.encounterID or not TacticalNote:IsEnabled() or not TacticalNote:IsCalloutEnabled() then
+    if not ctx.encounterID or not TacticalNote:IsEnabled() or not HasAnyOutputEnabled() then
         precompiled = nil
         return
     end
@@ -362,7 +453,7 @@ end
 local function StartLiveEncounter(encounterID, difficultyID)
     DisposeActiveSession()
 
-    if not TacticalNote:IsEnabled() or not TacticalNote:IsCalloutEnabled() then
+    if not TacticalNote:IsEnabled() or not HasAnyOutputEnabled() then
         return
     end
 
@@ -383,8 +474,15 @@ local function StartLiveEncounter(encounterID, difficultyID)
     end
 
     local pull = NewSessionPull(encounterID, difficultyID or 0, false)
-    callouts:Bind(pull.scope)
     local machine = EncounterPhases.Start(pull)
+    local calloutScope = nil
+    if TacticalNote:IsCalloutEnabled() then
+        calloutScope = ResourceScope.New()
+        pull.scope:Add(function()
+            calloutScope:Dispose()
+        end)
+        callouts:Bind(calloutScope)
+    end
     activeSession = {
         isTest = false,
         encounterID = encounterID,
@@ -392,8 +490,13 @@ local function StartLiveEncounter(encounterID, difficultyID)
         noteID = nil,
         pull = pull,
         machine = machine,
+        groups = compiled.groups,
+        calloutScope = calloutScope,
     }
-    ScheduleEventGroups(pull, machine, compiled.groups)
+    if calloutScope then
+        ScheduleEventGroups(pull, machine, calloutScope, compiled.groups)
+    end
+    NotifySessionStarted(activeSession)
 end
 
 ---Subscribes to encounter lifecycle, room preloading, and enable toggles once (called from `TacticalNote:OnEnable`).
@@ -420,8 +523,11 @@ function Runner.Enable()
 
     TacticalNote:OnSettingsChanged(function()
         if activeSession and not activeSession.isTest then
-            if not TacticalNote:IsEnabled() or not TacticalNote:IsCalloutEnabled() then
+            if not TacticalNote:IsEnabled() or not HasAnyOutputEnabled() then
                 DisposeActiveSession()
+            elseif not TacticalNote:IsCalloutEnabled() and activeSession.calloutScope then
+                activeSession.calloutScope:Dispose()
+                activeSession.calloutScope = nil
             end
         end
         local ctx = TacticalNote:GetActiveContext()
@@ -454,9 +560,11 @@ end
 ---@class TacticalNoteTestOptions
 ---@field encounterID integer|nil
 ---@field noteID string|nil
+---@field kind "raid"|"personal"|nil
 ---@field text string
 
----Starts a 1x simulation test session for a single note; returns false if a live encounter is active.
+---Starts a 1x simulation test session for a single note; returns false if a live encounter is active
+---or neither Callout nor Scrolling Preview is enabled.
 ---@param opts TacticalNoteTestOptions
 ---@return boolean
 function Runner.StartTest(opts)
@@ -465,16 +573,45 @@ function Runner.StartTest(opts)
         return false
     end
 
+    local calloutOn = TacticalNote:IsCalloutEnabled()
+    local previewOn = TacticalNote:IsPreviewEnabled()
+    if not calloutOn and not previewOn then
+        Util.Print(L.TACTICAL_NOTE_TEST_NO_OUTPUT)
+        return false
+    end
+
     DisposeActiveSession()
 
     local encounterID = type(opts.encounterID) == "number" and opts.encounterID or TacticalNote.DEFAULT_ENCOUNTER_ID
     local pull = NewSessionPull(encounterID, 0, true)
-    callouts:Bind(pull.scope)
     local initialPhase = EncounterPhases.GetInitialPhase(encounterID)
     local machine = PhaseMachine.New(pull, initialPhase)
     machine:OnChanged(function()
         NotifyTestStateChanged()
     end)
+
+    local events = Parser.ParseNote(opts.text, {
+        encounterID = encounterID,
+        includeAll = true,
+    })
+    local source = opts.kind == TacticalNote.KIND_PERSONAL and TacticalNote.KIND_PERSONAL or TacticalNote.KIND_RAID
+    local groups = {}
+    if #events > 0 then
+        groups[1] = {
+            prefix = opts.noteID or "test",
+            source = source,
+            events = events,
+        }
+    end
+
+    local calloutScope = nil
+    if calloutOn then
+        calloutScope = ResourceScope.New()
+        pull.scope:Add(function()
+            calloutScope:Dispose()
+        end)
+        callouts:Bind(calloutScope)
+    end
 
     activeSession = {
         isTest = true,
@@ -483,20 +620,15 @@ function Runner.StartTest(opts)
         noteID = opts.noteID,
         pull = pull,
         machine = machine,
+        groups = groups,
+        calloutScope = calloutScope,
     }
 
-    local events = Parser.ParseNote(opts.text, {
-        encounterID = encounterID,
-    })
-    if #events > 0 then
-        ScheduleEventGroups(pull, machine, {
-            {
-                prefix = opts.noteID or "test",
-                events = events,
-            },
-        })
+    if calloutScope and #groups > 0 then
+        ScheduleEventGroups(pull, machine, calloutScope, groups)
     end
 
+    NotifySessionStarted(activeSession)
     NotifyTestStateChanged()
     return true
 end
@@ -532,6 +664,54 @@ end
 ---@return boolean
 function Runner.IsLiveActive()
     return activeSession ~= nil and activeSession.isTest == false
+end
+
+---Returns the active live or test session descriptor, or nil when idle.
+---@return TacticalNoteRunnerSessionInfo|nil
+function Runner.GetActiveSessionInfo()
+    return activeSession and BuildSessionInfo(activeSession) or nil
+end
+
+---Subscribes to live/test session start notifications.
+---@param callback fun(info: TacticalNoteRunnerSessionInfo)
+---@return fun() unsubscribe
+function Runner.OnSessionStarted(callback)
+    assert(type(callback) == "function", "Bad session start listener")
+    local entry = { callback = callback, active = true }
+    sessionStartedListeners[#sessionStartedListeners + 1] = entry
+    return function()
+        if not entry.active then
+            return
+        end
+        entry.active = false
+        for index, candidate in ipairs(sessionStartedListeners) do
+            if candidate == entry then
+                table.remove(sessionStartedListeners, index)
+                break
+            end
+        end
+    end
+end
+
+---Subscribes to live/test session end notifications.
+---@param callback fun()
+---@return fun() unsubscribe
+function Runner.OnSessionEnded(callback)
+    assert(type(callback) == "function", "Bad session end listener")
+    local entry = { callback = callback, active = true }
+    sessionEndedListeners[#sessionEndedListeners + 1] = entry
+    return function()
+        if not entry.active then
+            return
+        end
+        entry.active = false
+        for index, candidate in ipairs(sessionEndedListeners) do
+            if candidate == entry then
+                table.remove(sessionEndedListeners, index)
+                break
+            end
+        end
+    end
 end
 
 ---Subscribes to simulation test state transitions (start, stop, phase switch, live preemption).

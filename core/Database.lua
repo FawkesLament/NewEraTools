@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 33
+local SCHEMA_VERSION = 34
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -463,6 +463,34 @@ migrations[33] = function(saved)
                 end
             end
         end
+    end
+end
+
+-- TacticalNote: add scrolling preview filter and position settings under preview.
+migrations[34] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.TacticalNote or nil
+    if type(settings) ~= "table" then
+        return
+    end
+    local preview = settings.preview
+    if type(preview) ~= "table" then
+        preview = {}
+        settings.preview = preview
+    end
+    if type(preview.maxLines) ~= "number" or preview.maxLines < 1 then
+        preview.maxLines = 6
+    end
+    if preview.onlyMine == nil then
+        preview.onlyMine = false
+    end
+    if type(preview.position) ~= "table" then
+        preview.position = {
+            point = "CENTER",
+            relativePoint = "CENTER",
+            x = 360,
+            y = 80,
+        }
     end
 end
 

@@ -106,11 +106,15 @@ local RANGED_CLASSES = {
 ---@field leadSeconds number
 ---@field voiceCountdown 3|4|5|nil
 ---@field text string
+---@field fullText string
+---@field matchedText string|nil
+---@field isMine boolean
 
 ---@class TacticalNoteParseOptions
 ---@field encounterID integer|nil
 ---@field defaultLeadTime number|nil
 ---@field playerContext TacticalNotePlayerContext|nil
+---@field includeAll boolean|nil
 
 ---@param specID integer|nil
 ---@param role PlayerRole|nil
@@ -380,6 +384,7 @@ function Parser.ParseNote(rawText, opts)
         or Parser.BuildPlayerContext()
     local placeholderMap = Placeholders.ParseNote(rawText)
 
+    local includeAll = opts.includeAll == true
     local events = {}
     local lineIndex = 0
     local start = 1
@@ -423,25 +428,41 @@ function Parser.ParseNote(rawText, opts)
 
                 if not skipLine then
                     local body = line:sub(parsed.closePos + 1)
+                    local fullText = body:match("^[ \t\r]*(.-)[ \t\r]*$") or ""
                     local segments = ParseAudienceSegments(body)
-                    if #segments > 0 then
-                        local matchedTexts = {}
-                        for _, segment in ipairs(segments) do
-                            if MatchesSegment(segment, playerCtx, placeholderMap) then
-                                matchedTexts[#matchedTexts + 1] = segment.text
-                            end
+                    local matchedTexts = {}
+                    for _, segment in ipairs(segments) do
+                        if MatchesSegment(segment, playerCtx, placeholderMap) then
+                            matchedTexts[#matchedTexts + 1] = segment.text
                         end
-                        if #matchedTexts > 0 then
-                            events[#events + 1] = {
-                                line = lineIndex,
-                                seconds = timeParam.seconds,
-                                phaseId = phaseId,
-                                persistPhase = persistPhase,
-                                leadSeconds = leadSeconds,
-                                voiceCountdown = voiceCountdown,
-                                text = table.concat(matchedTexts, SEGMENT_JOINER),
-                            }
-                        end
+                    end
+                    if #matchedTexts > 0 then
+                        local matchedText = table.concat(matchedTexts, SEGMENT_JOINER)
+                        events[#events + 1] = {
+                            line = lineIndex,
+                            seconds = timeParam.seconds,
+                            phaseId = phaseId,
+                            persistPhase = persistPhase,
+                            leadSeconds = leadSeconds,
+                            voiceCountdown = voiceCountdown,
+                            text = matchedText,
+                            fullText = fullText,
+                            matchedText = matchedText,
+                            isMine = true,
+                        }
+                    elseif includeAll and fullText ~= "" then
+                        events[#events + 1] = {
+                            line = lineIndex,
+                            seconds = timeParam.seconds,
+                            phaseId = phaseId,
+                            persistPhase = persistPhase,
+                            leadSeconds = leadSeconds,
+                            voiceCountdown = voiceCountdown,
+                            text = fullText,
+                            fullText = fullText,
+                            matchedText = nil,
+                            isMine = false,
+                        }
                     end
                 end
             end
@@ -454,4 +475,18 @@ function Parser.ParseNote(rawText, opts)
     end
 
     return events
+end
+
+---Parses `rawText` and returns all valid `{time:...}` timeline entries (both matched and unmatched).
+---@param rawText string|nil
+---@param opts TacticalNoteParseOptions|nil
+---@return TacticalNoteAlertEvent[]
+function Parser.ParseTimeline(rawText, opts)
+    local merged = {
+        encounterID = opts and opts.encounterID or nil,
+        defaultLeadTime = opts and opts.defaultLeadTime or nil,
+        playerContext = opts and opts.playerContext or nil,
+        includeAll = true,
+    }
+    return Parser.ParseNote(rawText, merged)
 end

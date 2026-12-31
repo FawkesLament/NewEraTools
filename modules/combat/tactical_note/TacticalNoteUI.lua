@@ -21,12 +21,14 @@ local Spacing = Theme.Spacing
 local TacticalNote = ns.Modules.Get("TacticalNote")
 local Internals = ns.Modules.Internals("TacticalNote")
 local Diagnostics = Internals.Diagnostics
+local PreviewController = Internals.PreviewController
 local Runner = Internals.Runner
 local Sync = Internals.Sync
 local Syntax = Internals.Syntax
 local Editor = Internals.Editor
 local NameDialog = Internals.NameDialog
 local ActionMenu = Internals.ActionMenu
+local PreviewWindow = Internals.PreviewWindow
 local SettingsTab = Internals.SettingsTab
 local HelpTab = Internals.HelpTab
 
@@ -108,6 +110,7 @@ local ui = {
     nameDialog = nil,
     actionMenu = nil,
     deleteConfirmWindow = nil,
+    previewWindow = nil,
     refreshLayoutHeights = nil,
 }
 
@@ -1242,6 +1245,7 @@ local function Build(container)
         Runner.StartTest({
             encounterID = state.encounterID,
             noteID = entry.id,
+            kind = entry.kind,
             text = entry.text,
         })
     end)
@@ -1469,6 +1473,33 @@ function TacticalNote:OnEnable()
     Syntax.SetPlayerColorResolver(TacticalNote.ResolveRosterPlayerColor)
     self:EnableContextTracking()
     Runner.Enable()
+    if not ui.previewWindow then
+        ui.previewWindow = PreviewWindow.Create({
+            layoutId = "TacticalNote:preview",
+            layoutLabel = L.TACTICAL_NOTE_SETTINGS_PREVIEW_TITLE,
+            maxLines = self:GetPreviewMaxLines(),
+            isEnabled = function()
+                return self:IsEnabled() and self:IsPreviewEnabled()
+            end,
+            getPosition = function()
+                return self:GetPreviewPosition()
+            end,
+            setPosition = function(position)
+                self:SetPreviewPosition(position)
+            end,
+            getDefaultPosition = function()
+                return self:GetDefaultPreviewPosition()
+            end,
+            onEditModeChanged = function(editing)
+                if not editing then
+                    PreviewController.Sync()
+                end
+            end,
+        })
+        ui.previewWindow:Ensure()
+    end
+    PreviewController.SetWindow(ui.previewWindow)
+    PreviewController.Enable()
     Sync.Enable()
     self:OnSyncedNoteApplied(function(entry)
         if not ui.container or not ui.container:IsVisible() then

@@ -719,6 +719,7 @@ L.TACTICAL_NOTE_TAB_SETTINGS = "通用设置"
 L.TACTICAL_NOTE_TAB_HELP = "使用帮助"
 L.TACTICAL_NOTE_SETTINGS_PREVIEW_TITLE = "滚动预览窗"
 L.TACTICAL_NOTE_SETTINGS_PREVIEW_COMING_SOON = "敬请期待"
+L.TACTICAL_NOTE_TEST_NO_OUTPUT = "请先启用大字提醒或滚动预览窗后再开始测试。"
 L.TACTICAL_NOTE_HELP_TIME_TITLE = "{time:...} 时间提醒（每行一条）"
 L.TACTICAL_NOTE_HELP_TIME_FORMAT =
     "- 基本写法：{time:时间} @提醒对象 提醒内容。时间可写 分:秒 或秒数（如 1:12.5、90），默认从开怪算起；括号和冒号需用英文符号。"

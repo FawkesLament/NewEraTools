@@ -1,0 +1,1024 @@
+-- Tactical Note scrolling preview HUD window: pure view host and LayoutEditor integration.
+local _, ns = ...
+local Assets = ns.Assets
+local FloatingWindow = ns.FloatingWindow
+local LayoutEditor = ns.LayoutEditor
+local Theme = ns.Theme
+local Widgets = ns.Widgets
+local Timer = ns.Api.Timer
+
+local Colors = Theme.Colors
+local Fonts = Theme.Fonts
+
+local Internals = ns.Modules.Internals("TacticalNote")
+
+local PreviewWindow = {}
+Internals.PreviewWindow = PreviewWindow
+
+---@alias TacticalNotePreviewSource "raid"|"personal"
+---@alias TacticalNotePreviewMode "live"|"test"
+
+---@class TacticalNotePreviewRow
+---@field key string
+---@field source TacticalNotePreviewSource
+---@field isMine boolean
+---@field text string
+---@field expiresAt number|nil  GetTime() timestamp in seconds (live/test; mutually exclusive with previewRemaining).
+---@field previewRemaining number|nil  Static remaining seconds for edit preview (mutually exclusive with expiresAt).
+---@field leadSeconds number
+---@field graceSeconds number
+
+---@class TacticalNotePreviewState
+---@field mode TacticalNotePreviewMode
+---@field rows TacticalNotePreviewRow[]  Pre-sorted ascending by expiresAt and pre-sliced to at most maxLines.
+
+---@class TacticalNotePreviewWindowOptions
+---@field layoutId string
+---@field layoutLabel string
+---@field maxLines integer
+---@field isEnabled fun(): boolean  Used by LayoutEditor to decide whether this element participates in layout editing.
+---@field getPosition fun(): FloatingWindowPosition
+---@field setPosition fun(position: FloatingWindowPosition)
+---@field getDefaultPosition fun(): FloatingWindowPosition
+---@field buildEditPreviewRows (fun(maxLines: integer): TacticalNotePreviewRow[])|nil
+---@field onEditModeChanged (fun(editing: boolean))|nil
+
+---@class TacticalNotePreviewWindow
+---@field Ensure fun(self: TacticalNotePreviewWindow): FloatingWindow|nil
+---  No-op while IsEditing(); rows must be pre-sorted ascending by expiresAt and <= maxLines.
+---@field ApplyState fun(self: TacticalNotePreviewWindow, state: TacticalNotePreviewState)
+---  No-op while IsEditing(); leaving edit mode delegates re-sync via onEditModeChanged(false).
+---@field Clear fun(self: TacticalNotePreviewWindow)
+---@field SetMaxLines fun(self: TacticalNotePreviewWindow, maxLines: integer)
+---@field SetPosition fun(self: TacticalNotePreviewWindow, position: FloatingWindowPosition)
+---@field IsEditing fun(self: TacticalNotePreviewWindow): boolean
+---@field IsShown fun(self: TacticalNotePreviewWindow): boolean
+---@field GetFrame fun(self: TacticalNotePreviewWindow): FloatingWindow|nil
+
+local CFG = {
+    WINDOW_WIDTH = 300,
+    ROW_HEIGHT = 26,
+    ROW_GAP = 2,
+    STRIPE_WIDTH = 3,
+    TIME_WIDTH = 46,
+    TIME_PAD_LEFT = 6,
+    TEXT_PAD_LEFT = 8,
+    TEXT_PAD_RIGHT = 8,
+    PROGRESS_HEIGHT = 2,
+    TIME_FONT_SIZE = 13,
+    TEXT_FONT_SIZE = 12,
+    DECIMAL_THRESHOLD = 10,
+    FAST_TICK_INTERVAL = 0.1,
+    SLOW_TICK_INTERVAL = 0.25,
+    TEST_BADGE_HEIGHT = 14,
+    TEST_BADGE_PAD_X = 5,
+    TEST_BADGE_GAP_Y = 3,
+    PERSONAL_PREFIX = "• ",
+    EXPIRED_LABEL = "NOW",
+    TEST_BADGE_LABEL = "TEST",
+}
+
+local function Rgb(r, g, b, a)
+    return { r = r / 255, g = g / 255, b = b / 255, a = a or 1 }
+end
+
+local TIER_RAID_MINE = {
+    stripe = Rgb(0xE5, 0xB8, 0x5B, 1),
+    bg = Rgb(0x14, 0x16, 0x1A, 0.82),
+    text = Rgb(0xF4, 0xF6, 0xF8, 1),
+    timeNormal = Rgb(0xE8, 0xEC, 0xF2, 1),
+    timeImminent = Rgb(0xF6, 0xC8, 0x5F, 1),
+    bar = Rgb(0xE5, 0xB8, 0x5B, 0.82),
+    prefix = "",
+}
+
+local TIER_PERSONAL = {
+    stripe = Rgb(0x89, 0xB4, 0xD8, 1),
+    bg = Rgb(0x12, 0x15, 0x1A, 0.76),
+    text = Rgb(0xE2, 0xEA, 0xF2, 1),
+    timeNormal = Rgb(0xC8, 0xD8, 0xE6, 1),
+    timeImminent = Rgb(0xF6, 0xC8, 0x5F, 1),
+    bar = Rgb(0x89, 0xB4, 0xD8, 0.82),
+    prefix = CFG.PERSONAL_PREFIX,
+}
+
+local TIER_RAID_OTHER = {
+    stripe = Rgb(0xFF, 0xFF, 0xFF, 0.12),
+    bg = Rgb(0x0B, 0x0D, 0x10, 0.45),
+    text = Rgb(0x7E, 0x86, 0x91, 1),
+    timeNormal = Rgb(0x6B, 0x73, 0x7E, 1),
+    timeImminent = Rgb(0xAE, 0xB6, 0xC2, 1),
+    bar = Rgb(0xAE, 0xB6, 0xC2, 0.45),
+    prefix = "",
+}
+
+local TEST_BADGE_BG = Rgb(0x14, 0x16, 0x1A, 0.75)
+local TEST_BADGE_TEXT = Rgb(0xAE, 0xB6, 0xC2, 0.90)
+
+local DEFAULT_EDIT_ROWS = {
+    {
+        key = "edit:1",
+        source = "raid",
+        isMine = true,
+        text = "@all 集合分摊",
+        previewRemaining = 0,
+        leadSeconds = 5,
+        graceSeconds = 1.5,
+    },
+    {
+        key = "edit:2",
+        source = "raid",
+        isMine = true,
+        text = "@healer 团队减伤",
+        previewRemaining = 3.2,
+        leadSeconds = 5,
+        graceSeconds = 1.5,
+    },
+    {
+        key = "edit:3",
+        source = "personal",
+        isMine = true,
+        text = "个人爆发药水",
+        previewRemaining = 8.4,
+        leadSeconds = 5,
+        graceSeconds = 1.5,
+    },
+    {
+        key = "edit:4",
+        source = "raid",
+        isMine = false,
+        text = "@tank 换嘲",
+        previewRemaining = 14,
+        leadSeconds = 5,
+        graceSeconds = 1.5,
+    },
+    {
+        key = "edit:5",
+        source = "raid",
+        isMine = true,
+        text = "@all 分散躲圈",
+        previewRemaining = 24,
+        leadSeconds = 5,
+        graceSeconds = 1.5,
+    },
+    {
+        key = "edit:6",
+        source = "personal",
+        isMine = true,
+        text = "留位移准备转阶段",
+        previewRemaining = 35,
+        leadSeconds = 5,
+        graceSeconds = 1.5,
+    },
+}
+
+---@param value any
+---@return integer
+local function NormalizeMaxLines(value)
+    if type(value) ~= "number" or value ~= value or value < 1 then
+        return 1
+    end
+    return math.floor(value + 0.5)
+end
+
+---@param source TacticalNotePreviewSource
+---@param isMine boolean
+---@return table
+local function ResolveTier(source, isMine)
+    if source == "personal" then
+        return TIER_PERSONAL
+    end
+    if isMine then
+        return TIER_RAID_MINE
+    end
+    return TIER_RAID_OTHER
+end
+
+---@param tex Texture
+---@param color { r: number, g: number, b: number, a: number }
+local function PaintTexture(tex, color)
+    tex:SetVertexColor(color.r, color.g, color.b, color.a)
+end
+
+---@param label FontString|nil
+---@param color { r: number, g: number, b: number, a: number|nil }
+local function PaintText(label, color)
+    if label then
+        label:SetTextColor(color.r, color.g, color.b, color.a or 1)
+    end
+end
+
+---Formats countdown: "NOW" at <= 0, floored tenths below 10s, "%ds" for 10s..59s, and "m:ss" at >= 60s.
+---@param remaining number
+---@return number displayKey
+---@return string formatted
+local function FormatCountdown(remaining)
+    if remaining <= 0 then
+        return -1, CFG.EXPIRED_LABEL
+    end
+    if remaining < CFG.DECIMAL_THRESHOLD then
+        local tenths = math.floor(remaining * 10 + 1e-6) / 10
+        return tenths, string.format("%.1f", tenths)
+    end
+    local whole = math.ceil(remaining)
+    if whole >= 60 then
+        local minutes = math.floor(whole / 60)
+        local seconds = whole % 60
+        return whole, string.format("%d:%02d", minutes, seconds)
+    end
+    return whole, string.format("%ds", whole)
+end
+
+---@param count integer
+---@return number
+local function ComputeWindowHeight(count)
+    return count * CFG.ROW_HEIGHT + math.max(0, count - 1) * CFG.ROW_GAP
+end
+
+---@param maxLines integer
+---@return TacticalNotePreviewRow[]
+local function BuildFallbackEditRows(maxLines)
+    local result = {}
+    local count = math.min(maxLines, #DEFAULT_EDIT_ROWS)
+    for index = 1, count do
+        result[index] = DEFAULT_EDIT_ROWS[index]
+    end
+    return result
+end
+
+---@param parent Frame
+---@param index integer
+---@return table
+local function CreateRowSlot(parent, index)
+    local frame = CreateFrame("Frame", nil, parent)
+    frame:EnableMouse(false)
+    frame:SetHeight(CFG.ROW_HEIGHT)
+    local offsetY = -((index - 1) * (CFG.ROW_HEIGHT + CFG.ROW_GAP))
+    frame:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, offsetY)
+    frame:SetPoint("TOPRIGHT", parent, "TOPRIGHT", 0, offsetY)
+    frame:Hide()
+
+    local bg = frame:CreateTexture(nil, "BACKGROUND")
+    bg:SetTexture(Assets.Textures.WHITE)
+    bg:SetAllPoints(frame)
+
+    local stripe = frame:CreateTexture(nil, "ARTWORK")
+    stripe:SetTexture(Assets.Textures.WHITE)
+    stripe:SetWidth(CFG.STRIPE_WIDTH)
+    stripe:SetPoint("TOPLEFT", frame, "TOPLEFT", 0, 0)
+    stripe:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+
+    local timeSlot = CreateFrame("Frame", nil, frame)
+    timeSlot:EnableMouse(false)
+    timeSlot:SetWidth(CFG.TIME_WIDTH)
+    timeSlot:SetPoint("TOPLEFT", stripe, "TOPRIGHT", CFG.TIME_PAD_LEFT, 0)
+    timeSlot:SetPoint("BOTTOMLEFT", stripe, "BOTTOMRIGHT", CFG.TIME_PAD_LEFT, 0)
+
+    local timeFontPath = (Assets.FontFiles and Assets.FontFiles.EXPRESSWAY) or STANDARD_TEXT_FONT
+    local timeText = timeSlot:CreateFontString(nil, "OVERLAY")
+    timeText:SetFont(timeFontPath, CFG.TIME_FONT_SIZE, "OUTLINE")
+    timeText:SetPoint("RIGHT", timeSlot, "RIGHT", 0, 0)
+    timeText:SetJustifyH("RIGHT")
+    timeText:SetJustifyV("MIDDLE")
+    timeText:SetWordWrap(false)
+    if timeText.SetShadowOffset then
+        timeText:SetShadowOffset(1, -1)
+    end
+    if timeText.SetShadowColor then
+        timeText:SetShadowColor(0, 0, 0, 0.85)
+    end
+
+    local textLabel = Widgets.CreateLabel(frame, Fonts.BODY, "")
+    textLabel:SetFont(STANDARD_TEXT_FONT, CFG.TEXT_FONT_SIZE, "")
+    textLabel:SetJustifyH("LEFT")
+    textLabel:SetJustifyV("MIDDLE")
+    textLabel:SetWordWrap(false)
+    if textLabel.SetNonSpaceWrap then
+        textLabel:SetNonSpaceWrap(false)
+    end
+    if textLabel.SetMaxLines then
+        textLabel:SetMaxLines(1)
+    end
+    if textLabel.SetShadowOffset then
+        textLabel:SetShadowOffset(1, -1)
+    end
+    if textLabel.SetShadowColor then
+        textLabel:SetShadowColor(0, 0, 0, 0.85)
+    end
+    textLabel:SetPoint("TOPLEFT", timeSlot, "TOPRIGHT", CFG.TEXT_PAD_LEFT, 0)
+    textLabel:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", -CFG.TEXT_PAD_RIGHT, 0)
+
+    local barClip = CreateFrame("Frame", nil, frame)
+    barClip:EnableMouse(false)
+    barClip:SetClipsChildren(true)
+    barClip:SetHeight(CFG.PROGRESS_HEIGHT)
+    barClip:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 0, 0)
+    barClip:SetPoint("BOTTOMRIGHT", frame, "BOTTOMRIGHT", 0, 0)
+    barClip:Hide()
+
+    local barFill = barClip:CreateTexture(nil, "OVERLAY")
+    barFill:SetTexture(Assets.Textures.WHITE)
+    barFill:SetHeight(CFG.PROGRESS_HEIGHT)
+    barFill:SetWidth(CFG.WINDOW_WIDTH)
+    barFill:SetPoint("BOTTOMLEFT", barClip, "BOTTOMLEFT", 0, 0)
+
+    local barAnimGroup = barFill:CreateAnimationGroup()
+    local barAnim = barAnimGroup:CreateAnimation("Translation")
+    barAnim:SetOrder(1)
+
+    local fadeAnimGroup = frame:CreateAnimationGroup()
+    local fadeAnim = fadeAnimGroup:CreateAnimation("Alpha")
+    fadeAnim:SetOrder(1)
+
+    return {
+        frame = frame,
+        bg = bg,
+        stripe = stripe,
+        timeSlot = timeSlot,
+        timeText = timeText,
+        textLabel = textLabel,
+        barClip = barClip,
+        barFill = barFill,
+        barAnimGroup = barAnimGroup,
+        barAnim = barAnim,
+        fadeAnimGroup = fadeAnimGroup,
+        fadeAnim = fadeAnim,
+        generation = 0,
+        phaseTimer = nil,
+        boundMode = nil,
+        boundKey = nil,
+        boundExpiresAt = nil,
+        boundLeadSeconds = nil,
+        boundGraceSeconds = nil,
+        currentPhase = nil,
+        shownTimeKey = nil,
+        tier = TIER_RAID_MINE,
+    }
+end
+
+---@param row table
+local function CancelRowTimer(row)
+    if row.phaseTimer then
+        row.phaseTimer:Cancel()
+        row.phaseTimer = nil
+    end
+end
+
+---@param row table
+---@param remaining number
+local function UpdateRowCountdownText(row, remaining)
+    local displayKey, formatted = FormatCountdown(remaining)
+    if displayKey ~= row.shownTimeKey then
+        row.shownTimeKey = displayKey
+        row.timeText:SetText(formatted)
+    end
+end
+
+---@param row table
+local function ResetRowTiming(row)
+    row.generation = row.generation + 1
+    CancelRowTimer(row)
+    row.barAnimGroup:SetScript("OnFinished", nil)
+    row.barAnimGroup:Stop()
+    row.barClip:Hide()
+    row.fadeAnimGroup:SetScript("OnFinished", nil)
+    row.fadeAnimGroup:Stop()
+    row.frame:SetAlpha(1)
+    row.shownTimeKey = nil
+    row.boundMode = nil
+    row.boundKey = nil
+    row.boundExpiresAt = nil
+    row.boundLeadSeconds = nil
+    row.boundGraceSeconds = nil
+    row.currentPhase = nil
+end
+
+---@param row table
+local function ClearRow(row)
+    ResetRowTiming(row)
+    row.timeText:SetText("")
+    row.textLabel:SetText("")
+    row.frame:Hide()
+end
+
+---@param row table
+---@param data TacticalNotePreviewRow
+local function ApplyRowAppearance(row, data)
+    local tier = ResolveTier(data.source, data.isMine == true)
+    row.tier = tier
+    PaintTexture(row.bg, tier.bg)
+    PaintTexture(row.stripe, tier.stripe)
+    PaintTexture(row.barFill, tier.bar)
+    PaintText(row.textLabel, tier.text)
+    local displayText = tier.prefix ~= "" and (tier.prefix .. (data.text or "")) or (data.text or "")
+    row.textLabel:SetText(displayText)
+
+    local timeColor = (row.currentPhase == "imminent" or row.currentPhase == "expired") and tier.timeImminent
+        or tier.timeNormal
+    PaintText(row.timeText, timeColor)
+end
+
+---@param row table
+---@param expiresAt number
+---@param graceSeconds number
+---@param now number
+---@param onPhaseChanged fun()
+local function EnterExpired(row, expiresAt, graceSeconds, now, onPhaseChanged)
+    CancelRowTimer(row)
+    row.barAnimGroup:SetScript("OnFinished", nil)
+    row.barAnimGroup:Stop()
+    row.barClip:Hide()
+
+    local remainingGrace = (expiresAt + graceSeconds) - now
+    if remainingGrace <= 0 then
+        ClearRow(row)
+        onPhaseChanged()
+        return
+    end
+
+    row.currentPhase = "expired"
+    UpdateRowCountdownText(row, 0)
+    PaintText(row.timeText, row.tier.timeImminent)
+
+    row.fadeAnimGroup:SetScript("OnFinished", nil)
+    row.fadeAnimGroup:Stop()
+    row.frame:SetAlpha(1)
+    row.fadeAnim:SetFromAlpha(1)
+    row.fadeAnim:SetToAlpha(0)
+    row.fadeAnim:SetDuration(remainingGrace)
+
+    local gen = row.generation
+    row.fadeAnimGroup:SetScript("OnFinished", function()
+        if row.generation == gen then
+            row.frame:Hide()
+            row.frame:SetAlpha(1)
+        end
+    end)
+    row.fadeAnimGroup:Play()
+    onPhaseChanged()
+end
+
+---@param row table
+---@param expiresAt number
+---@param leadSeconds number
+---@param graceSeconds number
+---@param now number
+---@param onPhaseChanged fun()
+local function EnterImminent(row, expiresAt, leadSeconds, graceSeconds, now, onPhaseChanged)
+    CancelRowTimer(row)
+    local remaining = expiresAt - now
+    if remaining <= 0 then
+        EnterExpired(row, expiresAt, graceSeconds, now, onPhaseChanged)
+        return
+    end
+
+    row.currentPhase = "imminent"
+    UpdateRowCountdownText(row, remaining)
+    PaintText(row.timeText, row.tier.timeImminent)
+
+    local ratio = leadSeconds > 0 and math.min(math.max(remaining / leadSeconds, 0), 1) or 0
+    if ratio > 0 then
+        local barWidth = CFG.WINDOW_WIDTH
+        local startOffsetX = -(1 - ratio) * barWidth
+        local travelX = -(ratio * barWidth)
+
+        row.barAnimGroup:SetScript("OnFinished", nil)
+        row.barAnimGroup:Stop()
+        row.barFill:ClearAllPoints()
+        row.barFill:SetWidth(barWidth)
+        row.barFill:SetPoint("BOTTOMLEFT", row.barClip, "BOTTOMLEFT", startOffsetX, 0)
+        PaintTexture(row.barFill, row.tier.bar)
+        row.barAnim:SetOffset(travelX, 0)
+        row.barAnim:SetDuration(remaining)
+
+        local gen = row.generation
+        row.barAnimGroup:SetScript("OnFinished", function()
+            if row.generation == gen then
+                row.barClip:Hide()
+            end
+        end)
+        row.barClip:Show()
+        row.barAnimGroup:Play()
+    else
+        row.barClip:Hide()
+    end
+
+    local gen = row.generation
+    row.phaseTimer = Timer.NewTimer(remaining, function()
+        if row.generation ~= gen then
+            return
+        end
+        row.phaseTimer = nil
+        EnterExpired(row, expiresAt, graceSeconds, Timer.GetTime(), onPhaseChanged)
+    end)
+    onPhaseChanged()
+end
+
+---@param row table
+---@param expiresAt number
+---@param leadSeconds number
+---@param graceSeconds number
+---@param now number
+---@param onPhaseChanged fun()
+local function EnterUpcoming(row, expiresAt, leadSeconds, graceSeconds, now, onPhaseChanged)
+    CancelRowTimer(row)
+    local remaining = expiresAt - now
+    if remaining <= 0 then
+        EnterExpired(row, expiresAt, graceSeconds, now, onPhaseChanged)
+        return
+    end
+    if leadSeconds > 0 and remaining <= leadSeconds then
+        EnterImminent(row, expiresAt, leadSeconds, graceSeconds, now, onPhaseChanged)
+        return
+    end
+
+    row.currentPhase = "upcoming"
+    row.barClip:Hide()
+    UpdateRowCountdownText(row, remaining)
+    PaintText(row.timeText, row.tier.timeNormal)
+
+    local gen = row.generation
+    if leadSeconds > 0 then
+        local delay = remaining - leadSeconds
+        row.phaseTimer = Timer.NewTimer(delay, function()
+            if row.generation ~= gen then
+                return
+            end
+            row.phaseTimer = nil
+            EnterImminent(row, expiresAt, leadSeconds, graceSeconds, Timer.GetTime(), onPhaseChanged)
+        end)
+    else
+        row.phaseTimer = Timer.NewTimer(remaining, function()
+            if row.generation ~= gen then
+                return
+            end
+            row.phaseTimer = nil
+            EnterExpired(row, expiresAt, graceSeconds, Timer.GetTime(), onPhaseChanged)
+        end)
+    end
+end
+
+---@param row table
+---@param data TacticalNotePreviewRow
+---@param mode TacticalNotePreviewMode
+---@param now number
+---@param onPhaseChanged fun()
+local function BindLiveRow(row, data, mode, now, onPhaseChanged)
+    local expiresAt = data.expiresAt
+    if type(expiresAt) ~= "number" then
+        ClearRow(row)
+        return
+    end
+    local leadSeconds = type(data.leadSeconds) == "number" and data.leadSeconds > 0 and data.leadSeconds or 0
+    local graceSeconds = type(data.graceSeconds) == "number" and data.graceSeconds > 0 and data.graceSeconds or 0
+
+    if now >= expiresAt + graceSeconds then
+        ClearRow(row)
+        return
+    end
+
+    -- Incremental update: preserve running AnimationGroup and phaseTimer when timing is unchanged.
+    if
+        row.boundMode == mode
+        and row.boundKey == data.key
+        and row.boundExpiresAt == expiresAt
+        and row.boundLeadSeconds == leadSeconds
+        and row.boundGraceSeconds == graceSeconds
+    then
+        ApplyRowAppearance(row, data)
+        return
+    end
+
+    ResetRowTiming(row)
+    row.boundMode = mode
+    row.boundKey = data.key
+    row.boundExpiresAt = expiresAt
+    row.boundLeadSeconds = leadSeconds
+    row.boundGraceSeconds = graceSeconds
+
+    ApplyRowAppearance(row, data)
+    row.frame:Show()
+
+    local remaining = expiresAt - now
+    if remaining <= 0 then
+        EnterExpired(row, expiresAt, graceSeconds, now, onPhaseChanged)
+    elseif leadSeconds > 0 and remaining <= leadSeconds then
+        EnterImminent(row, expiresAt, leadSeconds, graceSeconds, now, onPhaseChanged)
+    else
+        EnterUpcoming(row, expiresAt, leadSeconds, graceSeconds, now, onPhaseChanged)
+    end
+end
+
+---@param row table
+---@param data TacticalNotePreviewRow
+local function BindEditRow(row, data)
+    ResetRowTiming(row)
+    row.boundMode = "edit"
+    row.boundKey = data.key
+
+    local remaining = type(data.previewRemaining) == "number" and data.previewRemaining or 0
+    local leadSeconds = type(data.leadSeconds) == "number" and data.leadSeconds > 0 and data.leadSeconds or 0
+
+    if remaining <= 0 then
+        row.currentPhase = "expired"
+    elseif leadSeconds > 0 and remaining <= leadSeconds then
+        row.currentPhase = "imminent"
+    else
+        row.currentPhase = "upcoming"
+    end
+
+    ApplyRowAppearance(row, data)
+    UpdateRowCountdownText(row, remaining)
+
+    if row.currentPhase == "imminent" then
+        local ratio = math.min(math.max(remaining / leadSeconds, 0), 1)
+        row.barFill:ClearAllPoints()
+        row.barFill:SetWidth(math.max(1, ratio * CFG.WINDOW_WIDTH))
+        row.barFill:SetPoint("BOTTOMLEFT", row.barClip, "BOTTOMLEFT", 0, 0)
+        row.barClip:Show()
+    else
+        row.barClip:Hide()
+    end
+
+    row.frame:SetAlpha(row.currentPhase == "expired" and 0.65 or 1)
+    row.frame:Show()
+end
+
+---@return number
+local function MainPanelScale()
+    local mainPanel = ns.MainPanel
+    if mainPanel and mainPanel.GetScale then
+        return mainPanel.GetScale()
+    end
+    return 1
+end
+
+---Creates a scrolling preview HUD window handle; frames are lazily created on Ensure().
+---@param opts TacticalNotePreviewWindowOptions
+---@return TacticalNotePreviewWindow
+function PreviewWindow.Create(opts)
+    assert(type(opts) == "table", "PreviewWindow.Create requires options")
+
+    local maxLines = NormalizeMaxLines(opts.maxLines)
+    ---@type FloatingWindow|nil
+    local window = nil
+    ---@type Frame|nil
+    local testBadge = nil
+    ---@type table[]
+    local rowPool = {}
+    local layoutRegistered = false
+    local scaleListening = false
+    local editing = false
+    local clockTicker = nil
+    local clockTickerInterval = nil
+
+    local function StopClockTicker()
+        if clockTicker then
+            clockTicker:Cancel()
+            clockTicker = nil
+        end
+        clockTickerInterval = nil
+    end
+
+    local SyncClockTicker
+
+    local function TickCountdowns()
+        if editing or not window or not window:IsShown() then
+            StopClockTicker()
+            return
+        end
+        local now = Timer.GetTime()
+        local hasCounting = false
+        local needsFast = false
+
+        for index = 1, maxLines do
+            local row = rowPool[index]
+            if
+                row
+                and row.frame:IsShown()
+                and row.boundExpiresAt ~= nil
+                and (row.currentPhase == "upcoming" or row.currentPhase == "imminent")
+            then
+                local remaining = row.boundExpiresAt - now
+                if remaining > 0 then
+                    UpdateRowCountdownText(row, remaining)
+                    hasCounting = true
+                    if remaining < CFG.DECIMAL_THRESHOLD then
+                        needsFast = true
+                    end
+                end
+            end
+        end
+
+        if not hasCounting then
+            StopClockTicker()
+            return
+        end
+        local desiredInterval = needsFast and CFG.FAST_TICK_INTERVAL or CFG.SLOW_TICK_INTERVAL
+        if desiredInterval ~= clockTickerInterval then
+            StopClockTicker()
+            clockTickerInterval = desiredInterval
+            clockTicker = Timer.NewTicker(desiredInterval, TickCountdowns)
+        end
+    end
+
+    SyncClockTicker = function()
+        if editing or not window or not window:IsShown() then
+            StopClockTicker()
+            return
+        end
+        local now = Timer.GetTime()
+        local hasCounting = false
+        local needsFast = false
+        for index = 1, maxLines do
+            local row = rowPool[index]
+            if
+                row
+                and row.frame:IsShown()
+                and row.boundExpiresAt ~= nil
+                and (row.currentPhase == "upcoming" or row.currentPhase == "imminent")
+            then
+                local remaining = row.boundExpiresAt - now
+                if remaining > 0 then
+                    hasCounting = true
+                    if remaining < CFG.DECIMAL_THRESHOLD then
+                        needsFast = true
+                    end
+                end
+            end
+        end
+        if not hasCounting then
+            StopClockTicker()
+            return
+        end
+        local desiredInterval = needsFast and CFG.FAST_TICK_INTERVAL or CFG.SLOW_TICK_INTERVAL
+        if desiredInterval ~= clockTickerInterval then
+            StopClockTicker()
+            clockTickerInterval = desiredInterval
+            clockTicker = Timer.NewTicker(desiredInterval, TickCountdowns)
+        end
+    end
+
+    local function EnsureRowPool(targetCount)
+        if not window then
+            return
+        end
+        for index = #rowPool + 1, targetCount do
+            rowPool[index] = CreateRowSlot(window, index)
+        end
+    end
+
+    local function ResizeWindow()
+        if not window then
+            return
+        end
+        window:SetSize(CFG.WINDOW_WIDTH, ComputeWindowHeight(maxLines))
+    end
+
+    local function ClearAllRows()
+        StopClockTicker()
+        for index = 1, #rowPool do
+            ClearRow(rowPool[index])
+        end
+    end
+
+    local function RenderEditPreview()
+        if not window then
+            return
+        end
+        StopClockTicker()
+        EnsureRowPool(maxLines)
+        ResizeWindow()
+        if testBadge then
+            testBadge:Hide()
+        end
+
+        local previewRows = opts.buildEditPreviewRows and opts.buildEditPreviewRows(maxLines)
+            or BuildFallbackEditRows(maxLines)
+        local count = math.min(maxLines, #previewRows)
+        for index = 1, count do
+            BindEditRow(rowPool[index], previewRows[index])
+        end
+        for index = count + 1, #rowPool do
+            ClearRow(rowPool[index])
+        end
+
+        window:Show()
+    end
+
+    local function ApplyScale(frame)
+        local scale = MainPanelScale()
+        local oldScale = frame:GetScale() or 1
+        if math.abs(oldScale - scale) < 0.001 then
+            return
+        end
+        frame:SetScale(scale)
+        LayoutEditor.ApplyPosition(frame, opts.getPosition())
+    end
+
+    local function ListenForScale()
+        if scaleListening then
+            return
+        end
+        local mainPanel = ns.MainPanel
+        if not mainPanel or not mainPanel.OnScaleChanged then
+            return
+        end
+        scaleListening = true
+        mainPanel.OnScaleChanged(function(scale)
+            if not window then
+                return
+            end
+            window:SetScale(scale)
+            LayoutEditor.ApplyPosition(window, opts.getPosition())
+        end)
+    end
+
+    local function CreateTestBadge(parent)
+        local badge = CreateFrame("Frame", nil, parent)
+        badge:EnableMouse(false)
+        badge:SetHeight(CFG.TEST_BADGE_HEIGHT)
+        badge:SetPoint("BOTTOMRIGHT", parent, "TOPRIGHT", 0, CFG.TEST_BADGE_GAP_Y)
+
+        local bg = badge:CreateTexture(nil, "BACKGROUND")
+        bg:SetTexture(Assets.Textures.WHITE)
+        bg:SetAllPoints(badge)
+        PaintTexture(bg, TEST_BADGE_BG)
+
+        local label = Widgets.CreateLabel(badge, Fonts.TINY_MUTED, CFG.TEST_BADGE_LABEL)
+        label:SetPoint("CENTER", badge, "CENTER", 0, 0)
+        label:SetWordWrap(false)
+        PaintText(label, TEST_BADGE_TEXT)
+
+        local width = math.ceil((label:GetStringWidth() or 28) + CFG.TEST_BADGE_PAD_X * 2)
+        badge:SetWidth(math.max(32, width))
+        badge:Hide()
+        return badge
+    end
+
+    ---@type TacticalNotePreviewWindow
+    local instance = {}
+
+    local function RegisterLayout(frame)
+        if layoutRegistered then
+            return
+        end
+        layoutRegistered = true
+        LayoutEditor.Register({
+            id = opts.layoutId,
+            label = opts.layoutLabel,
+            frame = frame,
+            global = true,
+            isEnabled = opts.isEnabled,
+            getPosition = opts.getPosition,
+            setPosition = opts.setPosition,
+            getDefaultPosition = opts.getDefaultPosition,
+            onEditBegin = function()
+                editing = true
+                instance:Ensure()
+                RenderEditPreview()
+                if opts.onEditModeChanged then
+                    opts.onEditModeChanged(true)
+                end
+            end,
+            onEditEnd = function()
+                editing = false
+                ClearAllRows()
+                if testBadge then
+                    testBadge:Hide()
+                end
+                if window then
+                    window:Hide()
+                end
+                if opts.onEditModeChanged then
+                    opts.onEditModeChanged(false)
+                end
+            end,
+        })
+    end
+
+    instance.Ensure = function(_)
+        if not window then
+            local frame = FloatingWindow.Create({
+                name = ns.ADDON_NAME .. "TacticalNotePreview",
+                fill = Colors.Overlay.TRANSPARENT,
+                position = opts.getPosition(),
+                draggable = false,
+                closable = false,
+            })
+            frame:SetBackdropBorderColor(0, 0, 0, 0)
+            frame:EnableMouse(false)
+            if frame.header then
+                frame.header:EnableMouse(false)
+            end
+            frame:SetScale(MainPanelScale())
+            LayoutEditor.ApplyPosition(frame, opts.getPosition())
+            window = frame
+            testBadge = CreateTestBadge(frame)
+            EnsureRowPool(maxLines)
+            ResizeWindow()
+            ListenForScale()
+            RegisterLayout(frame)
+        else
+            ApplyScale(window)
+        end
+        return window
+    end
+
+    instance.ApplyState = function(_, state)
+        if editing then
+            return
+        end
+        if type(state) ~= "table" or type(state.rows) ~= "table" or #state.rows == 0 then
+            instance:Clear()
+            return
+        end
+
+        instance:Ensure()
+        if not window then
+            return
+        end
+
+        local now = Timer.GetTime()
+        local mode = state.mode == "test" and "test" or "live"
+        local count = math.min(maxLines, #state.rows)
+        local anyVisible = false
+
+        for index = 1, count do
+            local row = rowPool[index]
+            BindLiveRow(row, state.rows[index], mode, now, SyncClockTicker)
+            if row.frame:IsShown() then
+                anyVisible = true
+            end
+        end
+        for index = count + 1, #rowPool do
+            ClearRow(rowPool[index])
+        end
+
+        if testBadge then
+            testBadge:SetShown(anyVisible and mode == "test")
+        end
+
+        if anyVisible then
+            window:Show()
+            SyncClockTicker()
+        else
+            StopClockTicker()
+            window:Hide()
+        end
+    end
+
+    instance.Clear = function(_)
+        if editing then
+            return
+        end
+        ClearAllRows()
+        if testBadge then
+            testBadge:Hide()
+        end
+        if window then
+            window:Hide()
+        end
+    end
+
+    instance.SetMaxLines = function(_, nextMaxLines)
+        local normalized = NormalizeMaxLines(nextMaxLines)
+        if normalized == maxLines then
+            return
+        end
+        maxLines = normalized
+        if not window then
+            return
+        end
+        EnsureRowPool(maxLines)
+        ResizeWindow()
+        for index = maxLines + 1, #rowPool do
+            ClearRow(rowPool[index])
+        end
+        if editing then
+            RenderEditPreview()
+        else
+            SyncClockTicker()
+        end
+    end
+
+    instance.SetPosition = function(_, position)
+        if window and position then
+            LayoutEditor.ApplyPosition(window, position)
+        end
+    end
+
+    instance.IsEditing = function(_)
+        return editing
+    end
+
+    instance.IsShown = function(_)
+        return window ~= nil and window:IsShown() == true
+    end
+
+    instance.GetFrame = function(_)
+        return window
+    end
+
+    return instance
+end

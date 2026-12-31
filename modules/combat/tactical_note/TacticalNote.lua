@@ -13,6 +13,15 @@ local LEAD_TIME_MIN = 0
 local LEAD_TIME_MAX = 30
 local DEFAULT_ENCOUNTER_ID = 0
 local DEFAULT_PREVIEW_MAX_LINES = 6
+local PREVIEW_MAX_LINES_MIN = 1
+local PREVIEW_MAX_LINES_MAX = 20
+local DEFAULT_PREVIEW_GRACE_SECONDS = 1.5
+local DEFAULT_PREVIEW_POSITION = {
+    point = "CENTER",
+    relativePoint = "CENTER",
+    x = 360,
+    y = 80,
+}
 local DEBOUNCE_SECONDS = 0.3
 
 local KIND_RAID = "raid"
@@ -89,9 +98,16 @@ local TacticalNote = ns.Modules.New("TacticalNote", {
         defaultLeadTime = DEFAULT_LEAD_TIME,
         -- Reserved for Phase 3 raid-sync overwrite protection.
         lockLocalNote = false,
-        -- Reserved for Phase 3 scrolling preview window layout.
+        -- Scrolling preview window layout and filter settings.
         preview = {
             maxLines = DEFAULT_PREVIEW_MAX_LINES,
+            onlyMine = false,
+            position = {
+                point = DEFAULT_PREVIEW_POSITION.point,
+                relativePoint = DEFAULT_PREVIEW_POSITION.relativePoint,
+                x = DEFAULT_PREVIEW_POSITION.x,
+                y = DEFAULT_PREVIEW_POSITION.y,
+            },
         },
         -- Per-encounter note arrays: [encounterID] = TacticalNoteEntry[].
         notes = {},
@@ -108,6 +124,10 @@ TacticalNote.DEFAULT_LEAD_TIME = DEFAULT_LEAD_TIME
 TacticalNote.LEAD_TIME_MIN = LEAD_TIME_MIN
 TacticalNote.LEAD_TIME_MAX = LEAD_TIME_MAX
 TacticalNote.DEFAULT_ENCOUNTER_ID = DEFAULT_ENCOUNTER_ID
+TacticalNote.DEFAULT_PREVIEW_MAX_LINES = DEFAULT_PREVIEW_MAX_LINES
+TacticalNote.PREVIEW_MAX_LINES_MIN = PREVIEW_MAX_LINES_MIN
+TacticalNote.PREVIEW_MAX_LINES_MAX = PREVIEW_MAX_LINES_MAX
+TacticalNote.DEFAULT_PREVIEW_GRACE_SECONDS = DEFAULT_PREVIEW_GRACE_SECONDS
 TacticalNote.DEBOUNCE_SECONDS = DEBOUNCE_SECONDS
 
 TacticalNote.KIND_RAID = KIND_RAID
@@ -539,6 +559,41 @@ function TacticalNote.OnSettingsChanged(_, callback)
     end
 end
 
+---@param pos any
+---@return FloatingWindowPosition
+local function ClonePositionOrDefault(pos)
+    if ns.Position and ns.Position.IsValid(pos) then
+        return {
+            point = pos.point,
+            relativePoint = pos.relativePoint,
+            x = pos.x,
+            y = pos.y,
+        }
+    end
+    return {
+        point = DEFAULT_PREVIEW_POSITION.point,
+        relativePoint = DEFAULT_PREVIEW_POSITION.relativePoint,
+        x = DEFAULT_PREVIEW_POSITION.x,
+        y = DEFAULT_PREVIEW_POSITION.y,
+    }
+end
+
+---@param value any
+---@return integer
+local function NormalizePreviewMaxLines(value)
+    if type(value) ~= "number" or value ~= value or value == math.huge or value == -math.huge then
+        return DEFAULT_PREVIEW_MAX_LINES
+    end
+    local rounded = math.floor(value + 0.5)
+    if rounded < PREVIEW_MAX_LINES_MIN then
+        return PREVIEW_MAX_LINES_MIN
+    end
+    if rounded > PREVIEW_MAX_LINES_MAX then
+        return PREVIEW_MAX_LINES_MAX
+    end
+    return rounded
+end
+
 ---@return boolean
 function TacticalNote:IsPreviewEnabled()
     return self.db.enablePreview == true
@@ -547,6 +602,56 @@ end
 ---@param enabled boolean
 function TacticalNote:SetPreviewEnabled(enabled)
     self.db.enablePreview = enabled == true
+    NotifySettingsChanged()
+end
+
+---@return integer
+function TacticalNote:GetPreviewMaxLines()
+    local preview = self.db.preview
+    return NormalizePreviewMaxLines(type(preview) == "table" and preview.maxLines or nil)
+end
+
+---@param maxLines integer
+function TacticalNote:SetPreviewMaxLines(maxLines)
+    if type(self.db.preview) ~= "table" then
+        self.db.preview = {}
+    end
+    self.db.preview.maxLines = NormalizePreviewMaxLines(maxLines)
+    NotifySettingsChanged()
+end
+
+---@return boolean
+function TacticalNote:IsPreviewOnlyMine()
+    local preview = self.db.preview
+    return type(preview) == "table" and preview.onlyMine == true
+end
+
+---@param onlyMine boolean
+function TacticalNote:SetPreviewOnlyMine(onlyMine)
+    if type(self.db.preview) ~= "table" then
+        self.db.preview = {}
+    end
+    self.db.preview.onlyMine = onlyMine == true
+    NotifySettingsChanged()
+end
+
+---@return FloatingWindowPosition
+function TacticalNote.GetDefaultPreviewPosition(_)
+    return ClonePositionOrDefault(nil)
+end
+
+---@return FloatingWindowPosition
+function TacticalNote:GetPreviewPosition()
+    local preview = self.db.preview
+    return ClonePositionOrDefault(type(preview) == "table" and preview.position or nil)
+end
+
+---@param position FloatingWindowPosition
+function TacticalNote:SetPreviewPosition(position)
+    if type(self.db.preview) ~= "table" then
+        self.db.preview = {}
+    end
+    self.db.preview.position = ClonePositionOrDefault(position)
 end
 
 ---@return number
@@ -1386,9 +1491,15 @@ function TacticalNote:OnInit()
     self.db.lockLocalNote = self.db.lockLocalNote == true
     self.db.defaultLeadTime = self:GetDefaultLeadTime()
     if type(self.db.preview) ~= "table" then
-        self.db.preview = { maxLines = DEFAULT_PREVIEW_MAX_LINES }
-    elseif type(self.db.preview.maxLines) ~= "number" or self.db.preview.maxLines < 1 then
-        self.db.preview.maxLines = DEFAULT_PREVIEW_MAX_LINES
+        self.db.preview = {
+            maxLines = DEFAULT_PREVIEW_MAX_LINES,
+            onlyMine = false,
+            position = ClonePositionOrDefault(nil),
+        }
+    else
+        self.db.preview.maxLines = NormalizePreviewMaxLines(self.db.preview.maxLines)
+        self.db.preview.onlyMine = self.db.preview.onlyMine == true
+        self.db.preview.position = ClonePositionOrDefault(self.db.preview.position)
     end
     if type(self.db.nextNoteSeq) ~= "number" or self.db.nextNoteSeq < 1 then
         self.db.nextNoteSeq = 1

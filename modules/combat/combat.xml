@@ -35,7 +35,9 @@
     <Script file="tactical_note\_Syntax.lua"/>
     <Script file="tactical_note\_Autocomplete.lua"/>
     <Script file="tactical_note\_Parser.lua"/>
+    <Script file="tactical_note\_PreviewTimeline.lua"/>
     <Script file="tactical_note\_Runner.lua"/>
+    <Script file="tactical_note\_PreviewController.lua"/>
     <Script file="tactical_note\_Sync.lua"/>
     <Script file="tactical_note\ui\_AutocompletePopup.lua"/>
     <Script file="tactical_note\ui\_Editor.lua"/>
@@ -43,5 +45,6 @@
     <Script file="tactical_note\ui\_ActionMenu.lua"/>
     <Script file="tactical_note\ui\_SettingsTab.lua"/>
     <Script file="tactical_note\ui\_HelpTab.lua"/>
+    <Script file="tactical_note\ui\_PreviewWindow.lua"/>
     <Script file="tactical_note\TacticalNoteUI.lua"/>
 </Ui>
