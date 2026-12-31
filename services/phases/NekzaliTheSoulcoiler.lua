@@ -130,7 +130,7 @@ EncounterPhases.Register({
     phases = { "p1", "i1", "i2", "p2" },
     phaseMeta = {
         p1 = {
-            label = L.PHASE_NEKZALI_P1_LABEL,
+            label = L.PHASE_P1_LABEL,
         },
         i1 = {
             label = L.PHASE_NEKZALI_I1_LABEL,
@@ -141,7 +141,7 @@ EncounterPhases.Register({
             description = L.PHASE_NEKZALI_I2_DESC,
         },
         p2 = {
-            label = L.PHASE_NEKZALI_P2_LABEL,
+            label = L.PHASE_P2_LABEL,
             description = L.PHASE_NEKZALI_P2_DESC,
         },
     },

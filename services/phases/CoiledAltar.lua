@@ -105,10 +105,10 @@ EncounterPhases.Register({
     phases = { "p1", "p2", "i2", "p3" },
     phaseMeta = {
         p1 = {
-            label = L.PHASE_COILED_ALTAR_P1_LABEL,
+            label = L.PHASE_P1_LABEL,
         },
         p2 = {
-            label = L.PHASE_COILED_ALTAR_P2_LABEL,
+            label = L.PHASE_P2_LABEL,
             description = L.PHASE_COILED_ALTAR_P2_DESC,
         },
         i2 = {
@@ -116,7 +116,7 @@ EncounterPhases.Register({
             description = L.PHASE_COILED_ALTAR_I2_DESC,
         },
         p3 = {
-            label = L.PHASE_COILED_ALTAR_P3_LABEL,
+            label = L.PHASE_P3_LABEL,
             description = L.PHASE_COILED_ALTAR_P3_DESC,
         },
     },

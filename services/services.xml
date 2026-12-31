@@ -12,6 +12,7 @@
     <Script file="PhaseMachine.lua"/>
     <Script file="EncounterPhases.lua"/>
     <Script file="phases\NekzaliTheSoulcoiler.lua"/>
+    <Script file="phases\EntombedSentinels.lua"/>
     <Script file="phases\TheLostExplorers.lua"/>
     <Script file="phases\CoiledAltar.lua"/>
 </Ui>

@@ -765,4 +765,146 @@ describe("EncounterPhases", function()
             assert.is_false(EncounterTimeline.HasEventAddedListener())
         end)
     end)
+
+    describe("Entombed Sentinels rules", function()
+        local nextEventID = 0
+
+        local function FireEvent(duration, source)
+            nextEventID = nextEventID + 1
+            EncounterTimeline.FireEventAdded({
+                id = nextEventID,
+                source = source ~= nil and source or EncounterTimeline.EVENT_SOURCE_ENCOUNTER,
+                duration = duration,
+            })
+        end
+
+        local function FireBatch(count, duration, source)
+            for _ = 1, count do
+                FireEvent(duration ~= nil and duration or 10, source)
+            end
+        end
+
+        local function StartEntombedSentinels()
+            nextEventID = 0
+            return StartPull(EncounterCatalog.ID.ENTOMBED_SENTINELS)
+        end
+
+        it("registers canonical phases p1..p6 with metadata and starts in p1", function()
+            local id = EncounterCatalog.ID.ENTOMBED_SENTINELS
+            assert.is_true(EncounterPhases.HasRules(id))
+            assert.same({ "p1", "p2", "p3", "p4", "p5", "p6" }, EncounterPhases.GetPhases(id))
+
+            local infos = EncounterPhases.GetPhaseInfos(id)
+            assert.equals(6, #infos)
+            assert.is_true(type(infos[1].label) == "string" and infos[1].label ~= "")
+            assert.is_nil(infos[1].description)
+            for index = 2, 6 do
+                assert.is_true(type(infos[index].label) == "string" and infos[index].label ~= "")
+                assert.is_true(type(infos[index].description) == "string" and infos[index].description ~= "")
+            end
+
+            local _, phases, handle = StartEntombedSentinels()
+            assert.equals("p1", phases:GetPhase())
+            assert.is_true(EncounterTimeline.HasEventAddedListener())
+            handle:StopTestPull()
+        end)
+
+        it("advances strictly from p1 through p6 on qualifying same-frame batches and stops at p6", function()
+            local _, phases, handle = StartEntombedSentinels()
+            local transitions = {}
+            phases:OnChanged(function(current, previousPhase)
+                transitions[#transitions + 1] = {
+                    from = previousPhase,
+                    to = current.phase,
+                    at = current.startTime,
+                }
+            end)
+
+            local expected = { "p2", "p3", "p4", "p5", "p6" }
+            local expectedTransitions = {}
+            local previous = "p1"
+            for _, target in ipairs(expected) do
+                Timer.Advance(5)
+                local at = Timer.GetTime()
+                FireBatch(8, 5)
+                assert.equals(target, phases:GetPhase())
+                assert.equals(at, phases:GetPhaseStartTime())
+                expectedTransitions[#expectedTransitions + 1] = {
+                    from = previous,
+                    to = target,
+                    at = at,
+                }
+                previous = target
+            end
+
+            -- Further qualifying batches in p6 do not advance past p6
+            local p6Start = phases:GetPhaseStartTime()
+            Timer.Advance(10)
+            FireBatch(8, 10)
+            assert.equals("p6", phases:GetPhase())
+            assert.equals(p6Start, phases:GetPhaseStartTime())
+            assert.same(expectedTransitions, transitions)
+            handle:StopTestPull()
+        end)
+
+        it("enforces same-frame batch size, minimum duration, Encounter source, and minimum phase elapsed", function()
+            local _, phases, handle = StartEntombedSentinels()
+            local p1Start = phases:GetPhaseStartTime()
+
+            -- Too early in phase (4.9s < 5s)
+            Timer.Advance(4.9)
+            FireBatch(8, 10)
+            assert.equals("p1", phases:GetPhase())
+
+            -- Reach 5s elapsed
+            Timer.Advance(0.1)
+
+            -- Fewer than 8 qualifying events in one frame (7 valid + 1 too short + 1 non-Encounter)
+            FireBatch(7, 5)
+            FireEvent(4.9)
+            FireEvent(10, EncounterTimeline.EVENT_SOURCE_ENCOUNTER + 1)
+            assert.equals("p1", phases:GetPhase())
+
+            -- Next frame starts a fresh count; 1 more event does not combine with previous frame
+            Timer.Advance(0.016)
+            FireEvent(10)
+            assert.equals("p1", phases:GetPhase())
+            assert.equals(p1Start, phases:GetPhaseStartTime())
+
+            -- 16 qualifying events in a single frame advance only once (p1 -> p2), since p2 elapsed is 0
+            Timer.Advance(0.016)
+            local p2Start = Timer.GetTime()
+            FireBatch(16, 5)
+            assert.equals("p2", phases:GetPhase())
+            assert.equals(p2Start, phases:GetPhaseStartTime())
+
+            -- Qualifying batch after < 5s in p2 is ignored
+            Timer.Advance(4.9)
+            FireBatch(8, 10)
+            assert.equals("p2", phases:GetPhase())
+            assert.equals(p2Start, phases:GetPhaseStartTime())
+
+            -- Qualifying batch at >= 5s in p2 (with interleaved short/non-Encounter events) advances to p3
+            Timer.Advance(0.1)
+            local p3Start = Timer.GetTime()
+            FireBatch(4, 10)
+            FireEvent(3)
+            FireEvent(10, EncounterTimeline.EVENT_SOURCE_ENCOUNTER + 1)
+            FireBatch(4, 5)
+            assert.equals("p3", phases:GetPhase())
+            assert.equals(p3Start, phases:GetPhaseStartTime())
+            handle:StopTestPull()
+        end)
+
+        it("cleans up timeline listener when the pull ends", function()
+            local _, phases, handle = StartEntombedSentinels()
+            handle:StopTestPull()
+            assert.is_nil(phases:GetPhase())
+            assert.is_false(EncounterTimeline.HasEventAddedListener())
+
+            Timer.Advance(5)
+            FireBatch(8, 10)
+            assert.is_nil(phases:GetPhase())
+        end)
+    end)
 end)
