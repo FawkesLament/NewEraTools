@@ -1000,6 +1000,49 @@ describe("CalloutMessage", function()
             assert.is_true(container.slotEnabled.b)
         end)
 
+        it("skips mutating forbidden aura button widgets when re-registering slots or applying appearance", function()
+            local forbiddenObjects = {}
+            Aura.CanAccessObject = function(object)
+                return type(object) == "table" and not forbiddenObjects[object]
+            end
+
+            local frame = NewCallout()
+            local filters = SpellFilters(111)
+            frame:RegisterAuraSlot({
+                key = "gated-slot",
+                candidateFilters = filters,
+                message = "Spread",
+                visible = false,
+            })
+
+            local container = createdContainers[1]
+            local button = container.slots["gated-slot"].button
+            local auraMessageLabel = labels[7]
+            local auraTimerLabel = labels[8]
+
+            forbiddenObjects[button] = true
+            forbiddenObjects[auraMessageLabel] = true
+            forbiddenObjects[auraTimerLabel] = true
+            auraMessageLabel.SetFont = function()
+                error("Attempt to access forbidden object from code tainted by an AddOn")
+            end
+            auraTimerLabel.SetFont = function()
+                error("Attempt to access forbidden object from code tainted by an AddOn")
+            end
+
+            assert.is_true(pcall(function()
+                frame:RegisterAuraSlot({
+                    key = "gated-slot",
+                    candidateFilters = filters,
+                    message = "Spread",
+                    visible = false,
+                })
+                frame:ApplyAppearance({
+                    fontSize = 48,
+                })
+            end))
+        end)
+
         it("defers aura slot registration while in combat lockdown and flushes once on combat leave", function()
             local frame = NewCallout()
             Combat.inCombat = true

@@ -201,19 +201,7 @@ local function LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSi
     local showStacks = slot.showStacks == true
     local overlayStacks = showStacks and showIcon
     local color = slot.color or fontColor
-
-    visual.messageLabel:SetFont(fontPath, messageFontSize, flags)
-    visual.messageLabel:SetTextColor(color.r or 1, color.g or 1, color.b or 1, color.a or 1)
-    visual.messageLabel:SetShadowColor(0, 0, 0, 0.85)
-    visual.messageLabel:SetShadowOffset(2, -2)
     local displayed = visual.messageFormat:format(slot.message)
-    visual.messageLabel:SetText(displayed)
-
-    local timerFontPath = DAMAGE_TEXT_FONT or STANDARD_TEXT_FONT
-    visual.timerLabel:SetFont(timerFontPath, timerFontSize, flags)
-    visual.timerLabel:SetTextColor(1, 1, 1, 1)
-    visual.timerLabel:SetShadowColor(0, 0, 0, 0.85)
-    visual.timerLabel:SetShadowOffset(2, -2)
 
     local msgWidth = EstimateStringWidth(displayed, messageFontSize)
     local layoutSize = math.max(messageFontSize, timerFontSize)
@@ -231,11 +219,29 @@ local function LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSi
     local bgHalfWidth = math.max(120, math.floor(totalContentWidth * 0.5 + layoutSize * 1.2))
     local bgHeight = math.max(32, math.floor(layoutSize * 1.35 + 0.5))
 
+    if not CanAccessObject(visual.frame) or not CanAccessObject(visual.messageLabel) then
+        return bgHalfWidth * 2, bgHeight
+    end
+
+    visual.messageLabel:SetFont(fontPath, messageFontSize, flags)
+    visual.messageLabel:SetTextColor(color.r or 1, color.g or 1, color.b or 1, color.a or 1)
+    visual.messageLabel:SetShadowColor(0, 0, 0, 0.85)
+    visual.messageLabel:SetShadowOffset(2, -2)
+    visual.messageLabel:SetText(displayed)
+
+    local timerFontPath = DAMAGE_TEXT_FONT or STANDARD_TEXT_FONT
+    if CanAccessObject(visual.timerLabel) then
+        visual.timerLabel:SetFont(timerFontPath, timerFontSize, flags)
+        visual.timerLabel:SetTextColor(1, 1, 1, 1)
+        visual.timerLabel:SetShadowColor(0, 0, 0, 0.85)
+        visual.timerLabel:SetShadowOffset(2, -2)
+    end
+
     local msgCenterOffsetX = math.floor((stackBlock + iconBlock - timerBlock) * 0.5 + 0.5)
     visual.messageLabel:ClearAllPoints()
     visual.messageLabel:SetPoint("CENTER", visual.frame, "CENTER", msgCenterOffsetX, 0)
 
-    if visual.icon then
+    if visual.icon and CanAccessObject(visual.icon) then
         if showIcon then
             visual.icon:ClearAllPoints()
             visual.icon:SetSize(iconSize, iconSize)
@@ -260,43 +266,49 @@ local function LayoutVisual(visual, slot, fontPath, messageFontSize, timerFontSi
 
     if showStacks then
         local stackLabel = EnsureStackLabel(visual)
-        stackLabel:SetFont(timerFontPath, stackFontSize, flags)
-        stackLabel:SetTextColor(GetStackCountColor(color))
-        stackLabel:SetShadowColor(0, 0, 0, 0.85)
-        stackLabel:SetShadowOffset(2, -2)
-        stackLabel:ClearAllPoints()
-        if overlayStacks then
-            stackLabel:SetPoint("BOTTOMRIGHT", visual.icon, "BOTTOMRIGHT", 0, 0)
-        else
-            stackLabel:SetWidth(stackSlotWidth)
-            stackLabel:SetPoint("RIGHT", visual.messageLabel, "LEFT", -stackGap, 0)
+        if CanAccessObject(stackLabel) then
+            stackLabel:SetFont(timerFontPath, stackFontSize, flags)
+            stackLabel:SetTextColor(GetStackCountColor(color))
+            stackLabel:SetShadowColor(0, 0, 0, 0.85)
+            stackLabel:SetShadowOffset(2, -2)
+            stackLabel:ClearAllPoints()
+            if overlayStacks then
+                stackLabel:SetPoint("BOTTOMRIGHT", visual.icon, "BOTTOMRIGHT", 0, 0)
+            else
+                stackLabel:SetWidth(stackSlotWidth)
+                stackLabel:SetPoint("RIGHT", visual.messageLabel, "LEFT", -stackGap, 0)
+            end
+            stackLabel:Show()
         end
-        stackLabel:Show()
-    elseif visual.stackLabel then
+    elseif visual.stackLabel and CanAccessObject(visual.stackLabel) then
         visual.stackLabel:Hide()
     end
 
-    if showTimer then
-        visual.timerLabel:ClearAllPoints()
-        visual.timerLabel:SetPoint("LEFT", visual.messageLabel, "RIGHT", gap, 0)
-        visual.timerLabel:Show()
-    else
-        visual.timerLabel:Hide()
+    if CanAccessObject(visual.timerLabel) then
+        if showTimer then
+            visual.timerLabel:ClearAllPoints()
+            visual.timerLabel:SetPoint("LEFT", visual.messageLabel, "RIGHT", gap, 0)
+            visual.timerLabel:Show()
+        else
+            visual.timerLabel:Hide()
+        end
     end
 
-    visual.bgLeft:ClearAllPoints()
-    visual.bgLeft:SetPoint("RIGHT", visual.frame, "CENTER", 0, 0)
-    visual.bgLeft:SetSize(bgHalfWidth, bgHeight)
-    visual.bgLeft:Show()
-
-    visual.bgRight:ClearAllPoints()
-    visual.bgRight:SetPoint("LEFT", visual.frame, "CENTER", 0, 0)
-    visual.bgRight:SetSize(bgHalfWidth, bgHeight)
-    visual.bgRight:Show()
-
-    if CanAccessObject(visual.frame) then
-        pcall(visual.frame.SetSize, visual.frame, bgHalfWidth * 2, bgHeight)
+    if CanAccessObject(visual.bgLeft) then
+        visual.bgLeft:ClearAllPoints()
+        visual.bgLeft:SetPoint("RIGHT", visual.frame, "CENTER", 0, 0)
+        visual.bgLeft:SetSize(bgHalfWidth, bgHeight)
+        visual.bgLeft:Show()
     end
+
+    if CanAccessObject(visual.bgRight) then
+        visual.bgRight:ClearAllPoints()
+        visual.bgRight:SetPoint("LEFT", visual.frame, "CENTER", 0, 0)
+        visual.bgRight:SetSize(bgHalfWidth, bgHeight)
+        visual.bgRight:Show()
+    end
+
+    pcall(visual.frame.SetSize, visual.frame, bgHalfWidth * 2, bgHeight)
 
     return bgHalfWidth * 2, bgHeight
 end

@@ -297,11 +297,11 @@ describe("TacticalNote Runner", function()
             noteID = "nekzali-test",
             text = table.concat({
                 "{time:0:14,p1,countdown} @all 贴边放水",
-                "{time:0:18,i2} @all 火圈",
+                "{time:0:18,p3} @all 火圈",
             }, "\n"),
         }))
 
-        -- At t = 13s: 贴边放水 (14 - 5 = 9) is active; unsupported i2 火圈 must NOT fire on pull timer.
+        -- At t = 13s: 贴边放水 (14 - 5 = 9) is active; unsupported p3 火圈 must NOT fire on pull timer.
         Timer.Advance(13)
         local active = CalloutManager.GetActive()
         assert.equals(1, #active)

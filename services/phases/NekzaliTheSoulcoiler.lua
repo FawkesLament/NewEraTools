@@ -1,8 +1,10 @@
--- Phase transition rules for Nek'zali the Soulcoiler (p1 -> i1 -> p2).
+-- Phase transition rules for Nek'zali the Soulcoiler (p1 -> i1 -> i2 -> p2).
 --
 -- Phase start points:
 -- - p1: Pull start.
 -- - i1: boss1 finishes its 1.5s Ritual of Awakening cast.
+-- - i2: boss2 starts casting Soul Transfer after i1 has lasted >= 25s with no
+--       active encounter timeline events.
 -- - p2: Nek'zali finishes casting Uncoiling — exactly 8s before Nek'zali starts
 --       casting the first Invoke (https://www.wowhead.com/spell=1299673).
 local _, ns = ...
@@ -14,12 +16,31 @@ local Spell = ns.Api.Spell
 local Timer = ns.Api.Timer
 
 local BOSS_UNIT = "boss1"
+local ECHO_UNIT = "boss2"
 local RITUAL_CAST_DURATION = 1.5
 local RITUAL_CAST_TOLERANCE = 0.2
+local I2_MIN_I1_ELAPSED = 25
 local P2_INVOKE_DURATION = 8
 local P2_AMANI_DURATION = 20
 local P2_REND_DURATION = 49.5
 local P2_REND_TOLERANCE = 0.5
+
+---@return boolean
+local function HasActiveEncounterEvent()
+    local eventIDs = EncounterTimeline.GetEventList()
+    for index = 1, #eventIDs do
+        local eventID = eventIDs[index]
+        local eventInfo = EncounterTimeline.GetEventInfo(eventID)
+        if
+            type(eventInfo) == "table"
+            and eventInfo.source == EncounterTimeline.EVENT_SOURCE_ENCOUNTER
+            and EncounterTimeline.GetEventState(eventID) == EncounterTimeline.EVENT_STATE_ACTIVE
+        then
+            return true
+        end
+    end
+    return false
+end
 
 ---@param duration number
 ---@return boolean
@@ -38,10 +59,19 @@ local function Attach(pull, machine)
 
     ---@param unitTarget string
     local function OnCastStart(unitTarget)
-        if unitTarget ~= BOSS_UNIT or machine:GetPhase() ~= "p1" then
+        local current = machine:GetCurrent()
+        if not current then
             return
         end
-        bossCastStartTime = Timer.GetTime()
+        if unitTarget == BOSS_UNIT and current.phase == "p1" then
+            bossCastStartTime = Timer.GetTime()
+            return
+        end
+        if unitTarget == ECHO_UNIT and current.phase == "i1" then
+            if current:GetElapsed() >= I2_MIN_I1_ELAPSED and not HasActiveEncounterEvent() then
+                machine:Enter("i2", Timer.GetTime())
+            end
+        end
     end
 
     ---@param unitTarget string
@@ -76,7 +106,8 @@ local function Attach(pull, machine)
         if eventInfo.source ~= EncounterTimeline.EVENT_SOURCE_ENCOUNTER then
             return
         end
-        if machine:GetPhase() ~= "i1" then
+        local phase = machine:GetPhase()
+        if phase ~= "i1" and phase ~= "i2" then
             return
         end
         local duration = eventInfo.duration
@@ -96,7 +127,7 @@ end
 
 EncounterPhases.Register({
     encounterID = EncounterCatalog.ID.NEKZALI_THE_SOULCOILER,
-    phases = { "p1", "i1", "p2" },
+    phases = { "p1", "i1", "i2", "p2" },
     phaseMeta = {
         p1 = {
             label = L.PHASE_NEKZALI_P1_LABEL,
@@ -104,6 +135,10 @@ EncounterPhases.Register({
         i1 = {
             label = L.PHASE_NEKZALI_I1_LABEL,
             description = L.PHASE_NEKZALI_I1_DESC,
+        },
+        i2 = {
+            label = L.PHASE_NEKZALI_I2_LABEL,
+            description = L.PHASE_NEKZALI_I2_DESC,
         },
         p2 = {
             label = L.PHASE_NEKZALI_P2_LABEL,

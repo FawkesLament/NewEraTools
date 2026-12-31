@@ -95,7 +95,7 @@ describe("TacticalNote Parser", function()
             local nekzali = ns.EncounterCatalog.ID.NEKZALI_THE_SOULCOILER
             local raw = table.concat({
                 "{time:0:14,p1,countdown} @all 贴边放水",
-                "{time:0:18,i2} @all 火圈",
+                "{time:0:18,p3} @all 火圈",
                 "{time:0:28,i1} @all 转阶段火圈",
             }, "\n")
 
