@@ -728,34 +728,50 @@ L.TACTICAL_NOTE_SETTINGS_PREVIEW_ROW_HEIGHT = "行高"
 L.TACTICAL_NOTE_SETTINGS_PREVIEW_BG_OPACITY = "背景透明度"
 L.TACTICAL_NOTE_SETTINGS_PREVIEW_FONT_OUTLINE = "文字描边"
 L.TACTICAL_NOTE_TEST_NO_OUTPUT = "请先启用大字提醒或滚动预览窗后再开始测试。"
-L.TACTICAL_NOTE_HELP_TIME_TITLE = "{time:...} 时间提醒（每行一条）"
-L.TACTICAL_NOTE_HELP_TIME_FORMAT =
-    "- 基本写法：{time:时间} @提醒对象 提醒内容。时间可写 分:秒 或秒数（如 1:12.5、90），默认从开怪算起；括号和冒号需用英文符号。"
-L.TACTICAL_NOTE_HELP_TIME_PHASE =
-    "- 按阶段计时：用逗号加上阶段名（p 为阶段、i 为转阶段，如 p2、i1），换阶段后未触发的提醒会自动取消；加 +（如 p2+）则换阶段后仍继续计时。"
-L.TACTICAL_NOTE_HELP_TIME_LEAD =
-    "- 提前弹出：大字警报默认提前 5 秒提醒（可在「通用设置」修改）；加 lead:8 或 l:8 可为该行单独设置提前秒数。"
-L.TACTICAL_NOTE_HELP_TIME_COUNTDOWN =
-    "- 语音倒数：加 countdown 或 cnt 开启 5 秒语音倒数；加 countdown:3 或 cnt:3 可指定倒数秒数（支持 3、4、5 秒）。"
-L.TACTICAL_NOTE_HELP_TIME_COMMENT = "- 备注行：行首写 -- 或 # 可写标题或备忘，战斗中不会触发。"
-L.TACTICAL_NOTE_HELP_TIME_EXAMPLE = [[
--- 开怪阶段示例
-{time:0:30,cnt} @all 开怪 30 秒全团提醒（最后 5 秒语音倒数）
-{time:1:12,p2} @healer P2 第 1:12 提醒（换阶段自动取消）
-{time:1:12,p2+,lead:8,countdown:3} @tank P2 起 1:12 提醒（换阶段继续，提前 8 秒，最后 3 秒倒数）]]
-L.TACTICAL_NOTE_HELP_AUDIENCE_TITLE = "@ 指定大字警报提醒对象"
+L.TACTICAL_NOTE_HELP_BASIC_TITLE = "基础入门：时间与提醒对象"
 L.TACTICAL_NOTE_HELP_AUDIENCE_SCOPE_NOTE =
-    "注意：@ 只决定谁会看到大字警报，不影响滚动预览窗。"
-L.TACTICAL_NOTE_HELP_AUDIENCE_BUILTIN = "- 提醒对象：@all（全团）、@tank/@t（坦克）、@healer/@h（治疗）、"
-    .. "@dps/@d（输出）、@melee/@m（近战）、@ranged/@r（远程）、@g1～@g8（小队）或 @角色名；不写 @ 不会弹大字警报。"
-L.TACTICAL_NOTE_HELP_AUDIENCE_EXCLUDE = "- 组合与排除：连续写多个 @ 表示「满足任意一个即提醒」；"
-    .. "加 !@角色名 或 !@定位 可从中排除（只写 !@ 时默认全团排除）。同一行可分多段，每组只看到后面的提醒内容。"
-L.TACTICAL_NOTE_HELP_AUDIENCE_PLACEHOLDER =
-    "- 人员代称：单独一行写 @代称 = 玩家1 玩家2（名字间用空格隔开），下面就能直接用 @代称 代表这些人。"
-L.TACTICAL_NOTE_HELP_AUDIENCE_EXAMPLE = [[
-@分摊 = 蓝蓝的浅风 薄荷味的糖
-{time:0:45} @tank 换嘲 @healer !@猫小小 抬血
-{time:1:20} @分摊 @猫小小 接球]]
+    "提示：每行一条提醒，括号和冒号需用英文符号。@ 只决定谁会看到大字警报，不影响滚动预览窗；不写 @ 不会弹大字警报。"
+L.TACTICAL_NOTE_HELP_EX_ALL_DESC =
+    "在战斗开始后 1 分 15 秒提醒所有人分摊（时间也可写纯秒数或小数，如 75、1:12.5）："
+L.TACTICAL_NOTE_HELP_EX_ALL_CODE = "{time:1:15} @all 分摊"
+L.TACTICAL_NOTE_HELP_EX_PLAYERS_DESC = "只提醒特定人（连续写多个 @ 表示满足任意一个即提醒）："
+L.TACTICAL_NOTE_HELP_EX_PLAYERS_CODE = "{time:1:15} @猫小小 @薄荷味的糖 分摊"
+L.TACTICAL_NOTE_HELP_EX_ROLES_DESC =
+    "按职责、站位或小队提醒（支持 @tank/@t 坦克、@healer/@h 治疗、@dps/@d 输出、"
+    .. "@melee/@m 近战、@ranged/@r 远程、@g1～@g8 小队）："
+L.TACTICAL_NOTE_HELP_EX_ROLES_CODE = [[
+{time:0:45} @healer 抬血
+{time:1:00} @melee @g1 躲头前]]
+L.TACTICAL_NOTE_HELP_EX_EXCLUDE_DESC = "排除特定人或职责（在 @ 前加 !；只写 !@ 时默认全团排除）："
+L.TACTICAL_NOTE_HELP_EX_EXCLUDE_CODE = [[
+{time:0:45} @healer !@猫小小 抬血
+{time:1:30} !@tank 集合分摊]]
+L.TACTICAL_NOTE_HELP_EX_SEGMENTS_DESC = "同一时间给不同人发不同提醒（每组只看到后面的内容）："
+L.TACTICAL_NOTE_HELP_EX_SEGMENTS_CODE = "{time:0:45} @tank 换嘲 @healer !@猫小小 抬血"
+L.TACTICAL_NOTE_HELP_TIMING_TITLE = "进阶计时：阶段、提前量与语音倒数"
+L.TACTICAL_NOTE_HELP_EX_PHASE_DESC =
+    "从指定阶段开始计时（p 为阶段、i 为转阶段，如 p2、i1；换阶段后未触发的提醒自动取消）："
+L.TACTICAL_NOTE_HELP_EX_PHASE_CODE = "{time:0:30,p2} @all P2 开始 30 秒分散"
+L.TACTICAL_NOTE_HELP_EX_PHASE_PERSIST_DESC = "换阶段后仍继续计时（在阶段名后加 +，如 p2+）："
+L.TACTICAL_NOTE_HELP_EX_PHASE_PERSIST_CODE = "{time:1:12,p2+} @tank 换嘲"
+L.TACTICAL_NOTE_HELP_EX_LEAD_DESC =
+    "单独设置大字警报的提前秒数（默认提前 5 秒，可在「通用设置」修改；用 lead:秒数 或 l:秒数 覆盖）："
+L.TACTICAL_NOTE_HELP_EX_LEAD_CODE = "{time:1:15,lead:8} @all 提前 8 秒提醒分摊"
+L.TACTICAL_NOTE_HELP_EX_COUNTDOWN_DESC =
+    "开启语音倒数（加 countdown 或 cnt 默认倒数 5 秒；加 countdown:3 或 cnt:3 可选 3、4 或 5 秒，可与其他参数组合）："
+L.TACTICAL_NOTE_HELP_EX_COUNTDOWN_CODE = [[
+{time:0:30,cnt} @all 集合（最后 5 秒语音倒数）
+{time:1:12,p2+,lead:8,cnt:3} @tank 换嘲（最后 3 秒倒数）]]
+L.TACTICAL_NOTE_HELP_ORG_TITLE = "组织与复用：人员代称与备注"
+L.TACTICAL_NOTE_HELP_EX_ALIAS_DESC =
+    "给固定小组起代称（单独一行写 @代称 = 玩家1 玩家2，名字间用空格隔开，下面就能复用 @代称）："
+L.TACTICAL_NOTE_HELP_EX_ALIAS_CODE = [[
+@分摊组 = 蓝蓝的浅风 薄荷味的糖
+{time:1:20} @分摊组 @猫小小 接球]]
+L.TACTICAL_NOTE_HELP_EX_COMMENT_DESC = "写标题或备注（行首写 -- 或 #，战斗中不会触发）："
+L.TACTICAL_NOTE_HELP_EX_COMMENT_CODE = [[
+-- P1 开怪阶段
+{time:0:30} @all 集合]]
 L.TACTICAL_NOTE_DELETE_CONFIRM_TITLE = "删除战术板"
 L.TACTICAL_NOTE_DELETE_CONFIRM_HINT = "确定要删除非空战术板「%s」吗？此操作无法撤销。"
 L.TACTICAL_NOTE_DELETE_CONFIRM_ACTION = "确认删除"

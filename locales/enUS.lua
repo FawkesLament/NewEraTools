@@ -739,35 +739,53 @@ L.TACTICAL_NOTE_SETTINGS_PREVIEW_ROW_HEIGHT = "Row height"
 L.TACTICAL_NOTE_SETTINGS_PREVIEW_BG_OPACITY = "Background opacity"
 L.TACTICAL_NOTE_SETTINGS_PREVIEW_FONT_OUTLINE = "Text outline"
 L.TACTICAL_NOTE_TEST_NO_OUTPUT = "Enable Large Callout or Scrolling Preview before starting a test."
-L.TACTICAL_NOTE_HELP_TIME_TITLE = "{time:...} Timed Reminders (One Per Line)"
-L.TACTICAL_NOTE_HELP_TIME_FORMAT = "- Basics: {time:time} @target message. Use m:ss or seconds "
-    .. "(e.g. 1:12.5, 90); counts from pull by default."
-L.TACTICAL_NOTE_HELP_TIME_PHASE = "- Phases: Add a comma and phase name (p = phase, i = intermission, "
-    .. "e.g. p2, i1); pending alerts cancel on phase change unless you add + (e.g. p2+)."
-L.TACTICAL_NOTE_HELP_TIME_LEAD = "- Early warning: Large Callouts appear 5s early by default "
-    .. "(configurable in General); add lead:8 or l:8 to override for that line."
-L.TACTICAL_NOTE_HELP_TIME_COUNTDOWN = "- Voice countdown: Add countdown or cnt for a 5s voice countdown; "
-    .. "use countdown:3 or cnt:3 to choose 3, 4, or 5 seconds."
-L.TACTICAL_NOTE_HELP_TIME_COMMENT = "- Notes: Start a line with -- or # for headings or notes (will not trigger)."
-L.TACTICAL_NOTE_HELP_TIME_EXAMPLE = [[
--- Pull phase example
-{time:0:30,cnt} @all Raid-wide reminder 30s after pull (5s voice countdown)
-{time:1:12,p2} @healer 1:12 into P2 (cancels on phase change)
-{time:1:12,p2+,lead:8,countdown:3} @tank 1:12 after P2 starts (keeps going, 8s early, 3s countdown)]]
-L.TACTICAL_NOTE_HELP_AUDIENCE_TITLE = "@ Large Callout Targets"
+L.TACTICAL_NOTE_HELP_BASIC_TITLE = "Basics: Timing & Targets"
 L.TACTICAL_NOTE_HELP_AUDIENCE_SCOPE_NOTE =
-    "Note: @ only decides who sees Large Callouts and does not affect Scrolling Preview."
-L.TACTICAL_NOTE_HELP_AUDIENCE_BUILTIN = "- Targets: @all, @tank/@t, @healer/@h, @dps/@d, @melee/@m, "
-    .. "@ranged/@r, @g1 to @g8, or @PlayerName. Without @, no Large Callout triggers."
-L.TACTICAL_NOTE_HELP_AUDIENCE_EXCLUDE = "- Combine & exclude: Consecutive @ tags match anyone listed; "
-    .. "add !@Name or !@role to exclude them (!@ alone defaults to @all minus them). "
-    .. "Split one line into multiple segments so each group sees only its own text."
-L.TACTICAL_NOTE_HELP_AUDIENCE_PLACEHOLDER =
-    "- Aliases: Put @alias = Player1 Player2 (space-separated) on its own line, then use @alias below."
-L.TACTICAL_NOTE_HELP_AUDIENCE_EXAMPLE = [[
+    "Note: One reminder per line. @ only decides who sees Large Callouts and does not affect Scrolling Preview; "
+    .. "without @, no Large Callout triggers."
+L.TACTICAL_NOTE_HELP_EX_ALL_DESC =
+    "Remind everyone to soak at 1:15 after pull (seconds and decimals like 75 or 1:12.5 also work):"
+L.TACTICAL_NOTE_HELP_EX_ALL_CODE = "{time:1:15} @all Soak"
+L.TACTICAL_NOTE_HELP_EX_PLAYERS_DESC = "Remind specific players only (consecutive @ tags match anyone listed):"
+L.TACTICAL_NOTE_HELP_EX_PLAYERS_CODE = "{time:1:15} @Alice @Bob Soak"
+L.TACTICAL_NOTE_HELP_EX_ROLES_DESC =
+    "Remind by role, range, or subgroup (@tank/@t, @healer/@h, @dps/@d, @melee/@m, @ranged/@r, @g1 to @g8):"
+L.TACTICAL_NOTE_HELP_EX_ROLES_CODE = [[
+{time:0:45} @healer Raid CD
+{time:1:00} @melee @g1 Dodge frontal]]
+L.TACTICAL_NOTE_HELP_EX_EXCLUDE_DESC = "Exclude specific players or roles with !@ (!@ alone targets everyone else):"
+L.TACTICAL_NOTE_HELP_EX_EXCLUDE_CODE = [[
+{time:0:45} @healer !@Charlie Raid CD
+{time:1:30} !@tank Stack to soak]]
+L.TACTICAL_NOTE_HELP_EX_SEGMENTS_DESC =
+    "Send different reminders to different groups at the same time (each group sees only its own text):"
+L.TACTICAL_NOTE_HELP_EX_SEGMENTS_CODE = "{time:0:45} @tank Taunt @healer !@Charlie Raid CD"
+L.TACTICAL_NOTE_HELP_TIMING_TITLE = "Advanced Timing: Phases, Lead Time & Countdown"
+L.TACTICAL_NOTE_HELP_EX_PHASE_DESC =
+    "Time from a specific phase (p = phase, i = intermission, e.g. p2, i1; pending alerts cancel on phase change):"
+L.TACTICAL_NOTE_HELP_EX_PHASE_CODE = "{time:0:30,p2} @all Spread 30s into P2"
+L.TACTICAL_NOTE_HELP_EX_PHASE_PERSIST_DESC =
+    "Keep counting even after the phase ends (add + after the phase name, e.g. p2+):"
+L.TACTICAL_NOTE_HELP_EX_PHASE_PERSIST_CODE = "{time:1:12,p2+} @tank Taunt"
+L.TACTICAL_NOTE_HELP_EX_LEAD_DESC =
+    "Override how early the Large Callout appears for a line (defaults to 5s in General; use lead:N or l:N):"
+L.TACTICAL_NOTE_HELP_EX_LEAD_CODE = "{time:1:15,lead:8} @all Soak (appears 8s early)"
+L.TACTICAL_NOTE_HELP_EX_COUNTDOWN_DESC =
+    "Enable voice countdown (countdown or cnt for 5s; countdown:3 or cnt:3 for 3, 4, or 5s; "
+    .. "combines with other options):"
+L.TACTICAL_NOTE_HELP_EX_COUNTDOWN_CODE = [[
+{time:0:30,cnt} @all Stack (5s voice countdown)
+{time:1:12,p2+,lead:8,cnt:3} @tank Taunt (3s countdown)]]
+L.TACTICAL_NOTE_HELP_ORG_TITLE = "Organization: Aliases & Notes"
+L.TACTICAL_NOTE_HELP_EX_ALIAS_DESC =
+    "Define a group alias on its own line (@alias = Player1 Player2, space-separated), then reuse @alias below:"
+L.TACTICAL_NOTE_HELP_EX_ALIAS_CODE = [[
 @soak = Alice Bob
-{time:0:45} @tank Taunt @healer !@Charlie Raid CD
 {time:1:20} @soak @Charlie Soak orbs]]
+L.TACTICAL_NOTE_HELP_EX_COMMENT_DESC = "Add headings or notes (start a line with -- or #; ignored in combat):"
+L.TACTICAL_NOTE_HELP_EX_COMMENT_CODE = [[
+-- P1 Pull
+{time:0:30} @all Stack]]
 L.TACTICAL_NOTE_DELETE_CONFIRM_TITLE = "Delete Tactical Note"
 L.TACTICAL_NOTE_DELETE_CONFIRM_HINT = "Delete non-empty tactical note \"%s\"? This cannot be undone."
 L.TACTICAL_NOTE_DELETE_CONFIRM_ACTION = "Delete Note"
