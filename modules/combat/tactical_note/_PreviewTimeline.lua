@@ -72,47 +72,30 @@ local function CompareActiveEntries(a, b)
     return a.eventIndex < b.eventIndex
 end
 
----@param tpl TacticalNotePreviewTemplate
----@param expiresAt number
----@param graceSeconds number
----@return TacticalNotePreviewActiveEntry
-local function InstantiateEntry(tpl, expiresAt, graceSeconds)
-    return {
-        key = tpl.key,
-        source = tpl.source,
-        sourceOrder = tpl.sourceOrder,
-        line = tpl.line,
-        eventIndex = tpl.eventIndex,
-        expiresAt = expiresAt,
-        leadSeconds = tpl.leadSeconds,
-        graceSeconds = graceSeconds,
-        phaseId = tpl.phaseId,
-        persistPhase = tpl.persistPhase,
-        isMine = tpl.isMine,
-        fullText = tpl.fullText,
-        matchedText = tpl.matchedText,
-    }
+---@param a TacticalNotePreviewTemplate
+---@param b TacticalNotePreviewTemplate
+---@return boolean
+local function CompareTemplates(a, b)
+    if a.seconds ~= b.seconds then
+        return a.seconds < b.seconds
+    end
+    if a.sourceOrder ~= b.sourceOrder then
+        return a.sourceOrder < b.sourceOrder
+    end
+    if a.line ~= b.line then
+        return a.line < b.line
+    end
+    return a.eventIndex < b.eventIndex
 end
 
----Creates a pure timeline model for one combat or simulation session.
----Contract: within a single session, any phaseId is entered at most once.
----@param groups TacticalNotePreviewGroup[]
----@param opts TacticalNotePreviewTimelineOptions|nil
----@return TacticalNotePreviewTimeline
-function PreviewTimeline.New(groups, opts)
-    opts = opts or {}
-    local graceSeconds = type(opts.graceSeconds) == "number" and opts.graceSeconds >= 0 and opts.graceSeconds
-        or TacticalNote.DEFAULT_PREVIEW_GRACE_SECONDS
-
+---@param groups TacticalNotePreviewGroup[]|nil
+---@return TacticalNotePreviewTemplate[] globalTemplates
+---@return table<string, TacticalNotePreviewTemplate[]> phaseTemplates
+local function CollectTemplates(groups)
     ---@type TacticalNotePreviewTemplate[]
     local globalTemplates = {}
     ---@type table<string, TacticalNotePreviewTemplate[]>
     local phaseTemplates = {}
-    ---@type TacticalNotePreviewActiveEntry[]
-    local activeEntries = {}
-    local globalActivated = false
-    ---@type table<string, boolean>
-    local enteredPhases = {}
 
     for _, group in ipairs(groups or {}) do
         local source = group.source == TacticalNote.KIND_PERSONAL and TacticalNote.KIND_PERSONAL
@@ -157,6 +140,48 @@ function PreviewTimeline.New(groups, opts)
             end
         end
     end
+
+    return globalTemplates, phaseTemplates
+end
+
+---@param tpl TacticalNotePreviewTemplate
+---@param expiresAt number
+---@param graceSeconds number
+---@return TacticalNotePreviewActiveEntry
+local function InstantiateEntry(tpl, expiresAt, graceSeconds)
+    return {
+        key = tpl.key,
+        source = tpl.source,
+        sourceOrder = tpl.sourceOrder,
+        line = tpl.line,
+        eventIndex = tpl.eventIndex,
+        expiresAt = expiresAt,
+        leadSeconds = tpl.leadSeconds,
+        graceSeconds = graceSeconds,
+        phaseId = tpl.phaseId,
+        persistPhase = tpl.persistPhase,
+        isMine = tpl.isMine,
+        fullText = tpl.fullText,
+        matchedText = tpl.matchedText,
+    }
+end
+
+---Creates a pure timeline model for one combat or simulation session.
+---Contract: within a single session, any phaseId is entered at most once.
+---@param groups TacticalNotePreviewGroup[]
+---@param opts TacticalNotePreviewTimelineOptions|nil
+---@return TacticalNotePreviewTimeline
+function PreviewTimeline.New(groups, opts)
+    opts = opts or {}
+    local graceSeconds = type(opts.graceSeconds) == "number" and opts.graceSeconds >= 0 and opts.graceSeconds
+        or TacticalNote.DEFAULT_PREVIEW_GRACE_SECONDS
+
+    local globalTemplates, phaseTemplates = CollectTemplates(groups)
+    ---@type TacticalNotePreviewActiveEntry[]
+    local activeEntries = {}
+    local globalActivated = false
+    ---@type table<string, boolean>
+    local enteredPhases = {}
 
     ---@type TacticalNotePreviewTimeline
     local instance = {}
@@ -254,4 +279,67 @@ function PreviewTimeline.New(groups, opts)
     end
 
     return instance
+end
+
+---Builds static pre-pull preview rows (t = 0) for global and `initialPhaseId` events.
+---@param groups TacticalNotePreviewGroup[]
+---@param initialPhaseId string|nil
+---@param maxLines integer
+---@param onlyMine boolean
+---@param opts TacticalNotePreviewTimelineOptions|nil
+---@return TacticalNotePreviewRow[]
+function PreviewTimeline.BuildStaticRows(groups, initialPhaseId, maxLines, onlyMine, opts)
+    local limit = type(maxLines) == "number" and maxLines >= 1 and math.floor(maxLines) or 0
+    if limit == 0 then
+        return {}
+    end
+
+    opts = opts or {}
+    local graceSeconds = type(opts.graceSeconds) == "number" and opts.graceSeconds >= 0 and opts.graceSeconds
+        or TacticalNote.DEFAULT_PREVIEW_GRACE_SECONDS
+
+    local globalTemplates, phaseTemplates = CollectTemplates(groups)
+    local candidates = {}
+
+    for index = 1, #globalTemplates do
+        local tpl = globalTemplates[index]
+        if not onlyMine or tpl.isMine then
+            candidates[#candidates + 1] = tpl
+        end
+    end
+
+    local phaseBucket = initialPhaseId and phaseTemplates[initialPhaseId] or nil
+    if phaseBucket then
+        for index = 1, #phaseBucket do
+            local tpl = phaseBucket[index]
+            if not onlyMine or tpl.isMine then
+                candidates[#candidates + 1] = tpl
+            end
+        end
+    end
+
+    if #candidates == 0 then
+        return {}
+    end
+
+    table.sort(candidates, CompareTemplates)
+
+    local count = math.min(limit, #candidates)
+    ---@type TacticalNotePreviewRow[]
+    local rows = {}
+    for index = 1, count do
+        local tpl = candidates[index]
+        rows[index] = {
+            key = tpl.key,
+            source = tpl.source,
+            isMine = tpl.isMine,
+            text = onlyMine and (tpl.matchedText or tpl.fullText) or tpl.fullText,
+            expiresAt = nil,
+            previewRemaining = tpl.seconds,
+            leadSeconds = tpl.leadSeconds,
+            graceSeconds = graceSeconds,
+        }
+    end
+
+    return rows
 end

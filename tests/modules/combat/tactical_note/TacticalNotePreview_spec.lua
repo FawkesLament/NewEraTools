@@ -380,7 +380,149 @@ describe("TacticalNote Scrolling Preview", function()
         end)
     end)
 
-    describe("schema v34/v35 migration", function()
+    describe("raid out-of-combat standby preview (alwaysShowInRaid)", function()
+        local function FireZoneChangedIndoors(instanceID, difficultyID, subzone)
+            ns.Api.Instance.info.instanceID = instanceID
+            ns.Api.Instance.info.difficultyID = difficultyID
+            ns.Api.Instance.subZoneText = subzone
+            for _, cb in ipairs(ns.Api.Instance.zoneChangedIndoorsCallbacks) do
+                cb()
+            end
+        end
+
+        it("shows static preloaded rows in a boss room, updates on room switch, and hides on leave", function()
+            local raidInstanceID = ns.EncounterCatalog.RAIDS.VENOMOUS_ABYSS.instanceID
+            local sszorak = ns.EncounterCatalog.ID.SSZORAK
+            local twinFangs = ns.EncounterCatalog.ID.TWIN_FANGS
+
+            TacticalNote:EnableContextTracking()
+            TacticalNote:SetCalloutEnabled(false)
+            TacticalNote:SetPreviewEnabled(true)
+            TacticalNote:SetPreviewMaxLines(5)
+            TacticalNote:SetPreviewAlwaysShowInRaid(false)
+
+            TacticalNote:CreateNote(sszorak, {
+                kind = TacticalNote.KIND_RAID,
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                enabled = true,
+                text = table.concat({
+                    "{time:0:10} @tank 换嘲",
+                    "{time:0:20,p1} @healer P1团轴",
+                    "{time:0:15,p2} @all P2隐藏",
+                }, "\n"),
+            })
+            TacticalNote:CreateNote(sszorak, {
+                kind = TacticalNote.KIND_PERSONAL,
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                scopeType = TacticalNote.SCOPE_SPEC,
+                scopeSpecID = 105,
+                enabled = true,
+                text = "{time:0:10} @all 个人爆发",
+            })
+            local twinNote = TacticalNote:CreateNote(twinFangs, {
+                kind = TacticalNote.KIND_RAID,
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                enabled = true,
+                text = "{time:0:12} @all 双牙分散",
+            })
+
+            -- Enter Sszorak room while alwaysShowInRaid is false -> stays hidden out of combat.
+            FireZoneChangedIndoors(raidInstanceID, TacticalNote.DIFF_MYTHIC, "Altar of the Six Winds")
+            assert.is_false(windowLog.shown)
+
+            -- Enable alwaysShowInRaid -> immediately displays standby rows (global + p1, excludes p2).
+            TacticalNote:SetPreviewAlwaysShowInRaid(true)
+            assert.is_true(windowLog.shown)
+            assert.equals("standby", windowLog.lastState.mode)
+            assert.equals(3, #windowLog.lastState.rows)
+            assert.equals("raid", windowLog.lastState.rows[1].source)
+            assert.equals("@tank 换嘲", windowLog.lastState.rows[1].text)
+            assert.equals(10, windowLog.lastState.rows[1].previewRemaining)
+            assert.is_nil(windowLog.lastState.rows[1].expiresAt)
+            assert.equals("personal", windowLog.lastState.rows[2].source)
+            assert.equals("@all 个人爆发", windowLog.lastState.rows[2].text)
+            assert.equals(10, windowLog.lastState.rows[2].previewRemaining)
+            assert.equals("@healer P1团轴", windowLog.lastState.rows[3].text)
+            assert.equals(20, windowLog.lastState.rows[3].previewRemaining)
+
+            -- onlyMine filter updates standby rows immediately.
+            TacticalNote:SetPreviewOnlyMine(true)
+            assert.equals(2, #windowLog.lastState.rows)
+            assert.equals("个人爆发", windowLog.lastState.rows[1].text)
+            assert.equals("P1团轴", windowLog.lastState.rows[2].text)
+            TacticalNote:SetPreviewOnlyMine(false)
+
+            -- Switch to Twin Fangs boss room -> preloaded note switches and scrolling screen updates.
+            FireZoneChangedIndoors(raidInstanceID, TacticalNote.DIFF_MYTHIC, "Pit of Fangs")
+            assert.is_true(windowLog.shown)
+            assert.equals("standby", windowLog.lastState.mode)
+            assert.equals(1, #windowLog.lastState.rows)
+            assert.equals("@all 双牙分散", windowLog.lastState.rows[1].text)
+            assert.equals(12, windowLog.lastState.rows[1].previewRemaining)
+
+            -- Editing the preloaded note updates standby preview immediately.
+            TacticalNote:SaveNoteText(twinFangs, twinNote.id, "{time:0:08} @all 新双牙站位")
+            assert.equals(1, #windowLog.lastState.rows)
+            assert.equals("@all 新双牙站位", windowLog.lastState.rows[1].text)
+            assert.equals(8, windowLog.lastState.rows[1].previewRemaining)
+
+            -- Leaving raid hides the scrolling screen.
+            FireZoneChangedIndoors(0, 0, "Dornogal")
+            assert.is_false(windowLog.shown)
+        end)
+
+        it("transitions cleanly between standby, live combat, and simulation test", function()
+            local raidInstanceID = ns.EncounterCatalog.RAIDS.VENOMOUS_ABYSS.instanceID
+            local sszorak = ns.EncounterCatalog.ID.SSZORAK
+
+            TacticalNote:EnableContextTracking()
+            TacticalNote:SetCalloutEnabled(false)
+            TacticalNote:SetPreviewEnabled(true)
+            TacticalNote:SetPreviewAlwaysShowInRaid(true)
+
+            TacticalNote:CreateNote(sszorak, {
+                kind = TacticalNote.KIND_RAID,
+                difficulty = TacticalNote.DIFF_MYTHIC,
+                enabled = true,
+                text = "{time:0:15} @all 站位集合",
+            })
+
+            FireZoneChangedIndoors(raidInstanceID, TacticalNote.DIFF_MYTHIC, "Altar of the Six Winds")
+            assert.is_true(windowLog.shown)
+            assert.equals("standby", windowLog.lastState.mode)
+
+            -- Pulling the boss transitions to live mode with real expiresAt timestamps.
+            Encounter.FireStart(sszorak, "Sszorak", TacticalNote.DIFF_MYTHIC)
+            assert.equals("live", windowLog.lastState.mode)
+            assert.equals(15, windowLog.lastState.rows[1].expiresAt)
+
+            -- Ending combat while still in the boss room returns to standby mode.
+            Encounter.FireEnd(sszorak, "Sszorak", TacticalNote.DIFF_MYTHIC, 20, 0)
+            assert.is_true(windowLog.shown)
+            assert.equals("standby", windowLog.lastState.mode)
+            assert.equals(15, windowLog.lastState.rows[1].previewRemaining)
+
+            -- Simulation test overrides standby; stopping test restores standby.
+            assert.is_true(Runner.StartTest({
+                encounterID = sszorak,
+                noteID = "t1",
+                text = "{time:0:09} @all 测试行",
+            }))
+            assert.equals("test", windowLog.lastState.mode)
+            assert.equals("@all 测试行", windowLog.lastState.rows[1].text)
+
+            Runner.StopTest()
+            assert.is_true(windowLog.shown)
+            assert.equals("standby", windowLog.lastState.mode)
+            assert.equals("@all 站位集合", windowLog.lastState.rows[1].text)
+
+            -- Disabling alwaysShowInRaid hides standby immediately.
+            TacticalNote:SetPreviewAlwaysShowInRaid(false)
+            assert.is_false(windowLog.shown)
+        end)
+    end)
+
+    describe("schema v34/v35/v36 migration", function()
         it("populates preview defaults and clamps legacy maxLines to 7 for existing v33 saves", function()
             local saved = {
                 schemaVersion = 33,
@@ -400,6 +542,7 @@ describe("TacticalNote Scrolling Preview", function()
             assert.is_true(mod:IsPreviewEnabled())
             assert.equals(7, mod:GetPreviewMaxLines())
             assert.is_false(mod:IsPreviewOnlyMine())
+            assert.is_false(mod:IsPreviewAlwaysShowInRaid())
             local appearance = mod:GetPreviewAppearance()
             assert.equals(250, appearance.rowWidth)
             assert.equals(23, appearance.rowHeight)
@@ -463,10 +606,13 @@ describe("TacticalNote Scrolling Preview", function()
             assert.is_true(notifications >= 10)
 
             -- ResetPreviewSettings restores defaults while preserving saved position.
+            mod:SetPreviewAlwaysShowInRaid(true)
+            assert.is_true(mod:IsPreviewAlwaysShowInRaid())
             mod:SetPreviewPosition({ point = "TOPLEFT", relativePoint = "TOPLEFT", x = 100, y = -50 })
             mod:ResetPreviewSettings()
             assert.equals(5, mod:GetPreviewMaxLines())
             assert.is_false(mod:IsPreviewOnlyMine())
+            assert.is_false(mod:IsPreviewAlwaysShowInRaid())
             assert.equals(250, mod:GetPreviewRowWidth())
             assert.equals(23, mod:GetPreviewRowHeight())
             assert.equals(12, mod:GetPreviewFontSize())

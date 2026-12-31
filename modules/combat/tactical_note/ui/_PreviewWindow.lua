@@ -1,5 +1,6 @@
 -- Tactical Note scrolling preview HUD window: pure view host and LayoutEditor integration.
 local _, ns = ...
+local L = ns.L
 local Assets = ns.Assets
 local FloatingWindow = ns.FloatingWindow
 local LayoutEditor = ns.LayoutEditor
@@ -17,7 +18,7 @@ local PreviewWindow = {}
 Internals.PreviewWindow = PreviewWindow
 
 ---@alias TacticalNotePreviewSource "raid"|"personal"
----@alias TacticalNotePreviewMode "live"|"test"
+---@alias TacticalNotePreviewMode "live"|"test"|"standby"
 
 ---@class TacticalNotePreviewRow
 ---@field key string
@@ -44,6 +45,7 @@ Internals.PreviewWindow = PreviewWindow
 ---@field getDefaultPosition fun(): FloatingWindowPosition
 ---@field buildEditPreviewRows (fun(maxLines: integer): TacticalNotePreviewRow[])|nil
 ---@field onEditModeChanged (fun(editing: boolean))|nil
+---@field onStopTest (fun())|nil
 
 ---@class TacticalNotePreviewWindow
 ---@field Ensure fun(self: TacticalNotePreviewWindow): FloatingWindow|nil
@@ -74,10 +76,11 @@ local CFG = {
     DECIMAL_THRESHOLD = 10,
     FAST_TICK_INTERVAL = 0.1,
     SLOW_TICK_INTERVAL = 0.25,
-    TEST_BADGE_FONT_SIZE = 10,
-    TEST_BADGE_GAP_Y = 2,
+    TEST_BADGE_FONT_SIZE = 11,
+    TEST_BADGE_HEIGHT = 18,
+    TEST_BADGE_PAD_X = 6,
+    TEST_BADGE_GAP_Y = 3,
     EXPIRED_LABEL = "NOW",
-    TEST_BADGE_LABEL = "TEST",
 }
 
 local function Rgb(r, g, b, a)
@@ -111,15 +114,18 @@ local TIER_RAID_OTHER = {
     bg = Rgb(0x0B, 0x0D, 0x10, 0.66),
     bgRatio = 0.66 / 0.82,
     imminentGlow = nil,
-    textNormal = Rgb(0x7E, 0x86, 0x91, 1),
-    textImminent = Rgb(0x7E, 0x86, 0x91, 1),
+    textNormal = Rgb(0xAC, 0xB3, 0xBD, 1),
+    textImminent = Rgb(0xC2, 0xC8, 0xD1, 1),
     primaryTimer = false,
     bar = Rgb(0xAE, 0xB6, 0xC2, 0.45),
 }
 
 local DEFAULT_BG_OPACITY = 0.82
 
-local TEST_BADGE_TEXT = { r = 1, g = 1, b = 1, a = 0.45 }
+local TEST_BADGE_BG = Rgb(0x14, 0x16, 0x1A, 0.78)
+local TEST_BADGE_BG_HOVER = Rgb(0x22, 0x26, 0x2E, 0.92)
+local TEST_BADGE_TEXT = { r = 0.945, g = 0.643, b = 0.267, a = 0.9 }
+local TEST_BADGE_TEXT_HOVER = { r = 1, g = 0.82, b = 0.45, a = 1 }
 
 local DEFAULT_EDIT_ROWS = {
     {
@@ -306,11 +312,11 @@ local function GetCountdownStageColor(remaining, isPrimary)
         end
     else
         if remaining < 3 then
-            return 0.85, 0.38, 0.38
+            return 0.92, 0.34, 0.34
         elseif remaining < 10 then
-            return 0.82, 0.58, 0.28
+            return 0.90, 0.62, 0.23
         else
-            return 0.46, 0.51, 0.57
+            return 0.55, 0.60, 0.67
         end
     end
 end
@@ -755,6 +761,25 @@ end
 ---@param row table
 ---@param data TacticalNotePreviewRow
 ---@param appearance TacticalNotePreviewAppearance
+local function BindStandbyRow(row, data, appearance)
+    ResetRowTiming(row)
+    row.boundMode = "standby"
+    row.boundKey = data.key
+
+    local remaining = type(data.previewRemaining) == "number" and data.previewRemaining or 0
+    row.currentPhase = "upcoming"
+
+    ApplyRowAppearance(row, data, appearance)
+    UpdateRowCountdownText(row, remaining)
+    row.barClip:Hide()
+    row.imminentGlow:Hide()
+    row.frame:SetAlpha(1)
+    row.frame:Show()
+end
+
+---@param row table
+---@param data TacticalNotePreviewRow
+---@param appearance TacticalNotePreviewAppearance
 local function BindEditRow(row, data, appearance)
     ResetRowTiming(row)
     row.boundMode = "edit"
@@ -942,6 +967,15 @@ function PreviewWindow.Create(opts)
         end
     end
 
+    local function SetTestBadgeShown(shown)
+        if not testBadge then
+            return
+        end
+        local visible = shown == true
+        testBadge:EnableMouse(visible)
+        testBadge:SetShown(visible)
+    end
+
     local function RenderEditPreview()
         if not window then
             return
@@ -949,9 +983,7 @@ function PreviewWindow.Create(opts)
         StopClockTicker()
         EnsureRowPool(maxLines)
         ResizeWindow()
-        if testBadge then
-            testBadge:Hide()
-        end
+        SetTestBadgeShown(false)
 
         local previewRows = opts.buildEditPreviewRows and opts.buildEditPreviewRows(maxLines)
             or BuildFallbackEditRows(maxLines)
@@ -1008,16 +1040,20 @@ function PreviewWindow.Create(opts)
     end
 
     local function CreateTestBadge(parent)
-        local badge = CreateFrame("Frame", nil, parent)
+        local badge = CreateFrame("Button", nil, parent)
         badge:EnableMouse(false)
-        badge:SetHeight(CFG.TEST_BADGE_FONT_SIZE + 2)
-        badge:SetPoint("BOTTOMRIGHT", parent, "TOPRIGHT", 0, CFG.TEST_BADGE_GAP_Y)
+        badge:SetHeight(CFG.TEST_BADGE_HEIGHT)
+        badge:SetPoint("BOTTOMLEFT", parent, "TOPLEFT", 0, CFG.TEST_BADGE_GAP_Y)
 
-        local badgeFontPath = (Assets.FontFiles and Assets.FontFiles.EXPRESSWAY) or STANDARD_TEXT_FONT
-        local label = Widgets.CreateLabel(badge, Fonts.TINY_MUTED, CFG.TEST_BADGE_LABEL)
-        label:SetFont(badgeFontPath, CFG.TEST_BADGE_FONT_SIZE, "")
-        label:SetPoint("BOTTOMRIGHT", badge, "BOTTOMRIGHT", 0, 0)
-        label:SetJustifyH("RIGHT")
+        local bg = badge:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints(badge)
+        bg:SetTexture(Assets.Textures.WHITE)
+        bg:SetVertexColor(TEST_BADGE_BG.r, TEST_BADGE_BG.g, TEST_BADGE_BG.b, TEST_BADGE_BG.a)
+
+        local label = Widgets.CreateLabel(badge, Fonts.SMALL_MUTED, L.TACTICAL_NOTE_BTN_STOP_TEST)
+        label:SetFont(STANDARD_TEXT_FONT, CFG.TEST_BADGE_FONT_SIZE, "")
+        label:SetPoint("CENTER", badge, "CENTER", 0, 0)
+        label:SetJustifyH("CENTER")
         label:SetWordWrap(false)
         if label.SetShadowOffset then
             label:SetShadowOffset(1, -1)
@@ -1027,7 +1063,26 @@ function PreviewWindow.Create(opts)
         end
         PaintText(label, TEST_BADGE_TEXT)
 
-        badge:SetWidth(math.max(24, math.ceil(label:GetStringWidth() or 24)))
+        badge:SetScript("OnEnter", function()
+            bg:SetVertexColor(
+                TEST_BADGE_BG_HOVER.r,
+                TEST_BADGE_BG_HOVER.g,
+                TEST_BADGE_BG_HOVER.b,
+                TEST_BADGE_BG_HOVER.a
+            )
+            PaintText(label, TEST_BADGE_TEXT_HOVER)
+        end)
+        badge:SetScript("OnLeave", function()
+            bg:SetVertexColor(TEST_BADGE_BG.r, TEST_BADGE_BG.g, TEST_BADGE_BG.b, TEST_BADGE_BG.a)
+            PaintText(label, TEST_BADGE_TEXT)
+        end)
+        badge:SetScript("OnClick", function()
+            if opts.onStopTest then
+                opts.onStopTest()
+            end
+        end)
+
+        badge:SetWidth(math.max(24, math.ceil(label:GetStringWidth() or 24) + CFG.TEST_BADGE_PAD_X * 2))
         badge:Hide()
         return badge
     end
@@ -1060,9 +1115,7 @@ function PreviewWindow.Create(opts)
             onEditEnd = function()
                 editing = false
                 ClearAllRows()
-                if testBadge then
-                    testBadge:Hide()
-                end
+                SetTestBadgeShown(false)
                 if window then
                     window:Hide()
                 end
@@ -1117,13 +1170,24 @@ function PreviewWindow.Create(opts)
         end
 
         local now = Timer.GetTime()
-        local mode = state.mode == "test" and "test" or "live"
+        local mode
+        if state.mode == "test" then
+            mode = "test"
+        elseif state.mode == "standby" then
+            mode = "standby"
+        else
+            mode = "live"
+        end
         local count = math.min(maxLines, #state.rows)
         local anyVisible = false
 
         for index = 1, count do
             local row = rowPool[index]
-            BindLiveRow(row, state.rows[index], mode, now, GetAppearance, SyncClockTicker)
+            if mode == "standby" then
+                BindStandbyRow(row, state.rows[index], appearance)
+            else
+                BindLiveRow(row, state.rows[index], mode, now, GetAppearance, SyncClockTicker)
+            end
             if row.frame:IsShown() then
                 anyVisible = true
             end
@@ -1132,13 +1196,15 @@ function PreviewWindow.Create(opts)
             ClearRow(rowPool[index])
         end
 
-        if testBadge then
-            testBadge:SetShown(anyVisible and mode == "test")
-        end
+        SetTestBadgeShown(anyVisible and mode == "test")
 
         if anyVisible then
             window:Show()
-            SyncClockTicker()
+            if mode == "standby" then
+                StopClockTicker()
+            else
+                SyncClockTicker()
+            end
         else
             StopClockTicker()
             window:Hide()
@@ -1150,9 +1216,7 @@ function PreviewWindow.Create(opts)
             return
         end
         ClearAllRows()
-        if testBadge then
-            testBadge:Hide()
-        end
+        SetTestBadgeShown(false)
         if window then
             window:Hide()
         end

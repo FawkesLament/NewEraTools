@@ -133,7 +133,32 @@ function SettingsTab.Build(container)
         end
     end)
 
-    -- Row 2: Dimensions (row width + row height).
+    -- Row 2: Persistence (always show out of combat inside raid).
+    local persistRow = previewStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local alwaysShowBox = Checkbox.Create(persistRow)
+    alwaysShowBox:SetChecked(TacticalNote:IsPreviewAlwaysShowInRaid())
+    local alwaysShowLabel =
+        Widgets.CreateLabel(persistRow, Fonts.BODY, L.TACTICAL_NOTE_SETTINGS_PREVIEW_ALWAYS_SHOW_IN_RAID)
+    alwaysShowLabel:SetJustifyH("LEFT")
+    alwaysShowLabel:SetWordWrap(false)
+    Layout.Row(persistRow, { alwaysShowBox, alwaysShowLabel }, Spacing.SMALL)
+    alwaysShowBox:SetHitRectInsets(0, -(alwaysShowLabel:GetStringWidth() + Spacing.SMALL), 0, 0)
+    alwaysShowBox:SetScript("OnClick", function(self)
+        if not refreshing then
+            TacticalNote:SetPreviewAlwaysShowInRaid(self:GetChecked())
+            self:SetChecked(TacticalNote:IsPreviewAlwaysShowInRaid())
+        end
+    end)
+    alwaysShowBox:HookScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:SetText(L.TACTICAL_NOTE_SETTINGS_PREVIEW_ALWAYS_SHOW_IN_RAID_TOOLTIP)
+        GameTooltip:Show()
+    end)
+    alwaysShowBox:HookScript("OnLeave", function()
+        GameTooltip:Hide()
+    end)
+
+    -- Row 3: Dimensions (row width + row height).
     local sizeRow = previewStack:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local rowWidthCell, rowHeightCell = Layout.SplitRow(sizeRow, Spacing.MEDIUM)
 
@@ -266,6 +291,7 @@ function SettingsTab.Build(container)
         leadTimeBox:SetText(TacticalNote.FormatLeadTime(TacticalNote:GetDefaultLeadTime()))
         maxLinesStepper:SetValue(TacticalNote:GetPreviewMaxLines())
         onlyMineBox:SetChecked(TacticalNote:IsPreviewOnlyMine())
+        alwaysShowBox:SetChecked(TacticalNote:IsPreviewAlwaysShowInRaid())
         rowWidthSlider:SetValue(TacticalNote:GetPreviewRowWidth())
         rowHeightSlider:SetValue(TacticalNote:GetPreviewRowHeight())
         fontDropdown:RefreshItems()

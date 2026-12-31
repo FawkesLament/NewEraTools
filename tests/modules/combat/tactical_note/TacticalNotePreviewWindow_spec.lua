@@ -156,6 +156,7 @@ local function MakeFrame(frameType, allFrames)
         mouseEnabled = nil,
         clipsChildren = false,
         scripts = {},
+        points = {},
         textures = {},
         fontStrings = {},
         animGroups = {},
@@ -202,9 +203,19 @@ local function MakeFrame(frameType, allFrames)
     function frame:SetBackdropBorderColor(r, g, b, a)
         self.borderColor = { r = r, g = g, b = b, a = a }
     end
-    frame.SetPoint = function() end
+    function frame:SetPoint(point, relativeTo, relativePoint, x, y)
+        self.points[#self.points + 1] = {
+            point = point,
+            relativeTo = relativeTo,
+            relativePoint = relativePoint,
+            x = x,
+            y = y,
+        }
+    end
     frame.SetAllPoints = function() end
-    frame.ClearAllPoints = function() end
+    function frame:ClearAllPoints()
+        self.points = {}
+    end
     function frame:Show()
         self.shown = true
     end
@@ -345,6 +356,7 @@ describe("TacticalNote PreviewWindow", function()
             onEditModeChanged = function(editing)
                 editModeEvents[#editModeEvents + 1] = editing
             end,
+            onStopTest = overrides.onStopTest,
         })
     end
 
@@ -613,5 +625,109 @@ describe("TacticalNote PreviewWindow", function()
         if not ok then
             error(err, 0)
         end
+    end)
+
+    it("renders standby mode statically without ticking countdowns and transitions cleanly to live mode", function()
+        local pw = CreateWindow({ maxLines = 2 })
+        pw:Ensure()
+
+        local timeSlots = {}
+        for _, f in ipairs(allFrames) do
+            if f.width == 30 and #f.fontStrings == 1 then
+                timeSlots[#timeSlots + 1] = f.fontStrings[1]
+            end
+        end
+        local timeText1 = timeSlots[1]
+
+        pw:ApplyState({
+            mode = "standby",
+            rows = {
+                {
+                    key = "raid:1",
+                    source = "raid",
+                    isMine = true,
+                    text = "@all 开怪分散",
+                    previewRemaining = 12,
+                    leadSeconds = 5,
+                    graceSeconds = 1.5,
+                },
+            },
+        })
+        assert.is_true(pw:IsShown())
+        assert.equals("12", timeText1:GetText())
+
+        -- Advancing time in standby mode must not tick down or hide the row.
+        Timer.Advance(30)
+        assert.is_true(pw:IsShown())
+        assert.equals("12", timeText1:GetText())
+
+        -- Transitioning to live mode starts counting down from the new expiresAt.
+        pw:ApplyState({
+            mode = "live",
+            rows = {
+                {
+                    key = "raid:1",
+                    source = "raid",
+                    isMine = true,
+                    text = "@all 开怪分散",
+                    expiresAt = 42,
+                    leadSeconds = 5,
+                    graceSeconds = 1.5,
+                },
+            },
+        })
+        assert.equals("12", timeText1:GetText())
+        Timer.Advance(5)
+        assert.equals("7.0", timeText1:GetText())
+    end)
+
+    it("shows a top-left clickable stop-test button only in test mode and invokes onStopTest", function()
+        local stopCount = 0
+        local pw = CreateWindow({
+            maxLines = 2,
+            onStopTest = function()
+                stopCount = stopCount + 1
+            end,
+        })
+        local win = pw:Ensure()
+
+        local stopButton
+        for _, f in ipairs(allFrames) do
+            if f.frameType == "Button" then
+                stopButton = f
+                break
+            end
+        end
+        assert.is_true(stopButton ~= nil)
+        assert.equals(ns.L.TACTICAL_NOTE_BTN_STOP_TEST, stopButton.fontStrings[1]:GetText())
+        assert.equals("BOTTOMLEFT", stopButton.points[1].point)
+        assert.equals(win, stopButton.points[1].relativeTo)
+        assert.equals("TOPLEFT", stopButton.points[1].relativePoint)
+        assert.is_false(stopButton:IsShown())
+        assert.is_false(stopButton.mouseEnabled)
+
+        pw:ApplyState({
+            mode = "test",
+            rows = {
+                {
+                    key = "test:1",
+                    source = "raid",
+                    isMine = true,
+                    text = "@all 测试",
+                    expiresAt = 20,
+                    leadSeconds = 5,
+                    graceSeconds = 1.5,
+                },
+            },
+        })
+        assert.is_true(stopButton:IsShown())
+        assert.is_true(stopButton.mouseEnabled)
+
+        stopButton.scripts.OnClick(stopButton)
+        assert.equals(1, stopCount)
+
+        pw:Clear()
+        assert.is_false(stopButton:IsShown())
+        assert.is_false(stopButton.mouseEnabled)
     end)
 end)

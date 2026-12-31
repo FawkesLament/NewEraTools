@@ -122,6 +122,7 @@ local TacticalNote = ns.Modules.New("TacticalNote", {
         preview = {
             maxLines = DEFAULT_PREVIEW_MAX_LINES,
             onlyMine = false,
+            alwaysShowInRaid = false,
             rowWidth = PREVIEW_ROW_WIDTH_DEFAULT,
             rowHeight = PREVIEW_ROW_HEIGHT_DEFAULT,
             fontSize = PREVIEW_FONT_SIZE_DEFAULT,
@@ -679,6 +680,21 @@ function TacticalNote:SetPreviewOnlyMine(onlyMine)
     NotifySettingsChanged()
 end
 
+---@return boolean
+function TacticalNote:IsPreviewAlwaysShowInRaid()
+    local preview = self.db.preview
+    return type(preview) == "table" and preview.alwaysShowInRaid == true
+end
+
+---@param alwaysShow boolean
+function TacticalNote:SetPreviewAlwaysShowInRaid(alwaysShow)
+    if type(self.db.preview) ~= "table" then
+        self.db.preview = {}
+    end
+    self.db.preview.alwaysShowInRaid = alwaysShow == true
+    NotifySettingsChanged()
+end
+
 ---@param value any
 ---@param defaultValue number
 ---@param minValue number
@@ -856,6 +872,7 @@ function TacticalNote:ResetPreviewSettings()
     local preview = EnsurePreviewTable(self)
     preview.maxLines = DEFAULT_PREVIEW_MAX_LINES
     preview.onlyMine = false
+    preview.alwaysShowInRaid = false
     preview.rowWidth = PREVIEW_ROW_WIDTH_DEFAULT
     preview.rowHeight = PREVIEW_ROW_HEIGHT_DEFAULT
     preview.fontSize = PREVIEW_FONT_SIZE_DEFAULT
@@ -1447,11 +1464,20 @@ local function SameActiveContext(a, b)
 end
 
 ---Re-evaluates the active preloaded boss room or locked combat encounter context.
+---@param opts { locked: boolean, encounterID: integer|nil, difficultyID: integer|nil }|nil
 ---@return TacticalNoteActiveContext
-function TacticalNote:RefreshActiveContext()
+function TacticalNote:RefreshActiveContext(opts)
     local targetEncounterID = activeContext.encounterID
     local targetDifficultyID = activeContext.difficultyID
     local locked = activeContext.locked
+
+    if opts ~= nil then
+        locked = opts.locked == true
+        if locked then
+            targetEncounterID = opts.encounterID
+            targetDifficultyID = NormalizeDifficulty(opts.difficultyID)
+        end
+    end
 
     if not locked then
         local info = Instance.GetInfo()
@@ -1533,18 +1559,20 @@ function TacticalNote:EnableContextTracking()
     Player.OnChanged(OnEnvironmentChanged)
 
     Encounter.OnStart(function(encounterID, _, difficultyID)
-        activeContext.encounterID = encounterID
-        activeContext.difficultyID = NormalizeDifficulty(difficultyID)
-        activeContext.locked = true
-        self:RefreshActiveContext()
+        self:RefreshActiveContext({
+            locked = true,
+            encounterID = encounterID,
+            difficultyID = difficultyID,
+        })
     end)
 
     Encounter.OnEnd(function()
         if not activeContext.locked then
             return
         end
-        activeContext.locked = false
-        self:RefreshActiveContext()
+        self:RefreshActiveContext({
+            locked = false,
+        })
     end)
 
     self:RefreshActiveContext()
@@ -1724,6 +1752,7 @@ function TacticalNote:OnInit()
         self.db.preview = {
             maxLines = DEFAULT_PREVIEW_MAX_LINES,
             onlyMine = false,
+            alwaysShowInRaid = false,
             rowWidth = PREVIEW_ROW_WIDTH_DEFAULT,
             rowHeight = PREVIEW_ROW_HEIGHT_DEFAULT,
             fontSize = PREVIEW_FONT_SIZE_DEFAULT,
@@ -1735,6 +1764,7 @@ function TacticalNote:OnInit()
     else
         self.db.preview.maxLines = NormalizePreviewMaxLines(self.db.preview.maxLines)
         self.db.preview.onlyMine = self.db.preview.onlyMine == true
+        self.db.preview.alwaysShowInRaid = self.db.preview.alwaysShowInRaid == true
         self.db.preview.rowWidth = self:GetPreviewRowWidth()
         self.db.preview.rowHeight = self:GetPreviewRowHeight()
         self.db.preview.fontSize = self:GetPreviewFontSize()

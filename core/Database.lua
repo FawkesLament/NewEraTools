@@ -3,7 +3,7 @@ local _, ns = ...
 local Database = {}
 ns.Database = Database
 
-local SCHEMA_VERSION = 35
+local SCHEMA_VERSION = 36
 -- SavedVariables at or below this version skip retired 7–12 transforms and continue from 13.
 local MIN_MIGRATED_VERSION = 12
 
@@ -532,6 +532,23 @@ migrations[35] = function(saved)
     end
     if type(preview.bgOpacity) ~= "number" then
         preview.bgOpacity = 0.82
+    end
+end
+
+-- TacticalNote: add scrolling preview always-show-in-raid toggle under preview.
+migrations[36] = function(saved)
+    local modules = saved.modules
+    local settings = type(modules) == "table" and modules.TacticalNote or nil
+    if type(settings) ~= "table" then
+        return
+    end
+    local preview = settings.preview
+    if type(preview) ~= "table" then
+        preview = {}
+        settings.preview = preview
+    end
+    if preview.alwaysShowInRaid == nil then
+        preview.alwaysShowInRaid = false
     end
 end
 

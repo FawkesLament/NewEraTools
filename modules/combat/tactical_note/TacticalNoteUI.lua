@@ -920,6 +920,23 @@ local function RefreshPhaseReferenceBar()
     end
 end
 
+---@return boolean
+local function CanSyncCurrentRaidNote()
+    if state.tab ~= TAB_RAID or not Group.IsPlayerRaidLeader() then
+        return false
+    end
+    return TacticalNote:GetActiveNoteForSlot(state.encounterID, TAB_RAID, state.difficulty) ~= nil
+end
+
+local function RefreshSyncButtonState()
+    if not ui.syncButton or state.tab ~= TAB_RAID then
+        return
+    end
+    if TacticalNote:IsEnabled() then
+        ui.syncButton:SetEnabled(true)
+    end
+end
+
 local function RefreshEditorHeaderAndNotice()
     RefreshLocationRowLayout()
     RefreshPlanRowLayout()
@@ -1009,10 +1026,7 @@ local function RefreshEditorHeaderAndNotice()
     StyleTestButton(ui.testButton, Runner.IsTestActive(), selectedEntry ~= nil)
     StyleActivateButton(ui.activateButton, selectedEntry ~= nil and selectedEntry.enabled == true, selectedEntry ~= nil)
 
-    if state.tab == TAB_RAID then
-        local activeRaid = TacticalNote:GetActiveNoteForSlot(state.encounterID, TAB_RAID, state.difficulty)
-        ui.syncButton:SetEnabled(activeRaid ~= nil)
-    end
+    RefreshSyncButtonState()
 
     RefreshDiagnosticsBar(selectedEntry)
 end
@@ -1200,8 +1214,17 @@ local function Build(container)
             end
         end
     end, "secondary")
+    local rawSyncSetEnabled = ui.syncButton.SetEnabled
+    function ui.syncButton:SetEnabled(enabled)
+        rawSyncSetEnabled(self, enabled == true and CanSyncCurrentRaidNote())
+    end
+    if ui.syncButton.SetMotionScriptsWhileDisabled then
+        ui.syncButton:SetMotionScriptsWhileDisabled(true)
+    end
     Widgets.AttachTooltip(ui.syncButton, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(L.TACTICAL_NOTE_SYNC_TOOLTIP)
+        if not Group.IsPlayerRaidLeader() then
+            tooltip:SetText(L.TACTICAL_NOTE_SYNC_LEADER_ONLY)
+        end
     end)
 
     ui.activateButton = Widgets.CreateFlatButton(ui.planRow, "secondary", function()
@@ -1258,9 +1281,9 @@ local function Build(container)
         Sizes.CONTROL_HEIGHT
     )
     Widgets.AttachTooltip(ui.testButton, "ANCHOR_TOP", function(tooltip)
-        tooltip:SetText(
-            Runner.IsTestActive() and L.TACTICAL_NOTE_BTN_STOP_TEST_TOOLTIP or L.TACTICAL_NOTE_BTN_TEST_TOOLTIP
-        )
+        if not Runner.IsTestActive() then
+            tooltip:SetText(L.TACTICAL_NOTE_BTN_TEST_TOOLTIP)
+        end
     end)
 
     ui.actionMenu = ActionMenu.Create()
@@ -1476,7 +1499,7 @@ function TacticalNote:OnEnable()
     if not ui.previewWindow then
         ui.previewWindow = PreviewWindow.Create({
             layoutId = "TacticalNote:preview",
-            layoutLabel = L.TACTICAL_NOTE_SETTINGS_PREVIEW_TITLE,
+            layoutLabel = L.TACTICAL_NOTE_PREVIEW_LAYOUT_LABEL,
             maxLines = self:GetPreviewMaxLines(),
             appearance = self:GetPreviewAppearance(),
             isEnabled = function()
@@ -1496,6 +1519,7 @@ function TacticalNote:OnEnable()
                     PreviewController.Sync()
                 end
             end,
+            onStopTest = Runner.StopTest,
         })
         ui.previewWindow:Ensure()
     end
@@ -1527,6 +1551,11 @@ function TacticalNote:OnEnable()
         else
             local entry = GetCurrentSelectedNote()
             TacticalNote:UpdateStatusBar(TacticalNote.FormatSavedStatus(entry and entry.text or ""), false)
+        end
+    end)
+    Group.OnChanged(function()
+        if ui.container and ui.container:IsVisible() and state.tab == TAB_RAID then
+            RefreshSyncButtonState()
         end
     end)
     Group.OnRosterChanged(function()

@@ -49,6 +49,10 @@ local callouts = CalloutManager.NewChannel(CALLOUT_SOURCE)
 ---@field groups TacticalNotePreviewGroup[]
 ---@field calloutScope ResourceScope|nil
 
+---@class TacticalNotePrecompiledInfo
+---@field encounterID integer
+---@field groups TacticalNotePreviewGroup[]
+
 ---@class TacticalNoteCompiledCache
 ---@field encounterID integer
 ---@field defaultLeadTime number
@@ -72,6 +76,8 @@ local testListeners = {}
 local sessionStartedListeners = {}
 ---@type { callback: fun(), active: boolean }[]
 local sessionEndedListeners = {}
+---@type { callback: fun(), active: boolean }[]
+local precompiledListeners = {}
 
 local SessionPullMethods = {}
 
@@ -191,6 +197,19 @@ local function NotifySessionEnded()
     local snapshot = {}
     for index = 1, #sessionEndedListeners do
         snapshot[index] = sessionEndedListeners[index]
+    end
+    for index = 1, #snapshot do
+        local listener = snapshot[index]
+        if listener.active then
+            listener.callback()
+        end
+    end
+end
+
+local function NotifyPrecompiledChanged()
+    local snapshot = {}
+    for index = 1, #precompiledListeners do
+        snapshot[index] = precompiledListeners[index]
     end
     for index = 1, #snapshot do
         local listener = snapshot[index]
@@ -427,14 +446,20 @@ local function PrecompileContext(ctx)
         return
     end
     if not ctx.encounterID or not TacticalNote:IsEnabled() or not HasAnyOutputEnabled() then
-        precompiled = nil
+        if precompiled ~= nil then
+            precompiled = nil
+            NotifyPrecompiledChanged()
+        end
         return
     end
 
     local raid = ctx.raid
     local personal = ctx.personal and ctx.personal[1] or nil
     if not raid and not personal then
-        precompiled = nil
+        if precompiled ~= nil then
+            precompiled = nil
+            NotifyPrecompiledChanged()
+        end
         return
     end
 
@@ -446,6 +471,7 @@ local function PrecompileContext(ctx)
     end
 
     precompiled = CompileEntries(ctx.encounterID, raid, personal, playerCtx)
+    NotifyPrecompiledChanged()
 end
 
 ---@param encounterID integer
@@ -511,10 +537,10 @@ function Runner.Enable()
     end)
 
     Encounter.OnEnd(function()
+        PrecompileContext(TacticalNote:GetActiveContext())
         if activeSession and not activeSession.isTest then
             DisposeActiveSession()
         end
-        PrecompileContext(TacticalNote:GetActiveContext())
     end)
 
     TacticalNote:OnActiveContextChanged(function(ctx)
@@ -670,6 +696,39 @@ end
 ---@return TacticalNoteRunnerSessionInfo|nil
 function Runner.GetActiveSessionInfo()
     return activeSession and BuildSessionInfo(activeSession) or nil
+end
+
+---Returns the currently precompiled out-of-combat room descriptor, or nil when unavailable.
+---@return TacticalNotePrecompiledInfo|nil
+function Runner.GetPrecompiledInfo()
+    if not precompiled or precompiled.dirty then
+        return nil
+    end
+    return {
+        encounterID = precompiled.encounterID,
+        groups = precompiled.groups,
+    }
+end
+
+---Subscribes to precompiled room cache updates (created, updated, or cleared).
+---@param callback fun()
+---@return fun() unsubscribe
+function Runner.OnPrecompiledChanged(callback)
+    assert(type(callback) == "function", "Bad precompiled listener")
+    local entry = { callback = callback, active = true }
+    precompiledListeners[#precompiledListeners + 1] = entry
+    return function()
+        if not entry.active then
+            return
+        end
+        entry.active = false
+        for index, candidate in ipairs(precompiledListeners) do
+            if candidate == entry then
+                table.remove(precompiledListeners, index)
+                break
+            end
+        end
+    end
 end
 
 ---Subscribes to live/test session start notifications.
