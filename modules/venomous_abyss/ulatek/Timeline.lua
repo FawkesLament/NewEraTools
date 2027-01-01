@@ -85,9 +85,9 @@ local DAMAGE_AMP_PREPARE_HEROIC_HITS = { 135.5, 284.5, 573.6 }
 local DAMAGE_AMP_PREPARE_MYTHIC_HITS = { 145.5, 294.5, 583.7 }
 local DAMAGE_AMP_PREPARE_LEAD = 5
 local DAMAGE_AMP_LEAD = 20
--- Potion-prepare hits (Heroic 2:05.5 -> 2:15.5, Mythic 4:39.5 -> 4:44.5).
-local POTION_PREPARE_HEROIC_AT = 135.5
-local POTION_PREPARE_HEROIC_LEAD = 10
+-- Potion-prepare hits (Heroic 2:00.5 -> 2:05.5, Mythic 4:39.5 -> 4:44.5).
+local POTION_PREPARE_HEROIC_AT = 125.5
+local POTION_PREPARE_HEROIC_LEAD = 5
 local POTION_PREPARE_MYTHIC_AT = 284.5
 local POTION_PREPARE_MYTHIC_LEAD = 5
 -- Bloodlust-prepare hit (Heroic 1:50.5 -> 1:55.5); 5s lead. Mythic merges Bloodlust into potionPrepare.
