@@ -36,6 +36,7 @@ local WRETCH_AOE_SPELL_ID = 1310763
 local P25_SOAK_SPELL_ID = 1300012
 local P2_BIG_EGGS_SPELL_ID = 1306862
 local P2_PULL_LINE_SPELL_ID = 1301117
+local P2_SERPENT_INTERRUPT_SPELL_ID = 1305650
 local DAMAGE_AMP_SPELL_ID = 1299526
 local BLOCK_LINE_SPELL_ID = 1299759
 local P3_DESTROY_PLATFORM_SPELL_ID = 1315341
@@ -117,9 +118,10 @@ end
 
 ---@param parent Frame
 ---@param labelText string
----@param options UlatekReminderHintOptions
+---@param options UlatekReminderHintOptions|nil
 ---@return Button
 local function CreateReminderHint(parent, labelText, options)
+    options = options or {}
     local hit = CreateFrame("Button", nil, parent)
     hit:RegisterForClicks("LeftButtonUp")
     local iconHolder = CreateFrame("Frame", nil, hit)
@@ -813,6 +815,14 @@ local function BuildContent(content)
 
     local p2SecondRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     BuildBigEggsReminderRow(p2SecondRow)
+
+    local p2ThirdRow = reminderBody:AddRow(Sizes.CONTROL_ROW_HEIGHT)
+    local serpentInterruptCell = Layout.SplitRow(p2ThirdRow, Spacing.MEDIUM)
+    AddReminderCheckbox(serpentInterruptCell, function()
+        return Ulatek:IsP2SerpentInterruptReminderEnabled()
+    end, function(enabled)
+        Ulatek:SetP2SerpentInterruptReminderEnabled(enabled)
+    end, L.ULATEK_P2_SERPENT_INTERRUPT, { spellId = P2_SERPENT_INTERRUPT_SPELL_ID })
 
     CreatePhaseDivider(reminderBody:AddRow(PHASE_DIVIDER_HEIGHT), L.ULATEK_REMINDER_P25)
 

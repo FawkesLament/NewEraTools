@@ -39,8 +39,18 @@ local instances = Internal.instances
 ---@field priority number|nil  HUD priority (defaults to 20 with voiceCountdown, else 0).
 ---@field voiceCountdown 3|4|5|nil  Optional voice countdown length in seconds (3, 4, or 5); skips if locale audio is missing.
 
+---@class CalloutMessageOverlayOptions
+---@field key string|nil  Optional overlay identity.
+---@field expiresAt number|nil  Absolute Timer.GetTime() when the overlay hides. Preferred over duration.
+---@field duration number|nil  Seconds from now; used when expiresAt is omitted.
+---@field appendTimer boolean|nil  When true, shows a separate countdown and progress bar.
+---@field hideWhen any|nil  Optional plain or secret boolean; hides overlay (and shows regular rows) when true.
+
 ---@class CalloutMessage: Frame
 ---@field SetMessage fun(self: CalloutMessage, message: any, options: CalloutMessageShowOptions|nil)
+---@field SetConditionalOverlay fun(self: CalloutMessage, message: any, options: CalloutMessageOverlayOptions|nil)
+---@field ClearConditionalOverlay fun(self: CalloutMessage)
+---@field ClearRegular fun(self: CalloutMessage)
 ---@field ShowPreview fun(self: CalloutMessage, message: any, remainingSeconds: integer, appendTimer: boolean|nil)
 ---@field ShowSampledPreview fun(self: CalloutMessage, sampler: fun(): (any, number)|nil)
 ---@field Clear fun(self: CalloutMessage, key: string|nil)
@@ -58,6 +68,13 @@ local instances = Internal.instances
 ---@field priority number|nil
 ---@field voiceCountdown 3|4|5|nil
 
+---@class CalloutMessageOverlayEntry
+---@field key string|nil
+---@field text any
+---@field expiresAt number
+---@field appendTimer boolean|nil
+---@field hideWhen any|nil
+
 ---@class CalloutMessageBindOptions
 ---@field layoutId string
 ---@field label string
@@ -66,6 +83,7 @@ local instances = Internal.instances
 ---@field getText fun(): any|nil
 ---@field getExpiresAt fun(): number|nil
 ---@field getEntries (fun(): CalloutMessageBindEntry[])|nil  When set, paints a keyed stack instead of a single message.
+---@field getOverlay (fun(): CalloutMessageOverlayEntry|nil)|nil  When set, paints an independent single-slot conditional overlay.
 ---@field getPosition fun(): CalloutAnchor
 ---@field setPosition fun(position: CalloutAnchor)
 ---@field getDefaultPosition fun(): CalloutAnchor
@@ -133,6 +151,8 @@ function CalloutMessage.Create(options)
     local activeEntries = {}
     ---@type CalloutMessageEntry[]
     local visibleEntries = {}
+    ---@type { key: string, message: any, expiresAt: number, totalDuration: number, appendTimer: boolean, hideWhen: any|nil, order: number }|nil
+    local overlayEntry = nil
     local nextOrder = 0
 
     -- When set, countdown loops instead of hiding (layout-edit preview).
@@ -160,13 +180,101 @@ function CalloutMessage.Create(options)
         return true
     end
 
+    local regularContainer = CreateFrame("Frame", nil, frame)
+    regularContainer:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    if options.width and options.height then
+        regularContainer:SetSize(options.width, options.height)
+    end
+    regularContainer:Show()
+
     local rows = {}
     for i = 1, MAX_VISIBLE_SLOTS do
-        rows[i] = CreateRow(frame, i == 1, font, messageFormat)
+        rows[i] = CreateRow(regularContainer, i == 1, font, messageFormat)
     end
-    rows[1].frame:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    rows[1].frame:SetPoint("CENTER", regularContainer, "CENTER", 0, 0)
     for i = 2, MAX_VISIBLE_SLOTS do
         rows[i].frame:SetPoint("TOP", rows[i - 1].frame, "BOTTOM", 0, -SLOT_SPACING)
+    end
+
+    ---@type CalloutMessageRow|nil
+    local overlayRow = nil
+
+    ---@return CalloutMessageRow
+    local function EnsureOverlayRow()
+        if overlayRow then
+            return overlayRow
+        end
+        overlayRow = CreateRow(frame, true, font, messageFormat)
+        overlayRow.frame:SetPoint("CENTER", frame, "CENTER", 0, 0)
+        if overlayRow.frame.SetFrameLevel and regularContainer.GetFrameLevel then
+            overlayRow.frame:SetFrameLevel(regularContainer:GetFrameLevel() + 2)
+        end
+        local _, fontPath, messageFontSize, timerFontSize, flags, fontColor = ResolveAppearance()
+        overlayRow:ApplyAppearance(fontPath, messageFontSize, timerFontSize, flags, fontColor)
+        return overlayRow
+    end
+
+    local function ResetOverlayAlpha()
+        if regularContainer.SetAlpha then
+            regularContainer:SetAlpha(1)
+        end
+        if overlayRow and overlayRow.frame.SetAlpha then
+            overlayRow.frame:SetAlpha(1)
+        end
+    end
+
+    ---@param hideWhen any|nil
+    local function ApplyOverlayAlpha(hideWhen)
+        local row = EnsureOverlayRow()
+        if hideWhen ~= nil then
+            if row.frame.SetAlphaFromBoolean then
+                row.frame:SetAlphaFromBoolean(hideWhen, 0, 1)
+            end
+            if regularContainer.SetAlphaFromBoolean then
+                regularContainer:SetAlphaFromBoolean(hideWhen, 1, 0)
+            end
+        else
+            if row.frame.SetAlpha then
+                row.frame:SetAlpha(1)
+            end
+            if regularContainer.SetAlpha then
+                regularContainer:SetAlpha(0)
+            end
+        end
+    end
+
+    local function UpdateHostVisibility()
+        if #activeEntries == 0 and overlayEntry == nil then
+            frame:Hide()
+        else
+            frame:Show()
+        end
+    end
+
+    ---@param now number
+    local function SyncOverlay(now)
+        if previewSampler or previewDuration then
+            return
+        end
+        if overlayEntry == nil then
+            if overlayRow then
+                overlayRow:Hide()
+            end
+            ResetOverlayAlpha()
+            return
+        end
+        if overlayEntry.expiresAt <= now then
+            overlayEntry = nil
+            if overlayRow then
+                overlayRow:Hide()
+            end
+            ResetOverlayAlpha()
+            return
+        end
+        local row = EnsureOverlayRow()
+        row:Render(overlayEntry, now)
+        row.frame:Show()
+        ApplyOverlayAlpha(overlayEntry.hideWhen)
     end
 
     local auraTrack = CreateAuraTrack(frame, {
@@ -256,7 +364,8 @@ function CalloutMessage.Create(options)
                 rows[i]:Hide()
             end
             auraTrack:SetStackedAboveRegular(false)
-            frame:Hide()
+            SyncOverlay(now)
+            UpdateHostVisibility()
             return
         end
 
@@ -285,7 +394,8 @@ function CalloutMessage.Create(options)
             end
         end
         auraTrack:SetStackedAboveRegular(true)
-        frame:Show()
+        SyncOverlay(now)
+        UpdateHostVisibility()
     end
 
     local function ClearPreview()
@@ -302,6 +412,9 @@ function CalloutMessage.Create(options)
         local scaled = SetScaleAroundCenter(scale)
         for i = 1, MAX_VISIBLE_SLOTS do
             rows[i]:ApplyAppearance(fontPath, messageFontSize, timerFontSize, flags, fontColor)
+        end
+        if overlayRow then
+            overlayRow:ApplyAppearance(fontPath, messageFontSize, timerFontSize, flags, fontColor)
         end
         auraTrack:ApplyAppearance(scale, fontPath, messageFontSize, timerFontSize, flags, fontColor)
         return scaled
@@ -384,6 +497,10 @@ function CalloutMessage.Create(options)
         previewTotalDuration = duration
         previewExpireTime = now + duration
         HideSecondaryRows()
+        if overlayRow then
+            overlayRow:Hide()
+        end
+        ResetOverlayAlpha()
         rows[1].boundKey = nil
         rows[1]:Render({
             key = PREVIEW_ENTRY_KEY,
@@ -409,6 +526,10 @@ function CalloutMessage.Create(options)
         previewTotalDuration = nil
         rows[1].shownRemaining = nil
         HideSecondaryRows()
+        if overlayRow then
+            overlayRow:Hide()
+        end
+        ResetOverlayAlpha()
         auraTrack:SetStackedAboveRegular(true)
         ApplySampler()
     end
@@ -510,6 +631,86 @@ function CalloutMessage.Create(options)
         end)
     end
 
+    ---Shows a single-slot conditional overlay above the regular stack without shifting regular rows.
+    ---When `overlayOptions.hideWhen` is provided (plain or secret boolean), mutually exclusive alpha is applied.
+    ---@param message any
+    ---@param overlayOptions CalloutMessageOverlayOptions|nil
+    function frame:SetConditionalOverlay(message, overlayOptions)
+        if message == nil then
+            frame:ClearConditionalOverlay()
+            return
+        end
+        if overlayOptions ~= nil then
+            assert(type(overlayOptions) == "table", "CalloutMessage SetConditionalOverlay options must be a table")
+        else
+            overlayOptions = {}
+        end
+        local now = Timer.GetTime()
+        local expiresAt = overlayOptions.expiresAt
+        if expiresAt == nil then
+            local duration = overlayOptions.duration or DEFAULT_DURATION
+            assert(type(duration) == "number", "CalloutMessage overlay duration must be a number")
+            expiresAt = now + duration
+        else
+            assert(type(expiresAt) == "number", "CalloutMessage overlay expiresAt must be a number")
+        end
+        ClearPreview()
+        local remaining = expiresAt - now
+        if remaining <= 0 then
+            frame:ClearConditionalOverlay()
+            return
+        end
+        local key = overlayOptions.key or "__overlay__"
+        local totalDuration = remaining
+        if
+            overlayEntry
+            and overlayEntry.key == key
+            and overlayEntry.totalDuration
+            and remaining <= overlayEntry.totalDuration
+        then
+            totalDuration = overlayEntry.totalDuration
+        end
+        nextOrder = nextOrder + 1
+        overlayEntry = {
+            key = key,
+            message = message,
+            expiresAt = expiresAt,
+            totalDuration = totalDuration,
+            appendTimer = overlayOptions.appendTimer == true,
+            hideWhen = overlayOptions.hideWhen,
+            order = nextOrder,
+        }
+        SyncOverlay(now)
+        UpdateHostVisibility()
+        frame:Raise()
+        Timer.After(remaining, function()
+            SyncEntries(Timer.GetTime())
+        end)
+    end
+
+    function frame:ClearConditionalOverlay()
+        overlayEntry = nil
+        if overlayRow then
+            overlayRow:Hide()
+        end
+        ResetOverlayAlpha()
+        if not previewSampler and not previewDuration then
+            UpdateHostVisibility()
+        end
+    end
+
+    function frame:ClearRegular()
+        voiceCountdown:CancelAll()
+        WipeEntries()
+        for i = 1, MAX_VISIBLE_SLOTS do
+            rows[i]:Hide()
+        end
+        auraTrack:SetStackedAboveRegular(false)
+        if not previewSampler and not previewDuration then
+            UpdateHostVisibility()
+        end
+    end
+
     ---@param key string|nil
     function frame:Clear(key)
         if key ~= nil then
@@ -526,9 +727,14 @@ function CalloutMessage.Create(options)
         ClearPreview()
         voiceCountdown:CancelAll()
         WipeEntries()
+        overlayEntry = nil
         for i = 1, MAX_VISIBLE_SLOTS do
             rows[i]:Hide()
         end
+        if overlayRow then
+            overlayRow:Hide()
+        end
+        ResetOverlayAlpha()
         auraTrack:SetStackedAboveRegular(false)
         frame:Hide()
     end
@@ -564,7 +770,7 @@ function CalloutMessage.Create(options)
             }, Timer.GetTime())
             return
         end
-        if #activeEntries == 0 then
+        if #activeEntries == 0 and overlayEntry == nil then
             return
         end
         SyncEntries(Timer.GetTime())
@@ -694,6 +900,23 @@ function CalloutMessage.Bind(config)
         return window
     end
 
+    local function SyncOverlayBinding()
+        if not config.getOverlay then
+            return
+        end
+        local overlay = config.getOverlay()
+        if overlay == nil or overlay.text == nil or overlay.expiresAt == nil then
+            window:ClearConditionalOverlay()
+            return
+        end
+        window:SetConditionalOverlay(overlay.text, {
+            key = overlay.key,
+            expiresAt = overlay.expiresAt,
+            appendTimer = overlay.appendTimer == true,
+            hideWhen = overlay.hideWhen,
+        })
+    end
+
     function binding.Update()
         if layoutEditing then
             return
@@ -707,7 +930,8 @@ function CalloutMessage.Bind(config)
             local entries = config.getEntries() or {}
             if #entries == 0 then
                 boundKeys = {}
-                window:Clear()
+                window:ClearRegular()
+                SyncOverlayBinding()
                 return
             end
             local seen = {}
@@ -728,13 +952,15 @@ function CalloutMessage.Bind(config)
                 end
             end
             boundKeys = seen
+            SyncOverlayBinding()
             return
         end
         local text = config.getText()
         local expiresAt = config.getExpiresAt()
         if text == nil or expiresAt == nil then
             boundKeys = {}
-            window:Clear()
+            window:ClearRegular()
+            SyncOverlayBinding()
             return
         end
         local appendTimer = true
@@ -749,6 +975,7 @@ function CalloutMessage.Bind(config)
             priority = priorityOption,
             voiceCountdown = voiceCountdownOption,
         })
+        SyncOverlayBinding()
     end
 
     return binding

@@ -14,6 +14,7 @@ local Ulatek = ns.Modules.Get("Ulatek")
 local SoakTimeline = Internals.SoakTimeline
 local Timeline = Internals.Timeline
 local WretchAoe = Internals.WretchAoe
+local SerpentInterrupt = Internals.SerpentInterrupt
 
 -- Ulatek in The Venomous Abyss.
 local BOSS = EncounterCatalog.Require(EncounterCatalog.ID.ULATEK)
@@ -315,6 +316,10 @@ function Internals.HideMechanicCallout(mechanicId)
     end
     if mechanicId == Timeline.P25_SOAK then
         soakTimelineUi.Stop()
+    end
+    if mechanicId == Timeline.P2_SERPENT_INTERRUPT then
+        callouts:DismissOverlay()
+        return
     end
     callouts:Dismiss(mechanicId)
 end
@@ -807,6 +812,53 @@ function Internals.StartP25SoakAlert(pull)
     end)
 end
 
+---@param kickNumber integer
+---@return string|nil
+local function SerpentInterruptCalloutText(kickNumber)
+    local byNumber = {
+        [1] = L.ULATEK_P2_SERPENT_INTERRUPT_CALLOUT_1,
+        [2] = L.ULATEK_P2_SERPENT_INTERRUPT_CALLOUT_2,
+        [3] = L.ULATEK_P2_SERPENT_INTERRUPT_CALLOUT_3,
+        [4] = L.ULATEK_P2_SERPENT_INTERRUPT_CALLOUT_4,
+        [5] = L.ULATEK_P2_SERPENT_INTERRUPT_CALLOUT_5,
+    }
+    return byNumber[kickNumber]
+end
+
+---Tracks focused Feathered Serpent casts in Phase 2 (Heroic and Mythic) and shows a conditional overlay callout.
+---@param pull EncounterPull
+function Internals.StartSerpentInterrupt(pull)
+    if pull.isTest or not SerpentInterrupt.GetWindow(pull.difficultyID) then
+        return
+    end
+    SerpentInterrupt.Start(pull, {
+        onCastStart = function(alert)
+            if not Ulatek:IsP2SerpentInterruptReminderEnabled() then
+                return
+            end
+            local text = SerpentInterruptCalloutText(alert.kickNumber)
+            if not text then
+                return
+            end
+            callouts:ShowOverlay({
+                key = Timeline.P2_SERPENT_INTERRUPT,
+                text = text,
+                duration = alert.duration,
+                appendTimer = true,
+                priority = CalloutManager.PRIORITY.CRITICAL,
+                muteSpeech = alert.muteSpeech,
+                hideWhen = alert.notInterruptible,
+            })
+        end,
+        onCastEnd = function()
+            callouts:DismissOverlay()
+        end,
+    })
+    pull.scope:Add(function()
+        callouts:DismissOverlay()
+    end)
+end
+
 ---Schedules tactical-pad wave/boss click windows. Map applies combat-safe visuals.
 ---@param pull EncounterPull
 function Internals.StartPadCallouts(pull)
@@ -878,6 +930,7 @@ Internals.Encounter:SetHandlers({
         if pull.difficultyID == Instance.DIFFICULTY_MYTHIC_RAID then
             WretchAoe.Start(pull)
         end
+        Internals.StartSerpentInterrupt(pull)
         Internals.StartSerpentsBiteCallout(pull)
         Internals.StartSerpentsBiteHighlight(pull)
         Internals.StartPull(pull)

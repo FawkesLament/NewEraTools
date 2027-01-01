@@ -117,6 +117,21 @@ describe("CalloutMessage", function()
         function frame:GetScale()
             return self.scale or 1
         end
+        function frame:SetAlpha(alpha)
+            self.alpha = alpha
+        end
+        function frame:GetAlpha()
+            return self.alpha == nil and 1 or self.alpha
+        end
+        function frame:SetAlphaFromBoolean(flag, ifTrue, ifFalse)
+            self.alphaFromBoolean = { flag = flag, ifTrue = ifTrue, ifFalse = ifFalse }
+        end
+        function frame:SetFrameLevel(level)
+            self.frameLevel = level
+        end
+        function frame:GetFrameLevel()
+            return self.frameLevel or 1
+        end
         function frame:GetCenter()
             return self.centerX, self.centerY
         end
@@ -322,8 +337,9 @@ describe("CalloutMessage", function()
                 Sound = Sound,
             },
             Widgets = {
-                CreateLabel = function()
+                CreateLabel = function(parent)
                     local label = FakeLabel()
+                    label.parent = parent
                     labels[#labels + 1] = label
                     -- First pair is the primary slot; later rows are secondary.
                     if not messageLabel then
@@ -1506,6 +1522,89 @@ describe("CalloutMessage", function()
             singleBinding.Update()
             Timer.Advance(4.0)
             assert.same({ AudioPath("three"), AudioPath("two"), AudioPath("one"), AudioPath("go") }, Sound.played)
+        end)
+    end)
+
+    describe("conditional overlay", function()
+        it("applies mutually exclusive SetAlphaFromBoolean and resets alpha on clear or expiry", function()
+            local frame = NewCallout()
+            local secretBool = setmetatable({}, {
+                __eq = function()
+                    error("secret compared")
+                end,
+            })
+
+            -- Regular row sits inside regularContainer (row1.frame.parent).
+            frame:SetMessage("Damage Amp", { key = "amp", duration = 20, appendTimer = true })
+            local regularContainer = labels[1].parent.parent
+
+            frame:SetConditionalOverlay("Kick 1!", {
+                key = "kick",
+                duration = 2.5,
+                appendTimer = true,
+                hideWhen = secretBool,
+            })
+            local overlayMessageLabel = labels[7]
+            local overlayRowFrame = overlayMessageLabel.parent
+
+            assert.is_true(frame:IsShown())
+            assert.is_true(overlayRowFrame:IsShown())
+            assert.equals("Kick 1!", overlayMessageLabel.text)
+            assert.equals("Damage Amp", messageLabel.text)
+            assert.same({ flag = secretBool, ifTrue = 0, ifFalse = 1 }, overlayRowFrame.alphaFromBoolean)
+            assert.same({ flag = secretBool, ifTrue = 1, ifFalse = 0 }, regularContainer.alphaFromBoolean)
+
+            -- Clearing overlay restores both alphas to 1 and keeps regular message visible.
+            frame:ClearConditionalOverlay()
+            assert.is_false(overlayRowFrame:IsShown())
+            assert.equals(1, regularContainer.alpha)
+            assert.equals(1, overlayRowFrame.alpha)
+            assert.is_true(frame:IsShown())
+            assert.equals("Damage Amp", messageLabel.text)
+
+            -- Overlay works alone when no regular entries exist, and hides host on expiry.
+            frame:ClearRegular()
+            assert.is_false(frame:IsShown())
+            frame:SetConditionalOverlay("Kick 2!", { key = "kick", duration = 2.5, appendTimer = true })
+            assert.is_true(frame:IsShown())
+            assert.is_true(overlayRowFrame:IsShown())
+            assert.equals(0, regularContainer.alpha)
+            Timer.Advance(2.5)
+            assert.is_false(overlayRowFrame:IsShown())
+            assert.equals(1, regularContainer.alpha)
+            assert.is_false(frame:IsShown())
+        end)
+
+        it("syncs getOverlay through CalloutMessage.Bind even when regular entries are empty", function()
+            local entries = {}
+            local overlay = {
+                key = "kick",
+                text = "Kick 1!",
+                expiresAt = 2.5,
+                appendTimer = true,
+                hideWhen = false,
+            }
+            local binding = ns.CalloutMessage.Bind(BindConfig({
+                getEntries = function()
+                    return entries
+                end,
+                getOverlay = function()
+                    return overlay
+                end,
+            }))
+            binding.Update()
+            local host = binding.Ensure()
+            local overlayMessageLabel = labels[7]
+            local overlayRowFrame = overlayMessageLabel.parent
+
+            assert.is_true(host:IsShown())
+            assert.is_true(overlayRowFrame:IsShown())
+            assert.equals("Kick 1!", overlayMessageLabel.text)
+
+            overlay = nil
+            binding.Update()
+            assert.is_false(overlayRowFrame:IsShown())
+            assert.is_false(host:IsShown())
         end)
     end)
 end)

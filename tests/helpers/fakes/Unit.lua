@@ -175,5 +175,42 @@ return function()
         return { r = 0.78, g = 0.61, b = 0.43 }
     end
 
+    local focusChangedCallbacks = {}
+
+    ---@param callback fun()
+    ---@return fun()
+    function Unit.OnFocusChanged(callback)
+        table.insert(focusChangedCallbacks, callback)
+        local removed = false
+        return function()
+            if removed then
+                return
+            end
+            removed = true
+            for index, candidate in ipairs(focusChangedCallbacks) do
+                if candidate == callback then
+                    table.remove(focusChangedCallbacks, index)
+                    break
+                end
+            end
+        end
+    end
+
+    ---Test helper: whether any PLAYER_FOCUS_CHANGED listeners remain.
+    function Unit.HasFocusChangedListener()
+        return #focusChangedCallbacks > 0
+    end
+
+    ---Test helper: fire PLAYER_FOCUS_CHANGED.
+    function Unit.FireFocusChanged()
+        local snapshot = {}
+        for i = 1, #focusChangedCallbacks do
+            snapshot[i] = focusChangedCallbacks[i]
+        end
+        for i = 1, #snapshot do
+            snapshot[i]()
+        end
+    end
+
     return Unit
 end

@@ -72,6 +72,7 @@ local P2_BIG_EGGS_PICKUP_AT_DEFAULT = 256
 ---@field p25Soak boolean
 ---@field p2BigEggs boolean
 ---@field p2PullLine boolean
+---@field p2SerpentInterrupt boolean
 ---@field damageAmp boolean
 ---@field blockLineP1First boolean
 ---@field blockLineP1Second boolean
@@ -134,6 +135,8 @@ local Ulatek = ns.Modules.New("Ulatek", {
             p2BigEggs = false,
             -- When true, the P2 pull-line reminder is shown.
             p2PullLine = true,
+            -- When true, the P2 Feathered Serpent focus interrupt reminder is shown.
+            p2SerpentInterrupt = true,
             -- When true, the damage-amp reminder is shown.
             damageAmp = false,
             -- When true, the P1 1st block-line reminder is shown.
@@ -236,6 +239,7 @@ local function SanitizeMechanicReminder(settings)
             p25Soak = true,
             p2BigEggs = false,
             p2PullLine = true,
+            p2SerpentInterrupt = true,
             damageAmp = false,
             blockLineP1First = false,
             blockLineP1Second = false,
@@ -252,6 +256,7 @@ local function SanitizeMechanicReminder(settings)
     settings.p2BigEggs = settings.p2BigEggs == true
     -- New default-on flags: missing values stay on; explicit non-booleans become off.
     settings.p2PullLine = settings.p2PullLine == nil or settings.p2PullLine == true
+    settings.p2SerpentInterrupt = settings.p2SerpentInterrupt == nil or settings.p2SerpentInterrupt == true
     settings.damageAmp = settings.damageAmp == true
     settings.blockLine = nil
     settings.blockLineP1First = settings.blockLineP1First == true
@@ -524,6 +529,16 @@ end
 ---@param enabled boolean
 function Ulatek:SetP2GatewayReminderEnabled(enabled)
     SetReminderEnabled("p2Gateway", enabled)
+end
+
+---@return boolean
+function Ulatek:IsP2SerpentInterruptReminderEnabled()
+    return ReminderEnabled("p2SerpentInterrupt")
+end
+
+---@param enabled boolean
+function Ulatek:SetP2SerpentInterruptReminderEnabled(enabled)
+    SetReminderEnabled("p2SerpentInterrupt", enabled)
 end
 
 ---@return boolean

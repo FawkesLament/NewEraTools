@@ -8,6 +8,7 @@ return function()
     local castSucceededCallbacks = {}
     local channelStartCallbacks = {}
     local channelStopCallbacks = {}
+    local castNotInterruptible = {}
 
     local function AddUnitCallback(bucket, unit, callback)
         bucket[unit] = bucket[unit] or {}
@@ -181,13 +182,29 @@ return function()
     end
 
     ---Test helper: fire UNIT_SPELLCAST_INTERRUPTED.
-    function Spell.FireCastInterrupted(unit, castGUID, spellID)
-        FireCallbacks(castInterruptedCallbacks, unit, castGUID, spellID)
+    function Spell.FireCastInterrupted(unit, castGUID, spellID, interruptedBy, castBarID)
+        FireCallbacks(castInterruptedCallbacks, unit, castGUID, spellID, interruptedBy, castBarID)
     end
 
     ---Test helper: fire UNIT_SPELLCAST_SUCCEEDED.
     function Spell.FireCastSucceeded(unit, castGUID, spellID)
         FireCallbacks(castSucceededCallbacks, unit, castGUID, spellID)
+    end
+
+    ---@param unit string
+    ---@return any|nil
+    function Spell.GetCastNotInterruptible(unit)
+        if type(unit) ~= "string" or unit == "" then
+            return nil
+        end
+        return castNotInterruptible[unit]
+    end
+
+    ---Test helper: set the `notInterruptible` flag returned for `unit`.
+    ---@param unit string
+    ---@param value any|nil
+    function Spell.SetCastNotInterruptibleForTests(unit, value)
+        castNotInterruptible[unit] = value
     end
 
     ---@param unit string

@@ -18,7 +18,7 @@ function Spell.OnCastStop(callback)
 end
 
 ---Calls `callback` when any unit's spellcast is interrupted.
----@param callback fun(unitTarget: string, castGUID: string, spellID: number)
+---@param callback fun(unitTarget: string, castGUID: any, spellID: any, interruptedBy: any, castBarID: any)
 ---@return fun()  Unsubscribe.
 function Spell.OnCastInterrupted(callback)
     return ns.Api.GameEvents.Listen("UNIT_SPELLCAST_INTERRUPTED", callback)
@@ -29,6 +29,21 @@ end
 ---@return fun()  Unsubscribe.
 function Spell.OnCastSucceeded(callback)
     return ns.Api.GameEvents.Listen("UNIT_SPELLCAST_SUCCEEDED", callback)
+end
+
+---Returns the `notInterruptible` flag for `unit`'s current cast (may be a secret boolean),
+---or nil when `unit` is not casting or `UnitCastingInfo` is unavailable.
+---@param unit string
+---@return any|nil
+function Spell.GetCastNotInterruptible(unit)
+    if type(unit) ~= "string" or unit == "" then
+        return nil
+    end
+    if type(UnitCastingInfo) ~= "function" then
+        return nil
+    end
+    local _, _, _, _, _, _, _, notInterruptible = UnitCastingInfo(unit)
+    return notInterruptible
 end
 
 ---Calls `callback` when `unit` starts channeling.

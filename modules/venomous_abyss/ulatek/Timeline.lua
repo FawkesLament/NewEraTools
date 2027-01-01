@@ -4,7 +4,7 @@ local Instance = ns.Api.Instance
 
 -- Pull-relative hit times and callout lead times for Ulatek mechanics.
 
----@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"blockLineP1First"|"blockLineP1Second"|"blockLineP3"|"p2Gateway"|"p25Soak"|"p2PullWarden"|"p2PullLine"|"p2BigEggs"|"p2BigEggsPickup"|"p2BigEggsDeposit"|"damageAmpPrepare"|"damageAmp"|"potionPrepare"|"bloodlust"|"p3DestroyPlatform"|"p3SerpentsBite"|"p3SoakPlatform1"|"p3SoakPlatform2"|"p3SoakPlatform4"
+---@alias UlatekMechanicId "causticWaves"|"wretchAoe"|"blockLineP1First"|"blockLineP1Second"|"blockLineP3"|"p2Gateway"|"p25Soak"|"p2PullWarden"|"p2PullLine"|"p2BigEggs"|"p2BigEggsPickup"|"p2BigEggsDeposit"|"p2SerpentInterrupt"|"damageAmpPrepare"|"damageAmp"|"potionPrepare"|"bloodlust"|"p3DestroyPlatform"|"p3SerpentsBite"|"p3SoakPlatform1"|"p3SoakPlatform2"|"p3SoakPlatform4"
 ---@alias UlatekPadGroupId "wave"|"boss"|"markers"
 
 ---@class UlatekPadWindow
@@ -291,6 +291,7 @@ local Timeline = {
     P2_BIG_EGGS_DEPOSIT = P2_BIG_EGGS_DEPOSIT,
     P2_BIG_EGGS_DEPOSIT_AT = P2_BIG_EGGS_DEPOSIT_AT,
     P2_BIG_EGGS_DEPOSIT_LEAD = P2_BIG_EGGS_DEPOSIT_LEAD,
+    P2_SERPENT_INTERRUPT = "p2SerpentInterrupt",
     DAMAGE_AMP_PREPARE = DAMAGE_AMP_PREPARE,
     DAMAGE_AMP = DAMAGE_AMP,
     POTION_PREPARE = POTION_PREPARE,

@@ -262,4 +262,40 @@ describe("CalloutSpeechScheduler", function()
         Show({ key = "b", text = "Once", duration = 5 })
         assert.same({ "Once" }, Speech.spoken)
     end)
+
+    it("skips muteSpeech entries and preempts/stops TTS for non-muted CRITICAL overlays", function()
+        -- Muted regular entry is skipped.
+        Show({ key = "muted", text = "Silent", duration = 5, muteSpeech = true })
+        assert.same({}, Speech.spoken)
+
+        -- Normal regular entry speaks.
+        Show({ key = "amp", text = "Damage Amp", duration = 20 })
+        assert.same({ "Damage Amp" }, Speech.spoken)
+
+        -- Muted overlay does not interrupt or speak.
+        CalloutManager.ShowOverlay({
+            source = "alpha",
+            text = "Kick 3!",
+            duration = 2.5,
+            priority = CalloutManager.PRIORITY.CRITICAL,
+            muteSpeech = true,
+        })
+        assert.same({ "Damage Amp" }, Speech.spoken)
+
+        -- Non-muted CRITICAL overlay preempts normal speech and stops immediately on DismissOverlay.
+        local stopsBefore = Speech.stops
+        CalloutManager.ShowOverlay({
+            source = "alpha",
+            text = "Kick 1!",
+            duration = 2.5,
+            priority = CalloutManager.PRIORITY.CRITICAL,
+            muteSpeech = false,
+        })
+        assert.same({ "Damage Amp", "Kick 1!" }, Speech.spoken)
+        assert.equals(stopsBefore + 1, Speech.stops)
+
+        CalloutManager.DismissOverlay("alpha")
+        assert.equals(stopsBefore + 2, Speech.stops)
+        assert.is_nil(scheduler:GetSpeaking())
+    end)
 end)

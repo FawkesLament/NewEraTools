@@ -213,3 +213,10 @@ function Unit.GetClassColor(classFile)
     classColors[classFile] = cached
     return cached
 end
+
+---Calls `callback` when the player's focus unit changes.
+---@param callback fun()
+---@return fun()  Unsubscribe.
+function Unit.OnFocusChanged(callback)
+    return ns.Api.GameEvents.Listen("PLAYER_FOCUS_CHANGED", callback)
+end

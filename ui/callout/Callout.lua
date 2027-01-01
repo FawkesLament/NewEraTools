@@ -74,6 +74,24 @@ local function BindEntries()
     return entries
 end
 
+local function BindOverlay()
+    local overlay = ns.CalloutManager.GetOverlay()
+    if not overlay then
+        return nil
+    end
+    local text = overlay.text
+    if overlay.wrap then
+        text = overlay.wrap:format(text)
+    end
+    return {
+        key = overlay.key,
+        text = text,
+        expiresAt = overlay.expiresAt,
+        appendTimer = overlay.appendTimer,
+        hideWhen = overlay.hideWhen,
+    }
+end
+
 local function ActivePreview()
     local scopeId = ns.LayoutEditor.GetActiveScopeId()
     return scopeId and scopePreviews[scopeId] or nil
@@ -117,6 +135,7 @@ local binding = ns.CalloutMessage.Bind({
         return current and current.voiceCountdown
     end,
     getEntries = BindEntries,
+    getOverlay = BindOverlay,
     getPosition = function()
         return ns.CalloutAnchor.GetPosition()
     end,

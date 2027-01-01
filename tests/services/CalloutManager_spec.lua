@@ -397,5 +397,61 @@ describe("CalloutManager", function()
             assert.is_false(channel:UpdateExpiresAt("aoe", 20))
             unsub()
         end)
+
+        it("supports muteSpeech and an isolated conditional overlay slot", function()
+            local alpha = CalloutManager.NewChannel("alpha")
+            local beta = CalloutManager.NewChannel("beta")
+            local secretBool = setmetatable({}, {
+                __eq = function()
+                    error("secret compared")
+                end,
+            })
+
+            alpha:Show({ key = "reg", text = "Regular", duration = 10, muteSpeech = true })
+            assert.is_true(CalloutManager.GetCurrent().muteSpeech)
+
+            alpha:ShowOverlay({
+                key = "kick",
+                text = "Kick 1!",
+                duration = 2.5,
+                appendTimer = true,
+                priority = CalloutManager.PRIORITY.CRITICAL,
+                muteSpeech = true,
+                hideWhen = secretBool,
+            })
+
+            -- Overlay does not pollute regular queue.
+            assert.equals(1, #CalloutManager.GetActive())
+            assert.equals("Regular", CalloutManager.GetDisplayed())
+
+            local ov = CalloutManager.GetOverlay()
+            assert.is_true(ov ~= nil)
+            assert.equals("Kick 1!", ov.text)
+            assert.equals("alpha:kick", ov.key)
+            assert.is_true(ov.muteSpeech)
+            assert.equals(secretBool, ov.hideWhen)
+            assert.equals(CalloutManager.PRIORITY.CRITICAL, ov.priority)
+
+            -- Unrelated source clear does not dismiss alpha's overlay.
+            beta:Clear()
+            assert.is_true(CalloutManager.GetOverlay() ~= nil)
+
+            -- DismissOverlay clears only overlay, leaving regular entry intact.
+            alpha:DismissOverlay()
+            assert.is_nil(CalloutManager.GetOverlay())
+            assert.equals("Regular", CalloutManager.GetDisplayed())
+
+            -- Overlay auto-expires after its duration.
+            alpha:ShowOverlay({ text = "Kick 2!", duration = 2.5 })
+            assert.is_true(CalloutManager.GetOverlay() ~= nil)
+            Timer.Advance(2.5)
+            assert.is_nil(CalloutManager.GetOverlay())
+
+            -- ClearSource clears owned overlay as well.
+            alpha:ShowOverlay({ text = "Kick 3!", duration = 2.5 })
+            alpha:Clear()
+            assert.is_nil(CalloutManager.GetOverlay())
+            assert.is_nil(CalloutManager.GetDisplayed())
+        end)
     end)
 end)

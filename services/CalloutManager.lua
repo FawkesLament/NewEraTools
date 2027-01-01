@@ -26,6 +26,7 @@ CalloutManager.PRIORITY = {
 ---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
 ---@field priority CalloutPriority|number|nil  HUD/TTS priority (defaults to CRITICAL with voiceCountdown, else NORMAL).
 ---@field voiceCountdown 3|4|5|nil  Optional voice countdown length in seconds (3, 4, or 5).
+---@field muteSpeech boolean|nil  When true, skips TTS playback while still rendering on HUD.
 
 ---@class CalloutManagerMessage
 ---@field id integer
@@ -39,6 +40,23 @@ CalloutManager.PRIORITY = {
 ---@field speechRateOffset number|nil
 ---@field priority number
 ---@field voiceCountdown 3|4|5|nil
+---@field muteSpeech boolean
+
+---@class CalloutManagerOverlayOptions
+---@field source string  Caller id; ClearSource only affects this source.
+---@field key string|nil  Optional overlay identity; defaults to `source .. ":overlay"`.
+---@field text any  Opaque message body.
+---@field expiresAt number|nil  Absolute Timer.GetTime() when the overlay hides. Preferred over duration.
+---@field duration number|nil  Seconds from now; used when expiresAt is omitted.
+---@field appendTimer boolean|nil  When true, the HUD appends a countdown.
+---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body.
+---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
+---@field priority CalloutPriority|number|nil  TTS priority (defaults to NORMAL).
+---@field muteSpeech boolean|nil  When true, skips TTS playback while still rendering on HUD.
+---@field hideWhen any|nil  Optional plain or secret boolean; hides overlay (and shows regular rows) when true.
+
+---@class CalloutManagerOverlay: CalloutManagerMessage
+---@field hideWhen any|nil
 
 ---@class CalloutManagerHandle
 ---@field Dismiss fun(self: CalloutManagerHandle)
@@ -54,11 +72,26 @@ CalloutManager.PRIORITY = {
 ---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
 ---@field priority CalloutPriority|number|nil  HUD/TTS priority (defaults to CRITICAL with voiceCountdown, else NORMAL).
 ---@field voiceCountdown 3|4|5|nil  Optional voice countdown length in seconds (3, 4, or 5).
+---@field muteSpeech boolean|nil  When true, skips TTS playback while still rendering on HUD.
+
+---@class CalloutChannelOverlayOptions
+---@field key string|nil  Optional overlay suffix (`source .. ":" .. key`); defaults to `source .. ":overlay"`.
+---@field text any  Opaque message body.
+---@field expiresAt number|nil  Absolute Timer.GetTime() when the overlay hides. Preferred over duration.
+---@field duration number|nil  Seconds from now; used when expiresAt is omitted.
+---@field appendTimer boolean|nil  When true, the HUD appends a countdown.
+---@field wrap string|nil  Optional SetFormattedText pattern with one `%s` for the message body.
+---@field speechRateOffset number|nil  Optional TTS rate delta added to the client setting.
+---@field priority CalloutPriority|number|nil  TTS priority (defaults to NORMAL).
+---@field muteSpeech boolean|nil  When true, skips TTS playback while still rendering on HUD.
+---@field hideWhen any|nil  Optional plain or secret boolean; hides overlay (and shows regular rows) when true.
 
 ---@class CalloutChannel
 ---@field Show fun(self: CalloutChannel, options: CalloutChannelShowOptions): CalloutManagerHandle
+---@field ShowOverlay fun(self: CalloutChannel, options: CalloutChannelOverlayOptions): CalloutManagerHandle
 ---@field UpdateExpiresAt fun(self: CalloutChannel, key: string|nil, expiresAt: number): boolean
 ---@field Dismiss fun(self: CalloutChannel, key: string|nil)
+---@field DismissOverlay fun(self: CalloutChannel)
 ---@field DismissKeys fun(self: CalloutChannel, keys: string[])
 ---@field DismissTag fun(self: CalloutChannel, tag: string)
 ---@field Clear fun(self: CalloutChannel)
@@ -68,8 +101,10 @@ CalloutManager.PRIORITY = {
 local nextId = 0
 local nextOrder = 0
 local nextExpireToken = 0
----@type { id: integer, order: integer, expireToken: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number, voiceCountdown: 3|4|5|nil }[]
+---@type { id: integer, order: integer, expireToken: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number, voiceCountdown: 3|4|5|nil, muteSpeech: boolean }[]
 local entries = {}
+---@type { id: integer, order: integer, expireToken: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number, voiceCountdown: nil, muteSpeech: boolean, hideWhen: any|nil }|nil
+local overlay = nil
 local listeners = {}
 
 local function Notify()
@@ -89,7 +124,7 @@ local function EntryKey(options)
     return key
 end
 
----@param entry { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number, voiceCountdown: 3|4|5|nil }
+---@param entry { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number, voiceCountdown: 3|4|5|nil, muteSpeech: boolean }
 ---@return CalloutManagerMessage
 local function PublicCopy(entry)
     return {
@@ -104,6 +139,27 @@ local function PublicCopy(entry)
         speechRateOffset = entry.speechRateOffset,
         priority = entry.priority,
         voiceCountdown = entry.voiceCountdown,
+        muteSpeech = entry.muteSpeech == true,
+    }
+end
+
+---@param entry { id: integer, order: integer, source: string, key: string, text: any, expiresAt: number, appendTimer: boolean, wrap: string|nil, speechRateOffset: number|nil, priority: number, muteSpeech: boolean, hideWhen: any|nil }
+---@return CalloutManagerOverlay
+local function PublicOverlayCopy(entry)
+    return {
+        id = entry.id,
+        order = entry.order,
+        source = entry.source,
+        key = entry.key,
+        text = entry.text,
+        expiresAt = entry.expiresAt,
+        appendTimer = entry.appendTimer,
+        wrap = entry.wrap,
+        speechRateOffset = entry.speechRateOffset,
+        priority = entry.priority,
+        voiceCountdown = nil,
+        muteSpeech = entry.muteSpeech == true,
+        hideWhen = entry.hideWhen,
     }
 end
 
@@ -192,6 +248,35 @@ local function NewHandle(id)
     return handle
 end
 
+---@param id integer
+local function HideOverlayId(id)
+    if not overlay or overlay.id ~= id then
+        return
+    end
+    overlay = nil
+    Notify()
+end
+
+---@param id integer
+---@param token integer
+local function HideOverlayIdIfToken(id, token)
+    if not overlay or overlay.id ~= id or overlay.expireToken ~= token then
+        return
+    end
+    overlay = nil
+    Notify()
+end
+
+---@param id integer
+---@return CalloutManagerHandle
+local function NewOverlayHandle(id)
+    local handle = {}
+    function handle:Dismiss()
+        HideOverlayId(id)
+    end
+    return handle
+end
+
 ---Shows `options.text` until it expires or is dismissed. Same `key` (or `source`) upserts; other keys stack.
 ---Sooner expiry is primary; equal expiry prefers the later Show.
 ---@param options CalloutManagerShowOptions
@@ -256,6 +341,7 @@ function CalloutManager.Show(options)
         existing.speechRateOffset = options.speechRateOffset
         existing.priority = priority
         existing.voiceCountdown = options.voiceCountdown
+        existing.muteSpeech = options.muteSpeech == true
     else
         nextOrder = nextOrder + 1
         entries[#entries + 1] = {
@@ -271,6 +357,7 @@ function CalloutManager.Show(options)
             speechRateOffset = options.speechRateOffset,
             priority = priority,
             voiceCountdown = options.voiceCountdown,
+            muteSpeech = options.muteSpeech == true,
         }
     end
     Notify()
@@ -278,6 +365,102 @@ function CalloutManager.Show(options)
         HideIdIfToken(id, expireToken)
     end)
     return NewHandle(id)
+end
+
+---Shows a single-slot conditional overlay outside the regular callout queue.
+---`options.hideWhen` may be a secret boolean and is passed through untouched to the HUD.
+---@param options CalloutManagerOverlayOptions
+---@return CalloutManagerHandle
+function CalloutManager.ShowOverlay(options)
+    assert(type(options) == "table", "CalloutManager.ShowOverlay requires options")
+    assert(type(options.source) == "string" and options.source ~= "", "CalloutManager.ShowOverlay requires source")
+    assert(options.text ~= nil, "CalloutManager.ShowOverlay requires text")
+    if options.wrap ~= nil then
+        assert(type(options.wrap) == "string", "CalloutManager.ShowOverlay wrap must be a string")
+    end
+    if options.speechRateOffset ~= nil then
+        assert(
+            type(options.speechRateOffset) == "number",
+            "CalloutManager.ShowOverlay speechRateOffset must be a number"
+        )
+    end
+    if options.priority ~= nil then
+        assert(type(options.priority) == "number", "CalloutManager.ShowOverlay priority must be a number")
+    end
+
+    local now = Timer.GetTime()
+    local expiresAt = options.expiresAt
+    if expiresAt == nil then
+        local duration = options.duration or DEFAULT_DURATION
+        assert(type(duration) == "number", "CalloutManager overlay duration must be a number")
+        expiresAt = now + duration
+    else
+        assert(type(expiresAt) == "number", "CalloutManager overlay expiresAt must be a number")
+    end
+
+    local key = options.key
+    if key == nil then
+        key = options.source .. ":overlay"
+    else
+        assert(type(key) == "string" and key ~= "", "CalloutManager.ShowOverlay key must be a non-empty string")
+    end
+
+    nextId = nextId + 1
+    local id = nextId
+    if expiresAt <= now then
+        if overlay ~= nil then
+            overlay = nil
+            Notify()
+        end
+        return NewOverlayHandle(id)
+    end
+
+    nextOrder = nextOrder + 1
+    nextExpireToken = nextExpireToken + 1
+    local expireToken = nextExpireToken
+    overlay = {
+        id = id,
+        order = nextOrder,
+        expireToken = expireToken,
+        source = options.source,
+        key = key,
+        text = options.text,
+        expiresAt = expiresAt,
+        appendTimer = options.appendTimer == true,
+        wrap = options.wrap,
+        speechRateOffset = options.speechRateOffset,
+        priority = options.priority ~= nil and options.priority or CalloutManager.PRIORITY.NORMAL,
+        voiceCountdown = nil,
+        muteSpeech = options.muteSpeech == true,
+        hideWhen = options.hideWhen,
+    }
+    Notify()
+    Timer.After(expiresAt - now, function()
+        HideOverlayIdIfToken(id, expireToken)
+    end)
+    return NewOverlayHandle(id)
+end
+
+---Dismisses the active overlay, optionally scoped to `source`.
+---@param source string|nil
+function CalloutManager.DismissOverlay(source)
+    if not overlay then
+        return
+    end
+    if source ~= nil and overlay.source ~= source then
+        return
+    end
+    overlay = nil
+    Notify()
+end
+
+---The active conditional overlay, or nil when none is active.
+---@return CalloutManagerOverlay|nil
+function CalloutManager.GetOverlay()
+    if not overlay then
+        return nil
+    end
+    return PublicOverlayCopy(overlay)
 end
 
 ---Updates `expiresAt` on an active entry in place without changing its `id` (so TTS does not replay).
@@ -327,6 +510,10 @@ function CalloutManager.ClearSource(source)
     end
     for index = write, #entries do
         entries[index] = nil
+    end
+    if overlay and overlay.source == source then
+        overlay = nil
+        removed = true
     end
     if removed then
         Notify()
@@ -404,6 +591,8 @@ function CalloutManager.NewChannel(source)
 
     ---@type table<string, { handle: CalloutManagerHandle, tag: string|nil }>
     local slots = {}
+    ---@type CalloutManagerHandle|nil
+    local overlayHandle = nil
 
     ---@param key string|nil
     ---@return string
@@ -439,12 +628,45 @@ function CalloutManager.NewChannel(source)
             speechRateOffset = options.speechRateOffset,
             priority = options.priority,
             voiceCountdown = options.voiceCountdown,
+            muteSpeech = options.muteSpeech,
         })
         slots[fullKey] = {
             handle = handle,
             tag = options.tag,
         }
         return handle
+    end
+
+    ---@param options CalloutChannelOverlayOptions
+    ---@return CalloutManagerHandle
+    function methods:ShowOverlay(options)
+        assert(type(options) == "table", "CalloutChannel:ShowOverlay requires options")
+        local fullKey = FullKey(options.key or "overlay")
+        local handle = CalloutManager.ShowOverlay({
+            source = source,
+            key = fullKey,
+            text = options.text,
+            expiresAt = options.expiresAt,
+            duration = options.duration,
+            appendTimer = options.appendTimer,
+            wrap = options.wrap,
+            speechRateOffset = options.speechRateOffset,
+            priority = options.priority,
+            muteSpeech = options.muteSpeech,
+            hideWhen = options.hideWhen,
+        })
+        overlayHandle = handle
+        return handle
+    end
+
+    function methods:DismissOverlay()
+        local handle = overlayHandle
+        overlayHandle = nil
+        if handle then
+            handle:Dismiss()
+        else
+            CalloutManager.DismissOverlay(source)
+        end
     end
 
     ---@param key string|nil
@@ -489,6 +711,7 @@ function CalloutManager.NewChannel(source)
 
     function methods:Clear()
         slots = {}
+        overlayHandle = nil
         CalloutManager.ClearSource(source)
     end
 

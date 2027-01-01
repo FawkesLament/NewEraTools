@@ -242,7 +242,7 @@ function CalloutSpeechScheduler:SelectTopCandidate(active, now)
     for index = 1, #active do
         local entry = active[index]
         local remaining = entry.expiresAt - now
-        if remaining > self.minRemaining + EPSILON and not self:IsAlreadySpoken(entry) then
+        if entry.muteSpeech ~= true and remaining > self.minRemaining + EPSILON and not self:IsAlreadySpoken(entry) then
             local payload, isSecret = self:ResolvePayload(entry)
             if payload ~= nil then
                 candidates[#candidates + 1] = {
@@ -294,6 +294,17 @@ function CalloutSpeechScheduler:Sync()
     end
 
     local active = self.calloutManager.GetActive()
+    if type(self.calloutManager.GetOverlay) == "function" then
+        local activeOverlay = self.calloutManager.GetOverlay()
+        if activeOverlay ~= nil then
+            local merged = {}
+            for index = 1, #active do
+                merged[index] = active[index]
+            end
+            merged[#merged + 1] = activeOverlay
+            active = merged
+        end
+    end
     local now = self.timer.GetTime()
 
     ---@type table<string, CalloutManagerMessage>
