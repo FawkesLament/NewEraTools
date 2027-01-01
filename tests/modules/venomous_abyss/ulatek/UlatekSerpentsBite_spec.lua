@@ -171,7 +171,7 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         assert.equals("table", type(slot))
         assert.equals("HARMFUL", slot.filter)
         assert.same({
-            isBossOrRoleAura = true,
+            isBossOrRoleAura = false,
             isFromPlayerOrPlayerPet = false,
             canApplyAura = false,
             maxDuration = 8,
@@ -273,37 +273,44 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         assert.is_false(slotVisibility.UlatekSerpentsBiteVolatilePurge)
     end)
 
-    it("binds target-mark aura sound in the boss room and unbinds on leave or disable", function()
+    it("binds target-mark and Volatile Purge aura sounds in the boss room and unbinds on leave or disable", function()
         assert.equals(0, #addedSounds)
 
         EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_HEROIC_RAID)
-        assert.equals(1, #addedSounds)
+        assert.equals(2, #addedSounds)
         assert.equals(0, addedSounds[1].trigger)
         assert.equals(1293046, addedSounds[1].soundInfo.spellID)
         assert.equals("player", addedSounds[1].soundInfo.unitToken)
         assert.equals(
-            "Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_circle_on_you.ogg",
+            "Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_on_you.ogg",
             addedSounds[1].soundInfo.soundFileName
         )
+        assert.equals(0, addedSounds[2].trigger)
+        assert.equals(1312967, addedSounds[2].soundInfo.spellID)
+        assert.equals("player", addedSounds[2].soundInfo.unitToken)
+        assert.equals(
+            "Interface\\AddOns\\NewEraTools\\media\\audio\\zhCN_spread_defensive.ogg",
+            addedSounds[2].soundInfo.soundFileName
+        )
 
-        -- Switching difficulties while in the boss room keeps the same sound registered without re-adding.
+        -- Switching difficulties while in the boss room keeps the same sounds registered without re-adding.
         EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
-        assert.equals(1, #addedSounds)
+        assert.equals(2, #addedSounds)
         assert.equals(0, #removedSounds)
 
         -- Toggling the reminder off and on unbinds and rebinds.
         Module:SetP3SerpentsBiteReminderEnabled(false)
-        assert.same({ 1 }, removedSounds)
+        assert.same({ 1, 2 }, removedSounds)
 
         Module:SetP3SerpentsBiteReminderEnabled(true)
-        assert.equals(2, #addedSounds)
+        assert.equals(4, #addedSounds)
 
-        -- Leaving the boss room unbinds the sound.
+        -- Leaving the boss room unbinds the sounds.
         LeaveRoom()
-        assert.same({ 1, 2 }, removedSounds)
+        assert.same({ 1, 2, 3, 4 }, removedSounds)
     end)
 
-    it("omits target-mark aura sound when the current locale ships no audio", function()
+    it("omits target-mark and Volatile Purge aura sounds when the current locale ships no audio", function()
         Client.locale = "enUS"
         EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
         assert.equals("table", type(registeredSlots.UlatekSerpentsBiteVolatilePurge))
@@ -311,9 +318,9 @@ describe("Ulatek Serpent's Bite aura bindings", function()
         assert.equals(0, #removedSounds)
     end)
 
-    it("defers target-mark aura sound removal while restricted and completes when restrictions lift", function()
+    it("defers aura sound removal while restricted and completes when restrictions lift", function()
         EnterRoom("The Tomb of Ula'tek", nil, Instance.DIFFICULTY_MYTHIC_RAID)
-        assert.equals(1, #addedSounds)
+        assert.equals(2, #addedSounds)
 
         soundRestricted = true
         Module:SetP3SerpentsBiteReminderEnabled(false)
@@ -321,7 +328,7 @@ describe("Ulatek Serpent's Bite aura bindings", function()
 
         soundRestricted = false
         GameEvents.Fire("ADDON_RESTRICTION_STATE_CHANGED")
-        assert.same({ 1 }, removedSounds)
+        assert.same({ 1, 2 }, removedSounds)
     end)
 
     it("binds Serpent's Bite raid-frame highlight on Mythic/Heroic when enabled and updates color in place", function()

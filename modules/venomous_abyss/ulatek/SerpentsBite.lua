@@ -21,9 +21,13 @@ local SUPPORTED_DIFFICULTIES = {
 }
 -- Target-mark aura applied 5.5s early on the targeted player as a Serpent's Bite warning.
 local TARGET_MARK_SPELL_ID = 1293046
-local TARGET_MARK_SOUND_AUDIO_ID = "circle_on_you"
+local TARGET_MARK_SOUND_AUDIO_ID = "on_you"
+-- Volatile Purge follow-up aura applied when Serpent's Bite is soaked/purged.
+local VOLATILE_PURGE_SPELL_ID = 1312967
+local VOLATILE_PURGE_SOUND_AUDIO_ID = "spread_defensive"
 
 Ulatek.SERPENTS_BITE_TARGET_MARK_SPELL_ID = TARGET_MARK_SPELL_ID
+Ulatek.SERPENTS_BITE_VOLATILE_PURGE_SPELL_ID = VOLATILE_PURGE_SPELL_ID
 
 local listening = false
 ---@type integer|nil
@@ -37,7 +41,7 @@ local activeVolatilePurgeWindow = nil
 ---@return table
 local function VolatilePurgeCandidateFilters()
     return {
-        isBossOrRoleAura = true,
+        isBossOrRoleAura = false,
         isFromPlayerOrPlayerPet = false,
         canApplyAura = false,
         maxDuration = VOLATILE_PURGE_MAX_DURATION,
@@ -66,7 +70,7 @@ local function IsInSupportedDifficultyRoom()
 end
 
 ---@return boolean
-local function ShouldBindTargetMarkSound()
+local function ShouldBindAuraSound()
     return Ulatek:IsP3SerpentsBiteReminderEnabled() and Internals.Encounter:IsInRoom()
 end
 
@@ -120,10 +124,22 @@ local targetMarkSound = AuraSoundBinding.New({
     unit = Aura.UNIT_PLAYER,
     trigger = Aura.SOUND_TRIGGER_ADDED,
     getSound = function()
-        if not ShouldBindTargetMarkSound() then
+        if not ShouldBindAuraSound() then
             return nil
         end
         return Assets.LocaleAudioPath(TARGET_MARK_SOUND_AUDIO_ID)
+    end,
+})
+
+local volatilePurgeSound = AuraSoundBinding.New({
+    spellID = VOLATILE_PURGE_SPELL_ID,
+    unit = Aura.UNIT_PLAYER,
+    trigger = Aura.SOUND_TRIGGER_ADDED,
+    getSound = function()
+        if not ShouldBindAuraSound() then
+            return nil
+        end
+        return Assets.LocaleAudioPath(VOLATILE_PURGE_SOUND_AUDIO_ID)
     end,
 })
 
@@ -172,6 +188,7 @@ end
 
 function Internals.SyncSerpentsBite()
     targetMarkSound:Sync()
+    volatilePurgeSound:Sync()
     SyncCalloutBinding()
     SyncCalloutVisibility()
     Internals.SyncSerpentsBiteHighlight()
