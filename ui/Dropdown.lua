@@ -25,6 +25,35 @@ local HEADER_ROW_HEIGHT = 22
 local SELECTED_BAR_WIDTH = 2
 -- Above MainPanel (HIGH) and layout-edit chrome (FULLSCREEN_DIALOG) so popups are never covered.
 local DROPDOWN_MENU_STRATA = "TOOLTIP"
+-- Minimum room between the bottom of the popup and the bottom of the screen before flipping upward.
+local SCREEN_EDGE_MARGIN = 12
+
+---Returns true when the popup would overflow the bottom of the screen and there is more room above.
+---All coordinates are converted to screen space via each frame's effective scale so scaled panels
+---(e.g. 150% window scale) compute remaining space accurately.
+---@param trigger Frame
+---@param popup Frame
+---@return boolean
+local function ShouldOpenUpward(trigger, popup)
+    local uiScale = UIParent:GetEffectiveScale()
+    local triggerScale = trigger:GetEffectiveScale()
+    local popupScale = popup:GetEffectiveScale()
+    if not (uiScale and uiScale > 0 and triggerScale and triggerScale > 0 and popupScale and popupScale > 0) then
+        return false
+    end
+    local triggerBottom = trigger:GetBottom()
+    local triggerTop = trigger:GetTop()
+    local uiTop = UIParent:GetTop()
+    if not (triggerBottom and triggerTop and uiTop) then
+        return false
+    end
+    local uiBottom = UIParent:GetBottom() or 0
+    local spaceBelow = triggerBottom * triggerScale - uiBottom * uiScale
+    local spaceAbove = uiTop * uiScale - triggerTop * triggerScale
+    local menuHeight = popup:GetHeight() or 0
+    local requiredBelow = (menuHeight + Spacing.TINY) * popupScale + SCREEN_EDGE_MARGIN * uiScale
+    return spaceBelow < requiredBelow and spaceAbove > spaceBelow
+end
 
 ---@class DropdownItem
 ---@field value any
@@ -180,11 +209,12 @@ function Dropdown.Create(parent, items, onSelect)
             optionEntries[key] = nil
         end
 
-        -- Height only: width is locked to the trigger via TOPLEFT+TOPRIGHT in ToggleMenu.
+        -- Height only: width is locked to the trigger via left+right anchors in ToggleMenu.
         menu = Widgets.CreateSurface(UIParent, Colors.Surface.RAISED, Colors.Border.DEFAULT)
         menu:SetFrameStrata(DROPDOWN_MENU_STRATA)
         menu:SetFrameLevel(catcher:GetFrameLevel() + 1)
         menu:SetHeight(viewHeight + 2 * Sizes.BORDER)
+        menu:SetClampedToScreen(true)
         menu:EnableMouse(true)
         menu:Hide()
 
@@ -364,8 +394,13 @@ function Dropdown.Create(parent, items, onSelect)
             menu:SetScale(dropdown:GetEffectiveScale() / uiScale)
         end
         -- Pin both corners so the popup width always matches the trigger, including anchor-stretched triggers.
-        menu:SetPoint("TOPLEFT", dropdown, "BOTTOMLEFT", 0, -Spacing.TINY)
-        menu:SetPoint("TOPRIGHT", dropdown, "BOTTOMRIGHT", 0, -Spacing.TINY)
+        if ShouldOpenUpward(dropdown, menu) then
+            menu:SetPoint("BOTTOMLEFT", dropdown, "TOPLEFT", 0, Spacing.TINY)
+            menu:SetPoint("BOTTOMRIGHT", dropdown, "TOPRIGHT", 0, Spacing.TINY)
+        else
+            menu:SetPoint("TOPLEFT", dropdown, "BOTTOMLEFT", 0, -Spacing.TINY)
+            menu:SetPoint("TOPRIGHT", dropdown, "BOTTOMRIGHT", 0, -Spacing.TINY)
+        end
         catcher:Show()
         menu:Show()
         RaiseMenu()
