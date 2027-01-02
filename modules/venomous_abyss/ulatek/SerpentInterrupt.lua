@@ -26,6 +26,7 @@ local MAX_ACTIVE_CAST_AGE = 4.0
 ---@field WINDOW_END number  Pull-elapsed seconds when Phase 2 serpent tracking deactivates.
 ---@field ANGUISHED_CRY_MIN_INTERVAL number  Min seconds between Anguished Cry casts; earlier casts are Desperate Thrash.
 ---@field DESPERATE_THRASH_MIN_INTERVAL number  Min seconds between Desperate Thrash casts; earlier casts are Anguished Cry.
+---@field FIRST_THRASH_MAX_AFTER_CRY number  Max seconds after Cry #1 to guarantee Thrash #1 when no Thrash seen.
 ---@field CAST_DURATION number  Visual countdown duration in seconds for Anguished Cry alerts.
 ---@field BOSS_MIN integer  Lowest bossN index that can belong to a Feathered Serpent.
 ---@field BOSS_MAX integer  Highest bossN index that can belong to a Feathered Serpent.
@@ -35,8 +36,9 @@ local CONFIG = {
     WINDOW_END = 360,
     HEROIC_WINDOW_START = 220,
     HEROIC_WINDOW_END = 300,
-    ANGUISHED_CRY_MIN_INTERVAL = 14.0,
-    DESPERATE_THRASH_MIN_INTERVAL = 17.0,
+    ANGUISHED_CRY_MIN_INTERVAL = 14.8,
+    DESPERATE_THRASH_MIN_INTERVAL = 17.8,
+    FIRST_THRASH_MAX_AFTER_CRY = 16.2,
     CAST_DURATION = 2.5,
     BOSS_MIN = 2,
     BOSS_MAX = 5,
@@ -343,12 +345,6 @@ function SerpentInterrupt.New(options)
     ---@param now number
     ---@return "anguishedCry"|"desperateThrash"|"fuzzy"
     local function ClassifyCastStart(record, now)
-        if
-            record.lastAnguishedCryStart ~= nil
-            and (now - record.lastAnguishedCryStart) < cfg.ANGUISHED_CRY_MIN_INTERVAL
-        then
-            return CLASS_DESPERATE_THRASH
-        end
         if record.kicks == 0 and record.lastAnguishedCryStart == nil then
             return CLASS_ANGUISHED_CRY
         end
@@ -357,6 +353,15 @@ function SerpentInterrupt.New(options)
             and (now - record.lastDesperateThrashStart) < cfg.DESPERATE_THRASH_MIN_INTERVAL
         then
             return CLASS_ANGUISHED_CRY
+        end
+        if record.lastAnguishedCryStart ~= nil then
+            local sinceCry = now - record.lastAnguishedCryStart
+            if record.lastDesperateThrashStart == nil and sinceCry < cfg.FIRST_THRASH_MAX_AFTER_CRY then
+                return CLASS_DESPERATE_THRASH
+            end
+            if sinceCry < cfg.ANGUISHED_CRY_MIN_INTERVAL then
+                return CLASS_DESPERATE_THRASH
+            end
         end
         return CLASS_FUZZY
     end
@@ -436,7 +441,9 @@ function SerpentInterrupt.New(options)
                 DismissAlert("interrupted")
             end
         elseif group.kind == SUCCEEDED then
-            record.lastDesperateThrashStart = record.activeCastStart or group.now
+            if record.activeCastStart ~= nil then
+                record.lastDesperateThrashStart = record.activeCastStart
+            end
             record.activeCastStart = nil
             if group.hasFocus then
                 DismissAlert("succeeded")

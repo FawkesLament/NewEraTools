@@ -564,4 +564,99 @@ describe("Ulatek SerpentInterrupt", function()
         assert.equals(3, alerts[3].kickNumber)
         assert.is_false(alerts[3].muteSpeech)
     end)
+
+    it("classifies 14.58s Thrash, late first Thrash, and post-Thrash Cry priority accurately", function()
+        local alerts = {}
+        local machine = SerpentInterrupt.New({
+            startTime = 0,
+            onCastStart = function(alert)
+                alerts[#alerts + 1] = alert
+            end,
+        })
+
+        -- Instant SUCCEEDED before any START (e.g. spawn aura) must not populate lastDesperateThrashStart.
+        ReplayBatch(machine, {
+            { "SUCCEEDED", 268.0, "boss2" },
+            { "SUCCEEDED", 268.0, "focus" },
+        })
+        assert.is_nil(machine:GetRecords()[1].lastDesperateThrashStart)
+
+        -- Cry #1 at 280.0 -> Kick 1.
+        ReplayBatch(machine, {
+            { "START", 280.0, "boss2" },
+            { "START", 280.0, "focus", false },
+        })
+        assert.equals(1, #alerts)
+        assert.equals(1, alerts[1].kickNumber)
+        assert.is_false(alerts[1].muteSpeech)
+        ReplayBatch(machine, {
+            { "INTERRUPTED", 280.5, "boss2", "player" },
+            { "INTERRUPTED", 280.5, "focus", "player" },
+        })
+
+        -- Late Thrash #1 at 295.80 (15.80s after Cry #1, no prior Thrash) -> guaranteed Thrash, no alert.
+        ReplayBatch(machine, {
+            { "START", 295.80, "boss2" },
+            { "START", 295.80, "focus", true },
+        })
+        assert.equals(1, #alerts)
+        ReplayBatch(machine, {
+            { "SUCCEEDED", 298.80, "boss2" },
+            { "SUCCEEDED", 298.80, "focus" },
+        })
+
+        -- Cry #2 at 299.45 (3.65s after Thrash #1) -> Kick 2.
+        ReplayBatch(machine, {
+            { "START", 299.45, "boss2" },
+            { "START", 299.45, "focus", false },
+        })
+        assert.equals(2, #alerts)
+        assert.equals(2, alerts[2].kickNumber)
+        assert.is_false(alerts[2].muteSpeech)
+        ReplayBatch(machine, {
+            { "INTERRUPTED", 300.0, "boss2", "player" },
+            { "INTERRUPTED", 300.0, "focus", "player" },
+        })
+
+        -- Thrash #2 at 314.03 (14.58s after Cry #2, 18.23s after Thrash #1) -> guaranteed Thrash (< 14.8s).
+        ReplayBatch(machine, {
+            { "START", 314.03, "boss2" },
+            { "START", 314.03, "focus", true },
+        })
+        assert.equals(2, #alerts)
+        ReplayBatch(machine, {
+            { "SUCCEEDED", 317.03, "boss2" },
+            { "SUCCEEDED", 317.03, "focus" },
+        })
+
+        -- Priority check: Thrash CD (< 17.8s) takes precedence over Cry CD (< 14.8s).
+        ReplayBatch(machine, { { "START", 275.0, "boss3" } })
+        ReplayBatch(machine, { { "INTERRUPTED", 275.5, "boss3", "player" } })
+        ReplayBatch(machine, { { "START", 282.0, "boss3" } })
+        ReplayBatch(machine, { { "SUCCEEDED", 285.0, "boss3" } })
+        -- Focus switches to boss3; Cry #2 starts at 289.70 (14.70s after Cry #1, 7.70s after Thrash #1).
+        -- Because Thrash CD (< 17.8s) is checked first, this must still be classified as Anguished Cry!
+        machine:OnFocusChanged()
+        ReplayBatch(machine, {
+            { "START", 289.70, "boss3" },
+            { "START", 289.70, "focus", false },
+        })
+        assert.equals(3, #alerts)
+        assert.equals(2, alerts[3].kickNumber)
+        assert.equals(SerpentInterrupt.CLASS.ANGUISHED_CRY, alerts[3].classification)
+        assert.is_false(alerts[3].muteSpeech)
+
+        -- Missed Thrash #1 guard: serpent with no prior Thrash casting at 17.0s after Cry #1 (>= 16.2s) -> FUZZY.
+        ReplayBatch(machine, { { "START", 275.0, "boss4" } })
+        ReplayBatch(machine, { { "INTERRUPTED", 275.5, "boss4", "player" } })
+        machine:OnFocusChanged()
+        ReplayBatch(machine, {
+            { "START", 292.0, "boss4" },
+            { "START", 292.0, "focus", false },
+        })
+        assert.equals(4, #alerts)
+        assert.equals(2, alerts[4].kickNumber)
+        assert.equals(SerpentInterrupt.CLASS.FUZZY, alerts[4].classification)
+        assert.is_true(alerts[4].muteSpeech)
+    end)
 end)
