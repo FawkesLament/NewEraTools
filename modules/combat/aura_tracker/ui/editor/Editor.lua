@@ -2,26 +2,23 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("AuraTracker")
 local L = ns.L
 local Theme = ns.Theme
-local CollapsibleSection = ns.CollapsibleSection
 local FeatureSection = ns.FeatureSection
+local TabbedCard = ns.TabbedCard
 local Layout = ns.Layout
 local Widgets = ns.Widgets
+local Schema = Internals.Schema
 
-local Colors = Theme.Colors
 local Fonts = Theme.Fonts
 local Sizes = Theme.Sizes
 local Spacing = Theme.Spacing
 
 local AuraTracker = ns.Modules.Get("AuraTracker")
 
--- Lightweight editor title block: top padding, spell icon + name/subtitle column, then a 1px divider.
-local EDITOR_HEADER_TOP_PADDING = Spacing.MEDIUM
 local EDITOR_HEADER_ICON_SIZE = 32
 local EDITOR_HEADER_TITLE_HEIGHT = 22
 local EDITOR_HEADER_SUBTITLE_HEIGHT = 14
 local EDITOR_HEADER_BODY_HEIGHT =
     math.max(EDITOR_HEADER_ICON_SIZE, EDITOR_HEADER_TITLE_HEIGHT + EDITOR_HEADER_SUBTITLE_HEIGHT)
-local EDITOR_HEADER_HEIGHT = EDITOR_HEADER_TOP_PADDING + EDITOR_HEADER_BODY_HEIGHT + Spacing.SMALL + Sizes.BORDER
 
 ---@class AuraTrackerUI
 local UI = Internals.UI
@@ -31,111 +28,11 @@ local Controls = UI.Controls
 local sharedMediaListening = false
 local fontListListening = false
 
----Scroll frame overlay that clips the aura header to the page viewport.
----Parented beside the scroll frame so it draws above the scroll child.
----@param scroll ScrollFrame
----@return Frame
-local function EnsureEditorHeaderClip(scroll)
-    if UI.editorHeaderClip and UI.editorHeaderClip.scroll == scroll then
-        return UI.editorHeaderClip
-    end
-    local clip = CreateFrame("Frame", nil, scroll:GetParent())
-    clip:SetAllPoints(scroll)
-    clip:SetClipsChildren(true)
-    -- The clip covers the page only to crop the header. It must not take clicks or hover from the settings under it.
-    clip:EnableMouse(false)
-    clip:SetMouseClickEnabled(false)
-    clip:SetMouseMotionEnabled(false)
-    clip.scroll = scroll
-    clip:SetFrameLevel(scroll:GetFrameLevel() + 20)
-    UI.editorHeaderClip = clip
-    scroll:HookScript("OnVerticalScroll", function()
-        UI.SyncEditorHeaderPosition()
-    end)
-    scroll:HookScript("OnSizeChanged", function()
-        UI.SyncEditorHeaderPosition()
-    end)
-    scroll:HookScript("OnShow", function()
-        UI.SyncEditorHeaderPosition()
-    end)
-    return clip
-end
-
----The overlay lives on the shared page host, so it must be hidden with the settings body.
-local function HideEditorHeaderOverlay()
-    if UI.editorHeader then
-        UI.editorHeader:Hide()
-    end
-    if UI.editorHeaderClip then
-        UI.editorHeaderClip:Hide()
-    end
-end
-
----Keeps the selected-aura header in place once it reaches the top of the page.
+---Keeps the sticky editor header + sub-tab bar aligned with the scroll viewport.
 function UI.SyncEditorHeaderPosition()
-    local header = UI.editorHeader
-    local placeholder = UI.editorHeaderPlaceholder
-    local container = UI.settingsContainer
-    local clip = UI.editorHeaderClip
-    if not header or not placeholder or not container or not clip or not UI.contentBody or not UI.editorStack then
-        HideEditorHeaderOverlay()
-        return
+    if UI.editorCard then
+        UI.editorCard:SyncStickyHeader()
     end
-    -- Hide with the page or when switched to another tab. Switching modules does not move the shared scroll child.
-    if
-        UI.activeTab ~= UI.TAB_AURAS
-        or (UI.aurasView and not UI.aurasView:IsShown())
-        or not UI.editorHost
-        or not UI.editorHost:IsShown()
-        or not container:IsVisible()
-    then
-        HideEditorHeaderOverlay()
-        return
-    end
-    local scroll = clip.scroll
-    if not scroll then
-        HideEditorHeaderOverlay()
-        return
-    end
-    -- Page title sits outside the scroll viewport, so pin against the editor stack only.
-    local layoutOffset = UI.contentBody:GetOffset(UI.editorHost) + UI.editorStack:GetOffset(placeholder)
-    local y = scroll:GetVerticalScroll() - layoutOffset
-    local pinned = y >= 0
-    if pinned then
-        y = 0
-    end
-    header:ClearAllPoints()
-    header:SetPoint("TOPLEFT", clip, "TOPLEFT", 0, y)
-    header:SetPoint("TOPRIGHT", clip, "TOPRIGHT", 0, y)
-    if UI.editorHeaderBackground then
-        UI.editorHeaderBackground:SetShown(pinned)
-    end
-    header:SetAlpha(container:GetAlpha())
-    clip:Show()
-    header:Show()
-end
-
----The header sits above the scroll child, so wheel events over it must reach the page.
----@param _ Frame
----@param delta number
-local function ForwardEditorHeaderWheel(_, delta)
-    local scroll = UI.PageScrollFrame(UI.settingsContainer)
-    if not scroll then
-        return
-    end
-    local handler = scroll:GetScript("OnMouseWheel")
-    if handler then
-        handler(scroll, delta)
-        return
-    end
-    local range = scroll:GetVerticalScrollRange()
-    local nextScroll = scroll:GetVerticalScroll() - delta * Sizes.CONTROL_ROW_HEIGHT
-    if nextScroll < 0 then
-        nextScroll = 0
-    elseif nextScroll > range then
-        nextScroll = range
-    end
-    scroll:SetVerticalScroll(nextScroll)
 end
 
 ---@return boolean
@@ -186,46 +83,73 @@ function UI.RefreshEditorHeader(trackerId)
     end
 end
 
+---Syncs the 3 circular status indicator dots (Progress Bar, Duration Text, Stacks Text) to `trackerId`.
+---@param trackerId integer|nil
+function UI.RefreshEditorSubTabDots(trackerId)
+    if not UI.editorCard then
+        return
+    end
+    local hasTracker = trackerId ~= nil and AuraTracker:HasTracker(trackerId)
+    UI.editorCard:SetTabDotActive(UI.EDITOR_TAB_BAR, hasTracker and AuraTracker:GetShowBar(trackerId))
+    UI.editorCard:SetTabDotActive(
+        UI.EDITOR_TAB_DURATION,
+        hasTracker and AuraTracker:IsTextDisplayEnabled(trackerId, Schema.TEXT_DURATION)
+    )
+    UI.editorCard:SetTabDotActive(
+        UI.EDITOR_TAB_STACKS,
+        hasTracker and AuraTracker:IsTextDisplayEnabled(trackerId, Schema.TEXT_STACKS)
+    )
+end
+
 ---@param content Frame
 ---@return number
 function UI.BuildEditorContent(content)
-    local body = Layout.Stack(content, { spacing = Spacing.SMALL })
-    UI.editorStack = body
-
-    local function OnEditorHeightChanged()
-        UI.RelayoutSettings()
-    end
-
-    -- Holds the header's place in the scroll content. The visible header is an overlay so it can stick.
-    local placeholder = body:Add(CreateFrame("Frame", nil, content), EDITOR_HEADER_HEIGHT)
-    UI.editorHeaderPlaceholder = placeholder
-
     local scroll = UI.PageScrollFrame(UI.settingsContainer)
-    local clip = scroll and EnsureEditorHeaderClip(scroll) or nil
-    local header = CreateFrame("Frame", nil, clip or content)
-    header:SetHeight(EDITOR_HEADER_HEIGHT)
-    -- Settings stack is inset from the scroll viewport; the overlay itself spans the viewport.
-    local inset = clip and UI.contentBody.paddingX or 0
-    if clip then
-        UI.editorHeader = header
-        header:Hide()
-        header:EnableMouse(true)
-        header:EnableMouseWheel(true)
-        header:SetScript("OnMouseWheel", ForwardEditorHeaderWheel)
-        local background = header:CreateTexture(nil, "BACKGROUND")
-        background:SetAllPoints()
-        local bg = Colors.Overlay.BG
-        background:SetColorTexture(bg.r, bg.g, bg.b, 1)
-        background:Hide()
-        UI.editorHeaderBackground = background
-    else
-        body:Add(header, EDITOR_HEADER_HEIGHT)
-        body:SetEntryHeight(placeholder, 0)
-    end
+    local card = TabbedCard.Create(content, {
+        headerContentHeight = EDITOR_HEADER_BODY_HEIGHT,
+        selectedTab = UI.activeEditorTab,
+        tabs = {
+            { value = UI.EDITOR_TAB_RULES, text = L.AURA_TRACKER_SECTION_BASIC },
+            { value = UI.EDITOR_TAB_BAR, text = L.AURA_TRACKER_SECTION_TRACKING, hasDot = true },
+            { value = UI.EDITOR_TAB_DURATION, text = L.AURA_TRACKER_SECTION_DURATION_TEXT, hasDot = true },
+            { value = UI.EDITOR_TAB_STACKS, text = L.AURA_TRACKER_SECTION_STACKS_TEXT, hasDot = true },
+        },
+        onTabSelected = function(tabKey)
+            UI.activeEditorTab = tabKey
+        end,
+        onHeightChanged = function()
+            UI.RelayoutSettings()
+        end,
+        sticky = scroll and {
+            scroll = scroll,
+            getOffset = function()
+                return UI.contentBody and UI.editorHost and UI.contentBody:GetOffset(UI.editorHost) or 0
+            end,
+            getInset = function()
+                return UI.contentBody and UI.contentBody.paddingX or 0
+            end,
+            isShown = function()
+                local container = UI.settingsContainer
+                return UI.activeTab == UI.TAB_AURAS
+                    and (not UI.aurasView or UI.aurasView:IsShown())
+                    and UI.editorHost ~= nil
+                    and UI.editorHost:IsShown()
+                    and container ~= nil
+                    and container:IsVisible()
+            end,
+            getAlpha = function()
+                return UI.settingsContainer and UI.settingsContainer:GetAlpha() or 1
+            end,
+        } or nil,
+    })
+    card:SetPoint("TOPLEFT", content, "TOPLEFT")
+    card:SetPoint("TOPRIGHT", content, "TOPRIGHT")
+    UI.editorCard = card
 
+    local header = card.headerContent
     UI.editorSpellIcon = header:CreateTexture(nil, "ARTWORK")
     UI.editorSpellIcon:SetSize(EDITOR_HEADER_ICON_SIZE, EDITOR_HEADER_ICON_SIZE)
-    UI.editorSpellIcon:SetPoint("TOPLEFT", header, "TOPLEFT", inset, -EDITOR_HEADER_TOP_PADDING)
+    UI.editorSpellIcon:SetPoint("TOPLEFT", header, "TOPLEFT")
     UI.ApplySpellIcon(UI.editorSpellIcon, 0)
 
     UI.editorNameLabel = Widgets.CreateLabel(header, Fonts.TITLE, L.AURA_TRACKER_UNTITLED)
@@ -244,13 +168,7 @@ function UI.BuildEditorContent(content)
         end
         UI.PromptDeleteTracker(trackerId)
     end, Fonts.LINK_DANGER)
-    deleteButton:SetPoint(
-        "TOPRIGHT",
-        header,
-        "TOPRIGHT",
-        -inset,
-        -EDITOR_HEADER_TOP_PADDING - (EDITOR_HEADER_TITLE_HEIGHT - Sizes.CONTROL_HEIGHT) / 2
-    )
+    deleteButton:SetPoint("TOPRIGHT", header, "TOPRIGHT", 0, -(EDITOR_HEADER_TITLE_HEIGHT - Sizes.CONTROL_HEIGHT) / 2)
 
     -- No dedicated copy icon in shared widgets; match Delete as a compact text action.
     local duplicateButton = Widgets.CreateTextButton(header, L.AURA_TRACKER_DUPLICATE, function()
@@ -271,42 +189,28 @@ function UI.BuildEditorContent(content)
     UI.editorSubtitleLabel:SetJustifyH("LEFT")
     UI.editorSubtitleLabel:SetWordWrap(false)
     UI.editorSubtitleLabel:SetPoint("TOPLEFT", UI.editorNameLabel, "BOTTOMLEFT")
-    UI.editorSubtitleLabel:SetPoint("TOPRIGHT", header, "TOPRIGHT", -inset, 0)
+    UI.editorSubtitleLabel:SetPoint("TOPRIGHT", header, "TOPRIGHT")
     UI.editorSubtitleLabel:SetHeight(EDITOR_HEADER_SUBTITLE_HEIGHT)
 
-    local divider = header:CreateTexture(nil, "ARTWORK")
-    divider:SetHeight(Sizes.BORDER)
-    divider:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", inset, 0)
-    divider:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", -inset, 0)
-    divider:SetColorTexture(Widgets.UnpackColor(Colors.Border.DEFAULT))
+    local function OnPaneHeightChanged()
+        card:RefreshHeight()
+    end
 
-    UI.basicSection = CollapsibleSection.Create(body, {
-        title = L.AURA_TRACKER_SECTION_BASIC,
-        expanded = UI.editorBasicExpanded ~= false,
-        spacingBefore = Spacing.MEDIUM,
-        onStackHeightChanged = OnEditorHeightChanged,
-        onExpandedChanged = function(expanded)
-            UI.editorBasicExpanded = expanded
-        end,
-    })
-    UI.basicSection:SetContentHeight(UI.BuildBasicSection(UI.basicSection.content))
+    -- Sub-tab 1: Tracking Rules (flat controls, no collapsible arrow or toggle header).
+    local rulesPane = card:GetPane(UI.EDITOR_TAB_RULES)
+    card:SetPaneHeight(UI.EDITOR_TAB_RULES, UI.BuildBasicSection(rulesPane))
 
+    -- Sub-tab 2: Progress Bar (compact Show toggle header + Tracking / Appearance / Border).
+    local barPane = card:GetPane(UI.EDITOR_TAB_BAR)
+    local barPaneStack = Layout.Stack(barPane, { spacing = 0 })
     local selectedId = UI.ResolveSelectedTrackerId()
     local showBar = selectedId ~= nil and AuraTracker:GetShowBar(selectedId) or false
-    UI.progressBarSection = CollapsibleSection.Create(body, {
-        title = L.AURA_TRACKER_SECTION_TRACKING,
-        expanded = showBar,
-        spacingBefore = Spacing.MEDIUM,
-        onStackHeightChanged = OnEditorHeightChanged,
-    })
-    local progressBarBody = Layout.Stack(UI.progressBarSection.content, { spacing = Spacing.SMALL })
-    UI.progressBarFeature = FeatureSection.Create(progressBarBody, {
-        title = L.AURA_TRACKER_TEXT_SHOW,
+    UI.progressBarFeature = FeatureSection.Create(barPaneStack, {
+        title = L.AURA_TRACKER_SHOW_BAR,
+        card = false,
+        divider = true,
         enabled = showBar,
-        onStackHeightChanged = function()
-            UI.progressBarSection:SetContentHeight(progressBarBody:GetHeight())
-            OnEditorHeightChanged()
-        end,
+        onStackHeightChanged = OnPaneHeightChanged,
         onEnabledChanged = function(enabled)
             if UI.refreshingControls or not UI.CanEditSelected() then
                 return
@@ -314,10 +218,14 @@ function UI.BuildEditorContent(content)
             local trackerId = UI.ResolveSelectedTrackerId()
             if trackerId then
                 AuraTracker:SetShowBar(trackerId, enabled)
+                UI.RefreshEditorSubTabDots(trackerId)
             end
         end,
     })
-    local barContentStack = Layout.Stack(UI.progressBarFeature.content, { spacing = Spacing.MEDIUM })
+    local barContentStack = Layout.Stack(UI.progressBarFeature.content, {
+        paddingY = Spacing.SMALL,
+        spacing = Spacing.MEDIUM,
+    })
     local trackingHost = CreateFrame("Frame", nil, UI.progressBarFeature.content)
     barContentStack:Add(trackingHost, UI.BuildTrackingSection(trackingHost))
     local appearanceHost = CreateFrame("Frame", nil, UI.progressBarFeature.content)
@@ -329,14 +237,29 @@ function UI.BuildEditorContent(content)
         Controls.AttachPendingClock(UI.progressBarFeature.titleLabel, "showBar")
     end
     UI.progressBarFeature:RefreshContentInteractive()
-    UI.progressBarSection:SetContentHeight(progressBarBody:GetHeight())
+    card:SetPaneHeight(UI.EDITOR_TAB_BAR, function()
+        return barPaneStack:GetHeight()
+    end)
 
-    UI.BuildTextSections(body, OnEditorHeightChanged)
+    -- Sub-tab 3: Duration Text.
+    local durationPane = card:GetPane(UI.EDITOR_TAB_DURATION)
+    card:SetPaneHeight(
+        UI.EDITOR_TAB_DURATION,
+        UI.BuildTextTabPane(durationPane, Schema.TEXT_DURATION, L.AURA_TRACKER_SHOW_DURATION_TEXT, OnPaneHeightChanged)
+    )
 
+    -- Sub-tab 4: Stacks Text.
+    local stacksPane = card:GetPane(UI.EDITOR_TAB_STACKS)
+    card:SetPaneHeight(
+        UI.EDITOR_TAB_STACKS,
+        UI.BuildTextTabPane(stacksPane, Schema.TEXT_STACKS, L.AURA_TRACKER_SHOW_STACKS_TEXT, OnPaneHeightChanged)
+    )
+
+    UI.RefreshEditorSubTabDots(selectedId)
     UI.RefreshTrackingModeControls()
     UI.SyncEditorHeaderPosition()
 
-    return body:GetHeight()
+    return card:GetHeight()
 end
 
 function UI.RefreshPendingClocks()
@@ -350,7 +273,6 @@ end
 function UI.RefreshSelectedEditor()
     local trackerId = UI.ResolveSelectedTrackerId()
     if not trackerId then
-        UI.lastExpandedTrackerId = nil
         UI.RefreshPendingClocks()
         UI.RelayoutSettings()
         return
@@ -360,9 +282,6 @@ function UI.RefreshSelectedEditor()
         UI.BuildEditorContent(UI.editorHost)
         UI.editorBuilt = true
     end
-
-    local trackerChanged = UI.lastExpandedTrackerId ~= trackerId
-    UI.lastExpandedTrackerId = trackerId
 
     UI.refreshingControls = true
 
@@ -375,9 +294,6 @@ function UI.RefreshSelectedEditor()
     local showBar = AuraTracker:GetShowBar(trackerId)
     if UI.progressBarFeature then
         UI.progressBarFeature:SetEnabled(showBar)
-    end
-    if trackerChanged and UI.progressBarSection then
-        UI.progressBarSection:SetExpanded(showBar)
     end
     if UI.fillSwatch then
         UI.fillSwatch:SetColor(AuraTracker:GetFillColor(trackerId))
@@ -409,9 +325,7 @@ function UI.RefreshSelectedEditor()
     end
     UI.RefreshTrackingModeControls()
     UI.RefreshTextDisplayControls()
-    if trackerChanged then
-        UI.SyncTextSectionsExpanded(trackerId)
-    end
+    UI.RefreshEditorSubTabDots(trackerId)
     UI.RefreshSizeLabels()
 
     UI.refreshingControls = false

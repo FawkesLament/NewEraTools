@@ -245,14 +245,10 @@ local function Build(containerFrame)
     -- Reset section-local state when the panel rebuilds the section.
     HideDeleteConfirm()
     UI.activeTab = UI.TAB_AURAS
+    UI.activeEditorTab = UI.EDITOR_TAB_RULES
     UI.selectedTrackerId = nil
     UI.listActiveExpanded = true
     UI.listInactiveExpanded = false
-    UI.editorBasicExpanded = true
-    UI.editorTrackingExpanded = true
-    UI.editorAppearanceExpanded = true
-    UI.editorBorderExpanded = false
-    UI.editorValueExpanded = false
     UI.editorBuilt = false
     UI.topTabs = containerFrame.tabBar
     UI.aurasView = nil
@@ -265,17 +261,10 @@ local function Build(containerFrame)
     UI.hidePetBattlesCheckbox = nil
     UI.hideCinematicsCheckbox = nil
     UI.editorHost = nil
-    UI.editorStack = nil
-    if UI.editorHeader then
-        UI.editorHeader:Hide()
-        UI.editorHeader:SetParent(nil)
+    if UI.editorCard then
+        UI.editorCard:Destroy()
     end
-    if UI.editorHeaderClip then
-        UI.editorHeaderClip:Hide()
-    end
-    UI.editorHeader = nil
-    UI.editorHeaderPlaceholder = nil
-    UI.editorHeaderBackground = nil
+    UI.editorCard = nil
     UI.editorSpellIcon = nil
     UI.editorNameLabel = nil
     UI.editorSubtitleLabel = nil
@@ -378,10 +367,18 @@ function AuraTracker:OnTrackerChanged(trackerId)
             if UI.RefreshActivationScopeControl then
                 UI.RefreshActivationScopeControl()
             end
+            if UI.RefreshEditorSubTabDots then
+                UI.RefreshEditorSubTabDots(UI.selectedTrackerId)
+            end
         else
             UI.SyncTrackerRow(trackerId)
-            if trackerId == UI.selectedTrackerId and UI.RefreshEditorHeader then
-                UI.RefreshEditorHeader(trackerId)
+            if trackerId == UI.selectedTrackerId then
+                if UI.RefreshEditorHeader then
+                    UI.RefreshEditorHeader(trackerId)
+                end
+                if UI.RefreshEditorSubTabDots then
+                    UI.RefreshEditorSubTabDots(trackerId)
+                end
             end
         end
     end

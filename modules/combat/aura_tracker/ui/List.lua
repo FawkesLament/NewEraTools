@@ -47,6 +47,11 @@ local UI = {
     TAB_AURAS = "auras",
     TAB_SETTINGS = "settings",
     activeTab = "auras",
+    EDITOR_TAB_RULES = "rules",
+    EDITOR_TAB_BAR = "bar",
+    EDITOR_TAB_DURATION = "duration",
+    EDITOR_TAB_STACKS = "stacks",
+    activeEditorTab = "rules",
 }
 Internals.UI = UI
 
@@ -112,7 +117,8 @@ function UI.RelayoutSettings()
         if trackerId then
             UI.emptyEditorHost:Hide()
             UI.contentBody:SetEntryHeight(UI.emptyEditorHost, 0)
-            local editorHeight = UI.editorStack and UI.editorStack:GetHeight() or 0
+            local editorHeight = UI.editorCard and UI.editorCard:GetHeight()
+                or (UI.editorStack and UI.editorStack:GetHeight() or 0)
             UI.editorHost:Show()
             UI.editorHost:SetHeight(editorHeight)
             UI.contentBody:SetEntryHeight(UI.editorHost, editorHeight)

@@ -2,11 +2,9 @@ local _, ns = ...
 local Internals = ns.Modules.Internals("AuraTracker")
 local L = ns.L
 local Theme = ns.Theme
-local CollapsibleSection = ns.CollapsibleSection
 local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local Dropdown = ns.Dropdown
-local Widgets = ns.Widgets
 local Schema = Internals.Schema
 
 local Sizes = Theme.Sizes
@@ -21,7 +19,6 @@ local Controls = UI.Controls
 
 ---@class AuraTrackerTextDisplayEditor
 ---@field kind string
----@field collapsible CollapsibleSection
 ---@field feature FeatureSection
 ---@field fontDropdown FontDropdown
 ---@field fontSizeSlider Slider
@@ -41,16 +38,6 @@ function UI.RefreshTextFontDropdowns()
             if trackerId then
                 editor.fontDropdown:SetSelected(AuraTracker:GetTextDisplayFont(trackerId, editor.kind))
             end
-        end
-    end
-end
-
----Sets each text section's expanded state to match whether that text display is enabled.
----@param trackerId integer
-function UI.SyncTextSectionsExpanded(trackerId)
-    for _, editor in pairs(textDisplayEditors) do
-        if editor.collapsible then
-            editor.collapsible:SetExpanded(AuraTracker:IsTextDisplayEnabled(trackerId, editor.kind))
         end
     end
 end
@@ -85,7 +72,7 @@ end
 ---@return number
 local function BuildTextDisplayStyleContent(content, editor)
     local kind = editor.kind
-    local body = Layout.Stack(content, { spacing = Spacing.SMALL })
+    local body = Layout.Stack(content, { paddingY = Spacing.SMALL, spacing = Spacing.SMALL })
 
     local fontRow = body:AddRow(Sizes.CONTROL_ROW_HEIGHT)
     local fontCell, sizeCell = Layout.SplitRow(fontRow, Spacing.MEDIUM)
@@ -154,41 +141,36 @@ local function BuildTextDisplayStyleContent(content, editor)
     return body:GetHeight()
 end
 
----Collapsible section with a Show FeatureSection and shared style controls for one text kind.
----@param parentStack LayoutStack
----@param title string
+---Builds one text display sub-tab pane: a compact Show toggle header with divider, then style controls.
+---@param pane Frame
 ---@param kind string
+---@param title string
 ---@param onEditorHeightChanged fun()
----@return AuraTrackerTextDisplayEditor
-local function CreateTextDisplaySection(parentStack, title, kind, onEditorHeightChanged)
+---@return fun(): number getHeight
+function UI.BuildTextTabPane(pane, kind, title, onEditorHeightChanged)
     ---@type AuraTrackerTextDisplayEditor
     local editor = { kind = kind }
     textDisplayEditors[kind] = editor
 
     local selectedId = UI.ResolveSelectedTrackerId()
     local enabled = selectedId ~= nil and AuraTracker:IsTextDisplayEnabled(selectedId, kind) or false
-    editor.collapsible = CollapsibleSection.Create(parentStack, {
-        title = title,
-        expanded = enabled,
-        spacingBefore = Spacing.MEDIUM,
-        onStackHeightChanged = onEditorHeightChanged,
-    })
-
-    local body = Layout.Stack(editor.collapsible.content, { spacing = Spacing.SMALL })
+    local body = Layout.Stack(pane, { spacing = 0 })
     editor.feature = FeatureSection.Create(body, {
-        title = L.AURA_TRACKER_TEXT_SHOW,
+        title = title,
+        card = false,
+        divider = true,
         enabled = enabled,
-        onStackHeightChanged = function()
-            editor.collapsible:SetContentHeight(body:GetHeight())
-            onEditorHeightChanged()
-        end,
-        onEnabledChanged = function(enabled)
+        onStackHeightChanged = onEditorHeightChanged,
+        onEnabledChanged = function(isEnabled)
             if UI.refreshingControls or not UI.CanEditSelected() then
                 return
             end
             local trackerId = UI.ResolveSelectedTrackerId()
             if trackerId then
-                AuraTracker:SetTextDisplayEnabled(trackerId, kind, enabled)
+                AuraTracker:SetTextDisplayEnabled(trackerId, kind, isEnabled)
+                if UI.RefreshEditorSubTabDots then
+                    UI.RefreshEditorSubTabDots(trackerId)
+                end
             end
         end,
     })
@@ -197,23 +179,8 @@ local function CreateTextDisplaySection(parentStack, title, kind, onEditorHeight
         Controls.AttachPendingClock(editor.feature.titleLabel, "text." .. kind .. ".enabled")
     end
     editor.feature:RefreshContentInteractive()
-    editor.collapsible:SetContentHeight(body:GetHeight())
-    return editor
-end
 
----@param parentStack LayoutStack
----@param onEditorHeightChanged fun()
-function UI.BuildTextSections(parentStack, onEditorHeightChanged)
-    CreateTextDisplaySection(
-        parentStack,
-        L.AURA_TRACKER_SECTION_DURATION_TEXT,
-        Schema.TEXT_DURATION,
-        onEditorHeightChanged
-    )
-    CreateTextDisplaySection(
-        parentStack,
-        L.AURA_TRACKER_SECTION_STACKS_TEXT,
-        Schema.TEXT_STACKS,
-        onEditorHeightChanged
-    )
+    return function()
+        return body:GetHeight()
+    end
 end
