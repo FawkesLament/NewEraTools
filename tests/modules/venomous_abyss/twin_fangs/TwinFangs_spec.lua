@@ -333,10 +333,6 @@ describe("TwinFangs", function()
                 interruptRotationTrackerPosition = position,
             }))
             assert.same(position, reloaded.Modules.Get("TwinFangs"):GetInterruptRotationTrackerPosition())
-            assert.equals(
-                reloaded.InterruptRotationTrackerAnchor.GetPosition(),
-                reloaded.Modules.Get("CoiledAltar"):GetInterruptRotationTrackerPosition()
-            )
         end)
 
         it("replaces an invalid saved position with the factory anchor", function()

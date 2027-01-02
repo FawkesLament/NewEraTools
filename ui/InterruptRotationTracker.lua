@@ -1,6 +1,5 @@
 ---Layout-editable compact interrupt-chain HUD with an optional side-by-side backup card.
 local _, ns = ...
-local L = ns.L
 local Theme = ns.Theme
 local Spacing = Theme.Spacing
 
@@ -19,7 +18,6 @@ ns.InterruptRotationTracker = InterruptRotationTracker
 ---@field previewState InterruptChainHUDState|fun(): InterruptChainHUDState
 ---@field getState fun(): InterruptChainHUDState|nil
 ---@field getBackupState fun(): InterruptChainHUDState|nil
----@field global boolean|nil
 ---@field parent Frame|nil
 ---@field width number|nil
 ---@field onEditBegin fun()|nil
@@ -58,20 +56,6 @@ function InterruptRotationTracker.PreviewAssignee()
         classFile = nil
     end
     return name, classFile
-end
-
----Common-UI Edit Mode sample: six nodes, one done, one current, you as assignee.
----@return InterruptChainHUDState
-function InterruptRotationTracker.PreviewState()
-    local name, classFile = InterruptRotationTracker.PreviewAssignee()
-    return {
-        total = 6,
-        completed = 1,
-        myIndices = { 4 },
-        label = L.INTERRUPT_CHAIN_HUD_PREVIEW_LABEL,
-        currentAssignee = name,
-        currentAssigneeClass = classFile,
-    }
 end
 
 ---@return number
@@ -143,15 +127,6 @@ function InterruptRotationTracker.Bind(config)
     }
 
     local function PreviewState()
-        local editor = ns.LayoutEditor
-        if
-            config.global
-            and editor
-            and editor.GetActiveScopeId
-            and editor.GetActiveScopeId() == editor.COMMON_SCOPE_ID
-        then
-            return InterruptRotationTracker.PreviewState()
-        end
         local state = config.previewState
         if type(state) == "function" then
             return state()
@@ -168,7 +143,7 @@ function InterruptRotationTracker.Bind(config)
             id = config.layoutId,
             label = config.label,
             frame = frame,
-            global = config.global == true,
+            global = false,
             isEnabled = config.isEnabled,
             getPosition = config.getPosition,
             setPosition = config.setPosition,

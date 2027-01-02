@@ -340,21 +340,20 @@ describe("TwinFangs InterruptRotationTracker", function()
         }
     end
 
-    it("creates one instance, registers it, and stays hidden in normal play", function()
+    it("creates one instance, registers it as boss-scoped, and stays hidden in normal play", function()
         local binding = InterruptRotationTracker()
         binding.Update()
         local hud = binding.Ensure()
         local def = registered[binding.LAYOUT_ID]
         assert.equals("TwinFangs:interrupt", binding.LAYOUT_ID)
-        assert.is_true(def.global)
+        assert.is_false(def.global)
         assert.equals(L.INTERRUPT_CHAIN_HUD_PREVIEW_LABEL, def.label)
-        assert.is_true(def.isEnabled(ns.LayoutEditor.COMMON_SCOPE_ID))
-        assert.is_false(def.isEnabled("twin_fangs"))
+        assert.is_false(def.isEnabled())
         assert.is_false(hud.shown)
         assert.same(Module:GetInterruptRotationTrackerPosition(), hud.position)
     end)
 
-    it("hides the tracker in Twin Fangs Edit Mode when interrupt reminder is off while keeping Common UI", function()
+    it("hides the tracker in Twin Fangs Edit Mode when interrupt reminder is off", function()
         LoadPanel()
         local binding = InterruptRotationTracker()
         local hud = binding.Ensure()
@@ -367,13 +366,13 @@ describe("TwinFangs InterruptRotationTracker", function()
         ns.LayoutEditor.End()
 
         ns.LayoutEditor.BeginScope("common")
-        assert.is_true(hud.shown)
-        assert.same(ns.InterruptRotationTracker.PreviewState(), hud:GetState())
+        assert.is_false(hud.shown)
+        assert.is_nil(editing[binding.LAYOUT_ID])
         ns.LayoutEditor.End()
         assert.is_false(hud.shown)
     end)
 
-    it("uses the shared HUD preview in Common UI and the Twin Fangs mock in Twin Fangs Edit Mode", function()
+    it("supplies the Twin Fangs mock preview only while Twin Fangs Edit Mode is active", function()
         LoadPanel()
         local binding = InterruptRotationTracker()
         local hud = binding.Ensure()
@@ -382,8 +381,8 @@ describe("TwinFangs InterruptRotationTracker", function()
         assert.is_false(hud.shown)
 
         ns.LayoutEditor.BeginScope("common")
-        assert.is_true(hud.shown)
-        assert.same(ns.InterruptRotationTracker.PreviewState(), hud:GetState())
+        assert.is_false(hud.shown)
+        assert.is_nil(editing[binding.LAYOUT_ID])
 
         ns.LayoutEditor.BeginScope("twin_fangs")
         assert.is_false(Module:HasPrimaryInterruptAssignment())
@@ -408,7 +407,7 @@ describe("TwinFangs InterruptRotationTracker", function()
             "TwinFangs:soakTimeline",
             "TwinFangs:venomRoster",
         }, scope.elementIds)
-        assert.is_true(registered[binding.LAYOUT_ID].global)
+        assert.is_false(registered[binding.LAYOUT_ID].global)
     end)
 
     it("repositions through the Twin Fangs layout element and keeps the saved point", function()
@@ -433,7 +432,6 @@ describe("TwinFangs InterruptRotationTracker", function()
             interruptRotationTrackerPosition = next,
         }))
         assert.same(next, reloaded.Modules.Get("TwinFangs"):GetInterruptRotationTrackerPosition())
-        assert.same(next, reloaded.Modules.Get("CoiledAltar"):GetInterruptRotationTrackerPosition())
     end)
 
     it("does not treat interrupt-reminder enable as combat tracker activation", function()

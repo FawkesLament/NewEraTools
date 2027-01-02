@@ -71,7 +71,6 @@ local GHOST_CHASE_INTENSITY_STEP = 0.05
 ---@class CoiledAltar: Module
 ---@field db CoiledAltarSettings
 ---@field OnInterruptAssignmentsChanged fun(self: CoiledAltar)|nil  Defined by the assignment editor.
----@field OnInterruptStateChanged fun(self: CoiledAltar)|nil  Defined by the UI; encounter HUD consumers refresh.
 ---@field OnGhostChaseStateChanged fun(self: CoiledAltar)|nil  Defined by the UI; ghost-chase AuraContainer and vignette refresh.
 ---@field OnNameplateHintChanged fun(self: CoiledAltar)|nil  Defined by the UI; nameplate preview button enabled or blocked.
 ---@field OnNameplateHintPreviewChanged fun(self: CoiledAltar)|nil  Defined by the UI; nameplate indicators shown or hidden.
@@ -83,7 +82,7 @@ local GHOST_CHASE_INTENSITY_STEP = 0.05
 local CoiledAltar = ns.Modules.New("CoiledAltar", {
     defaults = {
         mechanicReminder = {
-            -- When true, the interrupt callout and rotation tracker are shown.
+            -- When true, the interrupt callout is shown.
             interrupt = true,
             -- When true, the AuraContainer-driven ghost-chase vignette is active in P2/P3.
             ghostChase = true,
@@ -603,16 +602,6 @@ function CoiledAltar:SetCollectSoulsReminderEnabled(enabled)
     end
     self.db.mechanicReminder.collectSouls = enabled
     Internals.SyncCollectSoulsCallout()
-end
-
----@return InterruptRotationTrackerAnchor
-function CoiledAltar:GetInterruptRotationTrackerPosition()
-    return ns.InterruptRotationTrackerAnchor.GetPosition()
-end
-
----@param position InterruptRotationTrackerAnchor
-function CoiledAltar:SetInterruptRotationTrackerPosition(position)
-    ns.InterruptRotationTrackerAnchor.SetPosition(position)
 end
 
 ---@return boolean

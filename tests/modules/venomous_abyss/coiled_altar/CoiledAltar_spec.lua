@@ -245,7 +245,7 @@ describe("CoiledAltar", function()
 
         it("rejects an illegal chain and notifies encounter state only when the value changes", function()
             local notifies = 0
-            Module.OnInterruptStateChanged = function()
+            Module.OnNameplateHintApply = function()
                 notifies = notifies + 1
             end
             assert.is_false(pcall(Module.SetMarkedChain, Module, "BOTH"))

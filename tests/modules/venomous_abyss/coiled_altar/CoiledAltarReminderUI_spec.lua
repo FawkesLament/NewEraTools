@@ -398,11 +398,6 @@ describe("CoiledAltar mechanic reminder layout", function()
             end,
         }
         local internals = ns.Modules.Internals("CoiledAltar")
-        internals.InterruptRotationTrackerUI = {
-            LAYOUT_ID = "CoiledAltar:interrupt",
-            Ensure = function() end,
-            Update = function() end,
-        }
         internals.InterruptAssignmentsUI = {
             Mount = function() end,
             Refresh = function() end,

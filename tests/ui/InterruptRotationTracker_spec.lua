@@ -557,18 +557,20 @@ describe("InterruptRotationTracker", function()
         return nil
     end
 
-    it("uses the player's name and class color in Common UI preview", function()
+    it("uses the player's name and class color in PreviewAssignee", function()
         local bound = ns.InterruptRotationTracker.Bind(BindConfig({
-            global = true,
-            previewState = SampleState(),
+            previewState = function()
+                local name, classFile = ns.InterruptRotationTracker.PreviewAssignee()
+                local sample = SampleState()
+                sample.currentAssignee = name
+                sample.currentAssigneeClass = classFile
+                return sample
+            end,
         }))
         bound.Ensure()
-        ns.LayoutEditor.GetActiveScopeId = function()
-            return ns.LayoutEditor.COMMON_SCOPE_ID
-        end
+        assert.is_false(registered.global)
         registered.onEditBegin()
         local state = bound.Ensure():GetState()
-        assert.same(ns.InterruptRotationTracker.PreviewState(), state)
         assert.equals("Fawkes", state.currentAssignee)
         assert.equals("MAGE", state.currentAssigneeClass)
         local assignee = FindLabelText("Fawkes")

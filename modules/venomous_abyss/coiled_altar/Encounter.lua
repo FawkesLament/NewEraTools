@@ -22,13 +22,10 @@ function Internals.GetPhases()
     return activePhases
 end
 
----Refreshes interrupt presentation: Callout, nameplate indicators, then encounter HUD consumers.
+---Refreshes interrupt presentation: Callout and nameplate indicators.
 function Internals.NotifyEncounterState()
     Internals.SyncInterruptCallout()
     Internals.SyncNameplateIndicators()
-    if CoiledAltar.OnInterruptStateChanged then
-        CoiledAltar:OnInterruptStateChanged()
-    end
 end
 
 ---Starts watching this boss fight. Called from OnEnable.

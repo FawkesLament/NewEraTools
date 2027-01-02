@@ -18,7 +18,6 @@ local Sizes = Theme.Sizes
 local Spacing = Theme.Spacing
 
 local CoiledAltar = ns.Modules.Get("CoiledAltar")
-local InterruptRotationTracker = Internals.InterruptRotationTrackerUI
 local BossPanelHeader = ns.BossPanelHeader
 local Spell = ns.Api.Spell
 
@@ -745,10 +744,6 @@ local function BuildContent(content)
     return body:GetHeight()
 end
 
-function CoiledAltar:OnInterruptStateChanged()
-    InterruptRotationTracker.Update()
-end
-
 function CoiledAltar:OnEnable()
     LayoutEditor.RegisterScope({
         id = SCOPE_ID,
@@ -756,11 +751,9 @@ function CoiledAltar:OnEnable()
         order = 7,
         elementIds = {
             ns.Callout.LAYOUT_ID,
-            InterruptRotationTracker.LAYOUT_ID,
         },
         prepare = function()
             ns.Callout.Ensure()
-            InterruptRotationTracker.Ensure()
         end,
     })
     ns.Callout.SetScopePreview(SCOPE_ID, L.COILED_ALTAR_INTERRUPT_CALLOUT, CoiledAltar.INTERRUPT_CALLOUT_DURATION)
@@ -778,6 +771,4 @@ function CoiledAltar:OnEnable()
             syncInterruptAssignments()
         end
     end)
-    InterruptRotationTracker.Ensure()
-    InterruptRotationTracker.Update()
 end
