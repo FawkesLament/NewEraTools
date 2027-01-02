@@ -14,13 +14,14 @@ local Spacing = Theme.Spacing
 
 local AuraTracker = ns.Modules.Get("AuraTracker")
 
--- Lightweight editor title block: spell icon + name/subtitle column, then a 1px divider.
+-- Lightweight editor title block: top padding, spell icon + name/subtitle column, then a 1px divider.
+local EDITOR_HEADER_TOP_PADDING = Spacing.MEDIUM
 local EDITOR_HEADER_ICON_SIZE = 32
 local EDITOR_HEADER_TITLE_HEIGHT = 22
 local EDITOR_HEADER_SUBTITLE_HEIGHT = 14
 local EDITOR_HEADER_BODY_HEIGHT =
     math.max(EDITOR_HEADER_ICON_SIZE, EDITOR_HEADER_TITLE_HEIGHT + EDITOR_HEADER_SUBTITLE_HEIGHT)
-local EDITOR_HEADER_HEIGHT = EDITOR_HEADER_BODY_HEIGHT + Spacing.SMALL + Sizes.BORDER
+local EDITOR_HEADER_HEIGHT = EDITOR_HEADER_TOP_PADDING + EDITOR_HEADER_BODY_HEIGHT + Spacing.SMALL + Sizes.BORDER
 
 ---@class AuraTrackerUI
 local UI = Internals.UI
@@ -80,8 +81,14 @@ function UI.SyncEditorHeaderPosition()
         HideEditorHeaderOverlay()
         return
     end
-    -- Hide with the page, not with scroll. Switching modules does not move the shared scroll child.
-    if not UI.editorHost or not UI.editorHost:IsShown() or not container:IsVisible() then
+    -- Hide with the page or when switched to another tab. Switching modules does not move the shared scroll child.
+    if
+        UI.activeTab ~= UI.TAB_AURAS
+        or (UI.aurasView and not UI.aurasView:IsShown())
+        or not UI.editorHost
+        or not UI.editorHost:IsShown()
+        or not container:IsVisible()
+    then
         HideEditorHeaderOverlay()
         return
     end
@@ -218,7 +225,7 @@ function UI.BuildEditorContent(content)
 
     UI.editorSpellIcon = header:CreateTexture(nil, "ARTWORK")
     UI.editorSpellIcon:SetSize(EDITOR_HEADER_ICON_SIZE, EDITOR_HEADER_ICON_SIZE)
-    UI.editorSpellIcon:SetPoint("TOPLEFT", header, "TOPLEFT", inset, 0)
+    UI.editorSpellIcon:SetPoint("TOPLEFT", header, "TOPLEFT", inset, -EDITOR_HEADER_TOP_PADDING)
     UI.ApplySpellIcon(UI.editorSpellIcon, 0)
 
     UI.editorNameLabel = Widgets.CreateLabel(header, Fonts.TITLE, L.AURA_TRACKER_UNTITLED)
@@ -242,7 +249,7 @@ function UI.BuildEditorContent(content)
         header,
         "TOPRIGHT",
         -inset,
-        -(EDITOR_HEADER_TITLE_HEIGHT - Sizes.CONTROL_HEIGHT) / 2
+        -EDITOR_HEADER_TOP_PADDING - (EDITOR_HEADER_TITLE_HEIGHT - Sizes.CONTROL_HEIGHT) / 2
     )
 
     -- No dedicated copy icon in shared widgets; match Delete as a compact text action.

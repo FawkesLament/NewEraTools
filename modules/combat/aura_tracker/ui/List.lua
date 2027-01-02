@@ -43,7 +43,11 @@ local function UnitLabel(unit)
 end
 
 ---@class AuraTrackerUI
-local UI = {}
+local UI = {
+    TAB_AURAS = "auras",
+    TAB_SETTINGS = "settings",
+    activeTab = "auras",
+}
 Internals.UI = UI
 
 ---Applies a cached spell icon (or the question-mark placeholder) to an existing texture.
@@ -94,37 +98,47 @@ function UI.RelayoutSettings()
         return
     end
     local started = Profile.Start()
-    if
-        not UI.settingsContainer
-        or not UI.contentBody
-        or not UI.listHost
-        or not UI.emptyEditorHost
-        or not UI.editorHost
-    then
+    if not UI.settingsContainer then
         Profile.Stop("ui.relayout", started)
         return
     end
 
-    local listHeight = UI.listStack and UI.listStack:GetHeight() or 0
-    UI.listHost:SetHeight(listHeight)
-    UI.contentBody:SetEntryHeight(UI.listHost, listHeight)
+    if UI.contentBody and UI.listHost and UI.emptyEditorHost and UI.editorHost then
+        local listHeight = UI.listStack and UI.listStack:GetHeight() or 0
+        UI.listHost:SetHeight(listHeight)
+        UI.contentBody:SetEntryHeight(UI.listHost, listHeight)
 
-    local trackerId = UI.ResolveSelectedTrackerId()
-    if trackerId then
-        UI.emptyEditorHost:Hide()
-        UI.contentBody:SetEntryHeight(UI.emptyEditorHost, 0)
-        local editorHeight = UI.editorStack and UI.editorStack:GetHeight() or 0
-        UI.editorHost:Show()
-        UI.editorHost:SetHeight(editorHeight)
-        UI.contentBody:SetEntryHeight(UI.editorHost, editorHeight)
-    else
-        UI.editorHost:Hide()
-        UI.contentBody:SetEntryHeight(UI.editorHost, 0)
-        UI.emptyEditorHost:Show()
-        UI.contentBody:SetEntryHeight(UI.emptyEditorHost, Sizes.CONTROL_ROW_HEIGHT)
+        local trackerId = UI.ResolveSelectedTrackerId()
+        if trackerId then
+            UI.emptyEditorHost:Hide()
+            UI.contentBody:SetEntryHeight(UI.emptyEditorHost, 0)
+            local editorHeight = UI.editorStack and UI.editorStack:GetHeight() or 0
+            UI.editorHost:Show()
+            UI.editorHost:SetHeight(editorHeight)
+            UI.contentBody:SetEntryHeight(UI.editorHost, editorHeight)
+        else
+            UI.editorHost:Hide()
+            UI.contentBody:SetEntryHeight(UI.editorHost, 0)
+            UI.emptyEditorHost:Show()
+            UI.contentBody:SetEntryHeight(UI.emptyEditorHost, Sizes.CONTROL_ROW_HEIGHT)
+        end
+
+        if UI.aurasView then
+            UI.aurasView:SetHeight(UI.contentBody:GetHeight())
+        end
     end
 
-    UI.settingsContainer:SetContentHeight(UI.contentBody:GetHeight())
+    local activeHeight
+    if UI.activeTab == UI.TAB_SETTINGS then
+        activeHeight = UI.settingsBody and UI.settingsBody:GetHeight() or 0
+        if UI.settingsView then
+            UI.settingsView:SetHeight(activeHeight)
+        end
+    else
+        activeHeight = UI.contentBody and UI.contentBody:GetHeight() or 0
+    end
+
+    UI.settingsContainer:SetContentHeight(activeHeight)
     if UI.SyncEditorHeaderPosition then
         UI.SyncEditorHeaderPosition()
     end
@@ -457,6 +471,9 @@ end
 ---@param oldHeight number
 local function FinishStructureLayout(anchor, oldHeight)
     UI.RelayoutSettings()
+    if UI.activeTab ~= UI.TAB_AURAS then
+        return
+    end
     local scroll = UI.PageScrollFrame(UI.settingsContainer)
     if not scroll or not scroll.GetVerticalScroll or not scroll.SetVerticalScroll then
         return

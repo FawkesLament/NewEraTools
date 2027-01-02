@@ -1,7 +1,7 @@
 local _, ns = ...
 local Internals = ns.Modules.Internals("AuraTracker")
 local L = ns.L
-local CollapsibleSection = ns.CollapsibleSection
+local FeatureSection = ns.FeatureSection
 local Layout = ns.Layout
 local WarningWindow = ns.WarningWindow
 local Checkbox = ns.Checkbox
@@ -48,7 +48,7 @@ end
 ---@param content Frame
 ---@return number
 local function BuildVisibilityContent(content)
-    local body = Layout.Stack(content, { spacing = Spacing.TINY })
+    local body = Layout.Stack(content, { spacing = Spacing.SMALL })
 
     local hideRow = body:AddRow(Sizes.CONTROL_HEIGHT)
     local skyridingCell, petBattleCell = Layout.SplitRow(hideRow, Spacing.MEDIUM)
@@ -154,35 +154,83 @@ function UI.PromptDeleteTracker(trackerId)
     window:Raise()
 end
 
+local function ResetPageScroll()
+    local scroll = UI.PageScrollFrame(UI.settingsContainer)
+    if scroll and scroll.SetVerticalScroll then
+        scroll:SetVerticalScroll(0)
+    end
+end
+
+---@param nextTab string
+local function SelectTab(nextTab)
+    if nextTab ~= UI.TAB_AURAS and nextTab ~= UI.TAB_SETTINGS then
+        nextTab = UI.TAB_AURAS
+    end
+    if nextTab == UI.activeTab then
+        return
+    end
+    HideDeleteConfirm()
+    UI.activeTab = nextTab
+    if UI.topTabs then
+        UI.topTabs:SetSelected(nextTab)
+    end
+    local isSettings = nextTab == UI.TAB_SETTINGS
+    if UI.aurasView then
+        UI.aurasView:SetShown(not isSettings)
+    end
+    if UI.settingsView then
+        UI.settingsView:SetShown(isSettings)
+    end
+    if isSettings then
+        UI.RefreshVisibilityControls()
+    end
+    ResetPageScroll()
+    UI.RelayoutSettings()
+    if UI.settingsContainer and UI.settingsContainer.RefreshContentInteractive then
+        UI.settingsContainer:RefreshContentInteractive()
+    end
+end
+
 ---@param content Frame
 ---@return number
 local function BuildContent(content)
-    UI.contentBody = Layout.Stack(content, {
+    UI.aurasView = CreateFrame("Frame", nil, content)
+    UI.aurasView:SetPoint("TOPLEFT", content, "TOPLEFT")
+    UI.aurasView:SetPoint("TOPRIGHT", content, "TOPRIGHT")
+
+    UI.contentBody = Layout.Stack(UI.aurasView, {
         paddingX = Spacing.SMALL,
-        paddingY = Spacing.SMALL,
+        paddingY = Spacing.MEDIUM,
         spacing = Spacing.MEDIUM,
     })
 
-    UI.visibilitySection = CollapsibleSection.Create(UI.contentBody, {
-        title = L.AURA_TRACKER_SECTION_VISIBILITY,
-        expanded = UI.visibilityExpanded == true,
-        onStackHeightChanged = function()
-            UI.RelayoutSettings()
-        end,
-        onExpandedChanged = function(expanded)
-            UI.visibilityExpanded = expanded
-        end,
-    })
-    UI.visibilitySection:SetContentHeight(BuildVisibilityContent(UI.visibilitySection.content))
+    UI.listHost = UI.contentBody:Add(CreateFrame("Frame", nil, UI.aurasView), 0)
 
-    UI.listHost = UI.contentBody:Add(CreateFrame("Frame", nil, content), 0)
-
-    UI.emptyEditorHost = UI.contentBody:Add(CreateFrame("Frame", nil, content), Sizes.CONTROL_ROW_HEIGHT)
+    UI.emptyEditorHost = UI.contentBody:Add(CreateFrame("Frame", nil, UI.aurasView), Sizes.CONTROL_ROW_HEIGHT)
     UI.emptyEditorLabel = Widgets.CreateLabel(UI.emptyEditorHost, Fonts.MUTED, L.AURA_TRACKER_EMPTY)
     UI.emptyEditorLabel:SetJustifyH("LEFT")
     UI.emptyEditorLabel:SetPoint("LEFT", UI.emptyEditorHost, "LEFT")
-    UI.editorHost = UI.contentBody:Add(CreateFrame("Frame", nil, content), 0)
+    UI.editorHost = UI.contentBody:Add(CreateFrame("Frame", nil, UI.aurasView), 0)
     UI.editorHost:Hide()
+
+    UI.settingsView = CreateFrame("Frame", nil, content)
+    UI.settingsView:SetPoint("TOPLEFT", content, "TOPLEFT")
+    UI.settingsView:SetPoint("TOPRIGHT", content, "TOPRIGHT")
+    UI.settingsView:Hide()
+
+    UI.settingsBody = Layout.Stack(UI.settingsView, {
+        paddingX = Spacing.SMALL,
+        paddingY = Spacing.MEDIUM,
+        spacing = Spacing.MEDIUM,
+    })
+
+    UI.visibilityCard = FeatureSection.Create(UI.settingsBody, {
+        title = L.AURA_TRACKER_SECTION_VISIBILITY,
+        toggle = false,
+    })
+    UI.visibilityCard:SetContentHeight(BuildVisibilityContent(UI.visibilityCard.content))
+    UI.visibilityCard:RefreshContentInteractive()
+    UI.settingsView:SetHeight(UI.settingsBody:GetHeight())
 
     UI.RefreshTrackerList()
     UI.RefreshVisibilityControls()
@@ -196,19 +244,23 @@ end
 local function Build(containerFrame)
     -- Reset section-local state when the panel rebuilds the section.
     HideDeleteConfirm()
+    UI.activeTab = UI.TAB_AURAS
     UI.selectedTrackerId = nil
     UI.listActiveExpanded = true
     UI.listInactiveExpanded = false
-    UI.visibilityExpanded = false
     UI.editorBasicExpanded = true
     UI.editorTrackingExpanded = true
     UI.editorAppearanceExpanded = true
     UI.editorBorderExpanded = false
     UI.editorValueExpanded = false
     UI.editorBuilt = false
+    UI.topTabs = containerFrame.tabBar
+    UI.aurasView = nil
+    UI.settingsView = nil
+    UI.settingsBody = nil
+    UI.visibilityCard = nil
     UI.listHost = nil
     UI.listStack = nil
-    UI.visibilitySection = nil
     UI.hideSkyridingCheckbox = nil
     UI.hidePetBattlesCheckbox = nil
     UI.hideCinematicsCheckbox = nil
@@ -253,6 +305,10 @@ local function Build(containerFrame)
     UI.emptyEditorLabel = nil
 
     UI.settingsContainer = containerFrame
+    if UI.topTabs then
+        UI.topTabs:SetSelected(UI.activeTab)
+        UI.topTabs:SetOnSelect(SelectTab)
+    end
     local height = BuildContent(containerFrame)
     containerFrame:SetContentHeight(height)
     containerFrame:RefreshContentInteractive()
@@ -260,9 +316,13 @@ local function Build(containerFrame)
     -- scroll child (that parent stays shown when switching modules).
     containerFrame:HookScript("OnShow", function()
         UI.SelectFirstTrackerEnabledForCurrentPlayer()
+        if UI.activeTab == UI.TAB_SETTINGS then
+            UI.RefreshVisibilityControls()
+        end
         UI.SyncEditorHeaderPosition()
     end)
     containerFrame:HookScript("OnHide", function()
+        HideDeleteConfirm()
         UI.SyncEditorHeaderPosition()
     end)
     return height
@@ -272,12 +332,16 @@ function AuraTracker:OnEnable()
     ns.MainPanel:RegisterSection({
         title = L.AURA_TRACKER_TITLE,
         group = ns.PanelGroups.COMBAT,
-        subtitle = L.AURA_TRACKER_SUBTITLE,
         enabled = AuraTracker:IsEnabled(),
         onEnabledChanged = function(enabled)
             AuraTracker:SetEnabled(enabled)
             UI.SyncEditorHeaderPosition()
         end,
+        tabs = {
+            { value = UI.TAB_AURAS, text = L.AURA_TRACKER_TAB_AURAS },
+            { value = UI.TAB_SETTINGS, text = L.AURA_TRACKER_TAB_SETTINGS },
+        },
+        initialTab = UI.TAB_AURAS,
         build = Build,
     })
     UI.ListenForSharedMedia()
